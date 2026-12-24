@@ -133,6 +133,8 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `paintEdges?` | `"pixel"\|"facet"` | `"pixel"`, the default, draws the paint pixel by pixel over the ground. `"facet"` colors each facet with the pixel under its center. |
 | `texelsPerUnit?` | `number` | Texture pixels along one world unit, for every band's textures. Defaults to 8. |
 | `wobble?` | [`SceneGroundWobble`](#scenegroundwobble) | Moves the edges between bands off the contour lines. |
+| `materials?` | [`{ SceneGroundMaterial }`](#scenegroundmaterial) | Up to three materials drawn over the gentle ground where `materialMap` covers it. |
+| `materialMap?` | `string\|ImageData` | An image stretched over the map. Its red, green and blue say how much of materials 1, 2 and 3 cover each pixel. |
 
 ## SceneGroundBand {#scenegroundband}
 
@@ -162,6 +164,14 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `size` | `number` | World units across a typical blob. |
 | `speckle?` | [`SceneGroundSpeckle`](#scenegroundspeckle) | A second color on a share of the patch's facets. The band's speckle stays outside its patches. |
 | `texture?` | `string\|ImageData` | A repeating image for the patch. Defaults to the band's `texture`. |
+
+## SceneGroundMaterial {#scenegroundmaterial}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `color` | `{ number }` | RGB in [0, 1] where the material covers the ground. |
+| `texture?` | `string\|ImageData` | A repeating image whose pixels multiply the material's colors. Every texture of a ground has the same size. |
+| `rim?` | `{ number }` | RGB of a line about a texel wide along the inside of the material's edge. |
 
 ## SceneGroundWobble {#scenegroundwobble}
 

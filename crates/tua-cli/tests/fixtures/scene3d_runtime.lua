@@ -466,6 +466,7 @@ do
       newImage = function(data)
         local image = { data = data }
         function image:setFilter() end
+        function image:setWrap() end
         function image:release()
           released[#released + 1] = self
         end
@@ -842,6 +843,60 @@ do
   assert(sandMost > 3 and sandMost < 10, "sand reaches up to x = " .. sandMost)
   assert(grassLeast < -3 and grassLeast > -10, "grass reaches down to x = " .. grassLeast)
 
+  -- Materials draw over every facet that is not a cliff, so those facets
+  -- take the paintable code even without paint, and material textures join
+  -- the strip after the bands'.
+  local materialMap = {}
+  function materialMap:getDimensions()
+    return 3, 1
+  end
+  function materialMap:getPixel()
+    return 1, 0, 0, 1
+  end
+  local PATH, PLAZA, EDGE = { 0.8, 0.7, 0.5 }, { 0.7, 0.7, 0.8 }, { 0.6, 0.5, 0.4 }
+  local materialStyle = {
+    bands = {
+      { top = 1, color = SAND, texture = SANDY },
+      { top = 4, color = GRASS, cliff = ROCK, texture = SANDY },
+      { color = SNOW },
+    },
+    materials = {
+      { color = PATH, rim = EDGE, texture = STONY },
+      { color = PLAZA },
+    },
+    materialMap = materialMap,
+  }
+  local withMaterials = scene.groundMesh(strip, materialStyle)
+  codes = facetCodes(withMaterials)
+  for index, expected in ipairs({ 65, 65, 65, 65, 0, 64 }) do
+    assert(codes[index] == expected, "facet " .. index .. " has code " .. codes[index])
+  end
+  local materialGround = withMaterials.ground
+  assert(materialGround.materialMap.data == materialMap, "the map is drawn as given")
+  assert(materialGround.paint == nil and materialGround.paintArea[3] == 1 / 3)
+  local first = materialGround.materialColors[1]
+  assert(first[1] == PATH[1] and first[4] == 2, "the path takes the second tile")
+  assert(materialGround.materialColors[2][4] == 0, "the plaza has no texture")
+  assert(materialGround.materialColors[3][1] == PATH[1], "unused slots repeat the first")
+  local rim = materialGround.materialRims[1]
+  -- A little over one texel of eight to a unit, over map pixels a unit wide.
+  assert(rim[1] == EDGE[1] and rim[4] == 1.25 / 8, "the rim is about a texel wide")
+  assert(materialGround.materialRims[2][4] == 0, "the plaza has no rim")
+  assert(materialGround.edge[1] == 1 / 64, "edge noise changes over two map pixels")
+  local noise = materialGround.noise
+  assert(noise.data.width == 32 and noise.data.height == 32)
+  local mapImage = materialGround.materialMap
+  withMaterials:release()
+  local releasedMap, releasedNoise = false, false
+  for _, image in ipairs(released) do
+    releasedMap = releasedMap or image == mapImage
+    releasedNoise = releasedNoise or image == noise
+  end
+  assert(releasedMap and not releasedNoise, "grounds share the edge noise")
+  local again = scene.groundMesh(strip, materialStyle)
+  assert(again.ground.noise == noise, "a second ground reuses the noise")
+  again:release()
+
   -- Releasing the mesh releases the palette it made.
   local palette = asset.palette
   asset:release()
@@ -882,6 +937,18 @@ do
   rejects(strip, patch({ share = 2 }), "bands[1].patches[1].share must be from 0 to 1")
   rejects(strip, patch({ size = 0 }), "bands[1].patches[1].size must be a positive number")
   rejects(strip, patch({ texture = 7 }), "bands[1].patches[1].texture")
+  rejects(strip, { bands = bands, materialMap = materialMap }, "materials must list one to three")
+  local function materialsOf(list, map)
+    return { bands = bands, materials = list, materialMap = map }
+  end
+  rejects(strip, materialsOf({ { color = SAND } }, nil), "materialMap expects an image")
+  rejects(strip, materialsOf({ { color = SAND } }, 7), "materialMap expects an image")
+  local four = { { color = SAND }, { color = SAND }, { color = SAND }, { color = SAND } }
+  rejects(strip, materialsOf(four, materialMap), "materials must list one to three")
+  rejects(strip, materialsOf({ { color = 1 } }, materialMap), "materials[1].color")
+  rejects(strip, materialsOf({ { color = SAND, rim = 1 } }, materialMap), "materials[1].rim")
+  local badTexture = materialsOf({ { color = SAND, texture = 7 } }, materialMap)
+  rejects(strip, badTexture, "materials[1].texture")
   rejects(
     strip,
     patch({ speckle = { color = SNOW, share = 2 } }),

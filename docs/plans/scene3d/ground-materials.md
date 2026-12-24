@@ -220,9 +220,11 @@ for each pixel. A mask image can: its red, green and blue channels say how
 much of each of up to three materials covers each cell. Read with linear
 filtering and cut at one half, a single cell becomes a round spot, a line
 of cells a path one cell wide with round ends, and a turn a round corner,
-with no corner tiles. Noise moves the cut a little at each texel of the
-ground's textures, so edges are crisp and ragged at the textures' scale.
-A game that needs more than three materials can wait for a second map.
+with no corner tiles. The shader cuts once for each texel of the ground's
+textures, so edges are crisp at the textures' scale, and smooth noise
+moves the cut, so a path widens and narrows as it goes. Noise that changed
+at every texel made edges look torn. A game that needs more than three
+materials can wait for a second map.
 
 Baking tiles into one image costs memory that grows with the map. The
 island's 704 × 704 paint is small, so drawing tiles from an index image and
@@ -231,14 +233,14 @@ their tileset waits for a map that needs it.
 Work list:
 
 - Runtime, in one commit:
-  - [ ] `materials`, up to three of `{ color, texture, rim }`, and
+  - [x] `materials`, up to three of `{ color, texture, rim }`, and
     `materialMap` on the style. Material textures join the strip, and gentle
     facets take the paintable code when there are materials.
-  - [ ] The daylight shader reads the map with linear filtering at the
+  - [x] The daylight shader reads the map with linear filtering at the
     center of each texel of the textures, cuts it at one half moved by
-    noise from a small repeating image, draws a rim along the inside of
-    each edge, then pixel paint over it.
-  - [ ] Runtime tests, a drawn check in the LÖVE fixture, the surfaces
+    smooth noise from a small repeating image, draws a rim along the inside
+    of each edge, then pixel paint over it.
+  - [x] Runtime tests, a drawn check in the LÖVE fixture, the surfaces
     page, records, reference and changelog.
 - Level importer, in one commit:
   - [ ] `ground.materials` names the materials, and `ldtk.materials` an

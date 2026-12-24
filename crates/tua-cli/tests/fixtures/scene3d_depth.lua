@@ -1380,6 +1380,64 @@ local function verifyGroundPaint()
   assert(red > green + 0.3, "paint covers the texture")
   textured:release()
   stripes:release()
+  -- A 2 x 2 material map over the four-unit cell: material 1 on the left
+  -- half and material 3 on the right. Each material keeps its color away
+  -- from the edge between them.
+  local map = love.image.newImageData(2, 2)
+  for row = 0, 1 do
+    map:setPixel(0, row, 1, 0, 0, 1)
+    map:setPixel(1, row, 0, 0, 1, 1)
+  end
+  local materials = {
+    bands = { { color = { 0, 1, 0 } } },
+    texelsPerUnit = 4,
+    materials = {
+      { color = { 1, 0, 0 } },
+      { color = { 1, 1, 1 } },
+      { color = { 0, 0, 1 } },
+    },
+    materialMap = map,
+  }
+  local function rgbAt(mesh, x)
+    local model = world:addModel({ parts = { { mesh = mesh } } }, {
+      position = { x = 0, y = 0, z = 0 },
+    })
+    world:draw(camera, "solid", nil, target)
+    local pixels = target:newImageData()
+    local screen = camera:project({ x = x, y = 0, z = 0 })
+    local r, gr, b = pixels:getPixel(math.floor(screen.x), math.floor(screen.y))
+    pixels:release()
+    world:remove(model)
+    return r, gr, b
+  end
+  local covered = scene.groundMesh(field, materials)
+  local r, gr, b = rgbAt(covered, -1.5)
+  assert(r > gr + 0.3 and r > b + 0.3, "material 1 covers the left")
+  r, gr, b = rgbAt(covered, 1.5)
+  assert(b > r + 0.3 and b > gr + 0.3, "material 3 covers the right")
+  covered:release()
+  -- With the right pixel empty, the band shows there, and a rim one texel
+  -- wide lines the inside of the material's edge.
+  for row = 0, 1 do
+    map:setPixel(1, row, 0, 0, 0, 1)
+  end
+  materials.materials[1].rim = { 1, 1, 0 }
+  local rimmed = scene.groundMesh(field, materials)
+  r, gr, b = rgbAt(rimmed, 1.5)
+  assert(gr > r + 0.3 and gr > b + 0.3, "the band shows where no material covers")
+  r, gr, b = rgbAt(rimmed, -1.5)
+  assert(r > gr + 0.3, "the rim stays at the edge")
+  local rims = 0
+  for step = 0, 40 do
+    r, gr = rgbAt(rimmed, -1 + step * 0.05)
+    if r > 0.5 and gr > 0.5 then
+      rims = rims + 1
+    end
+  end
+  -- A texel is five probes wide.
+  assert(rims >= 4 and rims <= 11, "about a texel of rim, seen at " .. rims .. " probes")
+  rimmed:release()
+  map:release()
   paint:release()
   target:release()
   world:release()

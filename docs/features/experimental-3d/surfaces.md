@@ -372,9 +372,40 @@ The facet's slope chooses how its texture lies. Gentle ground takes its texture 
 
 Textures and paint draw where the ground is a part of a daylight model. Drawn with `frame:mesh`, the ground keeps its band colors.
 
+#### Paint materials
+
+Materials cover the ground where you paint them, such as a path, a flower bed or a plaza, in their own color and texture. List up to three `materials` and give a `materialMap`, an image stretched over the map like `paint`. Its red, green and blue say how much of materials 1, 2 and 3 cover each pixel; paint one pixel for each grid cell:
+
+```tua
+local GROUND: SceneGroundStyle = {
+  bands = {
+    {
+      color = { 0.56, 0.79, 0.40 },
+      texture = imageData "assets/grass.png",
+    },
+  },
+  texelsPerUnit = 4,
+  materials = {
+    {
+      color = { 0.86, 0.74, 0.55 },
+      texture = imageData "assets/path.png",
+      rim = { 0.66, 0.52, 0.36 },
+    },
+    {
+      color = { 0.75, 0.75, 0.78 },
+    },
+  },
+  materialMap = imageData "assets/materials.png",
+}
+```
+
+The daylight shader reads the map smoothly between its pixels and draws a material where it covers more than half the ground, so the map's square pixels become round shapes. One pixel becomes a round spot, a line of pixels a path one pixel wide with round ends, and a turn a round corner, so a path needs no corner or edge pieces. The shader decides once for each texel of the ground's textures, so edges are as crisp as the textures' pixels, and smooth noise moves each edge a little so that paths widen and narrow as they go. Where materials meet, the one that covers more takes the ground. A material's `rim` colors a line about a texel wide along the inside of its edge, where it meets the bands' ground.
+
+Materials draw on every facet that is not a cliff, over the bands' colors and textures, and paint draws over them. A material's `texture` joins the bands' textures and lies on the ground from above; every texture of a ground must be the same size. `materialMap` is image data or a path; the constructor reads a path and releases it.
+
 #### Cost
 
-The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Wobble and patches add a few milliseconds to that, because each corner of their noise is worked out once and shared by the facets around it. Each facet's palette texel tells the daylight shader its texture and whether paint may cover it, so textures and paint add no vertices, and cost at most two texture reads for each pixel of ground. The mesh owns the palette, texture and paint images it creates, and `mesh:release()` releases them.
+The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Wobble and patches add a few milliseconds to that, because each corner of their noise is worked out once and shared by the facets around it. Each facet's palette texel tells the daylight shader its texture and whether materials and paint may cover it, so textures, materials and paint add no vertices. Each pixel of ground reads at most four images: its texture, the material map, the edge noise and the paint. The mesh owns the palette, texture, paint and material map images it creates, and `mesh:release()` releases them.
 
 ### Reshape the ground while the game runs
 

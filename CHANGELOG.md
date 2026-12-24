@@ -179,6 +179,12 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   band's colors. `texelsPerUnit` sets their scale for the whole ground.
   A level manifest's `ground` block takes the same fields, copies the
   textures beside the module and draws them in the preview.
+- Paint up to three materials on a Scene3D ground, such as paths and
+  flower beds, with `materials` and a `materialMap` whose red, green and
+  blue say how much of each covers every pixel. The daylight shader rounds
+  the map's pixels into crisp shapes cut at the textures' texels, with
+  edges that wander a little and an optional rim, so a path needs no
+  corner or edge tiles.
 - Wobble the edges between a Scene3D ground's bands and cover parts of a
   band with patches. `wobble` moves the height that chooses each facet's
   band by up to its `height`, in smooth bumps, and a band's `patches` color

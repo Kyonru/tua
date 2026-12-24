@@ -385,6 +385,11 @@
 ---@field texture? string|ImageData repeating image whose pixels multiply the band's gentle colors
 ---@field cliffTexture? string|ImageData repeating image whose pixels multiply the band's cliff and wall colors
 
+---@class SceneGroundMaterial
+---@field color number[] RGB in [0, 1] where the material covers the ground
+---@field texture? string|ImageData repeating image whose pixels multiply the material's colors
+---@field rim? number[] RGB in [0, 1] of a one-texel line along the inside of the material's edge
+
 ---@class SceneGroundWobble
 ---@field height number world units the band edges move up or down, at most
 ---@field size number world units across a typical bump
@@ -396,6 +401,8 @@
 ---@field paintEdges? "pixel"|"facet" "pixel" (default) draws the paint pixel by pixel over the ground; "facet" colors each facet with the pixel under its center
 ---@field texelsPerUnit? number texture pixels along one world unit, the same for every band's textures (default 8)
 ---@field wobble? SceneGroundWobble moves band edges off the contour lines (default: none)
+---@field materials? SceneGroundMaterial[] up to three materials drawn over the gentle ground where materialMap covers it
+---@field materialMap? string|ImageData image stretched over the map whose red, green and blue say how much of materials 1, 2 and 3 cover each pixel
 
 ---@class SceneHeightRaster
 ---@field width number
@@ -2958,6 +2965,29 @@ local function adoptMesh(buffer, extent)
   return setmetatable({ buffer = buffer, extent = copyPoint(e), opaque = false }, MeshAsset)
 end
 
+-- The noise that moves material edges, made once and shared by every ground.
+-- It moves the cut by up to EDGE_AMOUNT / 2 either way, in the map's cover,
+-- which changes by about one across a map pixel.
+local EDGE_AMOUNT = 0.6
+local edgeNoise
+local function edgeNoiseImage()
+  if not edgeNoise then
+    local size = terrain.edgeSize
+    local data = love.image.newImageData(size, size)
+    for j = 0, size - 1 do
+      for i = 0, size - 1 do
+        local value = math.floor(terrain.edgeNoise(i, j) * 256) / 255
+        data:setPixel(i, j, value, value, value, 1)
+      end
+    end
+    edgeNoise = love.graphics.newImage(data)
+    edgeNoise:setFilter("linear", "linear")
+    edgeNoise:setWrap("repeat", "repeat")
+    data:release()
+  end
+  return edgeNoise
+end
+
 ---@param field SceneHeightfield
 ---@param style SceneGroundStyle
 ---@return SceneMeshAsset
@@ -2989,7 +3019,7 @@ local function groundMesh(field, style)
     opaque = true,
     palette = palette,
   }, MeshAsset)
-  if built.tiles or built.paint then
+  if built.tiles or built.paint or built.materials then
     local ground = { texelsPerUnit = built.texelsPerUnit }
     -- The textures side by side in one strip, in tile order.
     if built.tiles then
@@ -3010,8 +3040,27 @@ local function groundMesh(field, style)
     if built.paint then
       ground.paint = love.graphics.newImage(built.paint)
       ground.paint:setFilter("nearest", "nearest")
+    end
+    if built.paintArea then
       local area = built.paintArea
       ground.paintArea = { area[1], area[2], 1 / area[3], 1 / area[4] }
+    end
+    -- Linear filtering rounds the material map's pixels into shapes that
+    -- the shader cuts at one half.
+    if built.materials then
+      ground.materialMap = love.graphics.newImage(built.materialMap)
+      ground.materialMap:setFilter("linear", "linear")
+      ground.materialMap:setWrap("clamp", "clamp")
+      ground.materialColors, ground.materialRims = {}, {}
+      for index = 1, 3 do
+        local material = built.materials[index] or built.materials[1]
+        local color, rim = material.color, material.rim
+        ground.materialColors[index] = { color[1], color[2], color[3], material.tile }
+        ground.materialRims[index] = rim and { rim[1], rim[2], rim[3], built.rimWidth }
+          or { 0, 0, 0, 0 }
+      end
+      ground.noise = edgeNoiseImage()
+      ground.edge = { built.edgeScale, EDGE_AMOUNT }
     end
     asset.ground = ground
   end
@@ -3032,15 +3081,16 @@ function MeshAsset:release()
     self.buffer:release()
     self.buffer, self.bindRows, self.uploaded = nil, nil, nil
   end
-  -- A ground mesh owns the palette, texture strip and paint images it
-  -- made; other meshes borrow their image.
+  -- A ground mesh owns the palette, texture strip, paint and material map
+  -- images it made; other meshes borrow their image. Grounds share the edge
+  -- noise.
   if self.palette then
     self.palette:release()
     self.palette = nil
   end
   local ground = self.ground
   if ground then
-    for _, key in ipairs({ "tiles", "paint" }) do
+    for _, key in ipairs({ "tiles", "paint", "materialMap" }) do
       if ground[key] then
         ground[key]:release()
       end

@@ -565,8 +565,16 @@ end
 -- `size` units apart, blended between corners. Each layer is its own
 -- pattern. Facets roll on layers from 0 up, so noise uses negative ones:
 -- one for wobble, three for the sample below, and 64 for each band's
--- patches.
+-- patches. Material edges use one far below those.
 local WOBBLE_LAYER, SAMPLE_LAYER, PATCH_LAYER = -1, -2, -5
+local EDGE_LAYER = -100000
+
+-- The noise that moves material edges, a value in [0, 1) for each texel of
+-- a 32 x 32 tile that repeats over the ground.
+local EDGE_SIZE = 32
+local function edgeNoise(i, j)
+  return speckle(i, j, EDGE_LAYER)
+end
 
 -- A layer's corner values, each hashed once. Many facets share a corner.
 local function lattice(layer)
@@ -882,6 +890,13 @@ end
 local PAINTABLE = 64
 local MAX_TILES = PAINTABLE - 1
 
+-- A material map's pixel in world units: the smaller of its width and
+-- depth, across which the map's cover changes by about one.
+local function mapPixel(map, spanX, spanZ)
+  local width, height = map:getDimensions()
+  return math.min(spanX / width, spanZ / height)
+end
+
 local function ground(field, style)
   local grid = assert(fields[field], "groundMesh expects a Scene3D heightfield")
   assert(type(style) == "table", "groundMesh expects a style with bands")
@@ -924,6 +939,29 @@ local function ground(field, style)
       or isRecord(paint) and type(paint.getPixel) == "function",
     "groundMesh paint expects an image path or image data"
   )
+  local materials, materialMap = nil, style.materialMap
+  if style.materials ~= nil or materialMap ~= nil then
+    local list = style.materials
+    assert(
+      type(list) == "table" and #list >= 1 and #list <= 3,
+      "groundMesh materials must list one to three materials, with a materialMap"
+    )
+    assert(
+      type(materialMap) == "string"
+        or isRecord(materialMap) and type(materialMap.getPixel) == "function",
+      "groundMesh materialMap expects an image path or image data"
+    )
+    materials = {}
+    for index, material in ipairs(list) do
+      local name = "groundMesh materials[" .. index .. "]"
+      assert(type(material) == "table", name .. " needs a color")
+      materials[index] = {
+        color = checkColor(material.color, name .. ".color"),
+        rim = material.rim ~= nil and checkColor(material.rim, name .. ".rim") or nil,
+        texture = checkTexture(material.texture, name .. ".texture"),
+      }
+    end
+  end
   local owned = {}
   local function own(image, mine)
     if mine then
@@ -943,6 +981,11 @@ local function ground(field, style)
     paintWidth, paintHeight = paint:getDimensions()
   end
   local byPixel = paint ~= nil and edges == "pixel"
+  if materialMap ~= nil then
+    materialMap = own(readImage(materialMap))
+  end
+  -- Pixel paint and materials draw over every facet that is not a cliff.
+  local paintable = byPixel or materials ~= nil
 
   -- Each texture becomes one tile of a strip, however many bands name it.
   -- The tiles share the first one's size, so their texels line up.
@@ -987,6 +1030,9 @@ local function ground(field, style)
         patch.tile = tile(patch.texture, name .. ".patches[" .. at .. "].texture")
       end
     end
+  end
+  for index, material in ipairs(materials or {}) do
+    material.tile = tile(material.texture, "groundMesh materials[" .. index .. "].texture")
   end
 
   -- The paint stretches over the painted grid, which a terraced field keeps
@@ -1057,8 +1103,8 @@ local function ground(field, style)
   -- A facet takes its band's cliff color and texture when steep, else the
   -- paint under its center (unless the paint draws by pixel), else the
   -- speckle or color and texture of the first patch that covers its center,
-  -- or of its band. Pixel paint may draw over every facet that is not a
-  -- cliff.
+  -- or of its band. Materials and pixel paint may draw over every facet
+  -- that is not a cliff.
   local function facet(roll, a, b, c)
     local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
     local vx, vy, vz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -1092,7 +1138,7 @@ local function ground(field, style)
     if material.speckle and roll < material.share then
       color = material.speckle
     end
-    push(color, material.tile + (byPixel and PAINTABLE or 0), nx, ny, nz, a, b, c)
+    push(color, material.tile + (paintable and PAINTABLE or 0), nx, ny, nz, a, b, c)
   end
 
   -- A wall takes the cliff color of the band of the shelf above it, or a
@@ -1164,13 +1210,21 @@ local function ground(field, style)
     tileHeight = tileHeight,
     texelsPerUnit = texels,
     paint = paint,
-    paintArea = paint and { ox, oz, spanX, spanZ },
+    paintArea = (paint or materials) and { ox, oz, spanX, spanZ },
+    materials = materials,
+    materialMap = materialMap,
+    -- A little over one texel of rim, in the map's cover, so filtering
+    -- never leaves a gap in it. Edge noise changes over two map pixels.
+    rimWidth = materialMap and 1.25 / (mapPixel(materialMap, spanX, spanZ) * texels),
+    edgeScale = materialMap and 1 / (EDGE_SIZE * 2 * mapPixel(materialMap, spanX, spanZ)),
     owned = owned,
   }
 end
 
 return {
   create = create,
+  edgeNoise = edgeNoise,
+  edgeSize = EDGE_SIZE,
   fromImage = fromImage,
   geometry = geometry,
   ground = ground,

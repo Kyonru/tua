@@ -10,6 +10,8 @@ local noRim = { 0, 0, 0, 0 }
 local noSpec = { 0, 0, 0 }
 local noTiling = { 1, 0, 0 }
 local noPaintArea = { 0, 0, 1, 1 }
+local noMaterial = { 0, 0, 0, 0 }
+local noEdge = { 0, 0 }
 -- Shader values for the shadow filter; 0 turns shadow sampling off.
 local FILTERS = { hard = 1, soft = 2 }
 
@@ -461,35 +463,70 @@ extern vec4 rim;
 extern float bias, cutoff;
 // A ground mesh's palette keeps each facet's material code in its alpha, as
 // 255 minus the code: the facet's texture tile, counted from 1 with 0 for
-// none, plus 64 where pixel paint may draw.
-extern bool groundEnabled, groundPainted;
-extern Image groundTiles, groundPaint;
+// none, plus 64 where materials and pixel paint may draw.
+extern bool groundEnabled, groundPainted, groundMaterials;
+extern Image groundTiles, groundPaint, groundMaterialMap, groundNoise;
 // Tile count, then tiles per world unit across and down a tile.
 extern highp vec3 groundTiling;
 // The painted area's corner on X/Z in the mesh's own units, then one over
-// its size.
+// its size. The material map covers the same area.
 extern highp vec4 groundPaintArea;
+// Each material's color and tile, then its rim color and the rim's width in
+// the map's cover, 0 for none.
+extern vec4 groundMaterialColors[3];
+extern vec4 groundMaterialRims[3];
+extern highp float groundTexels;
+// The edge noise's scale, in its image per world unit, and how far it moves
+// the cut.
+extern highp vec2 groundEdge;
 highp vec3 unrotated(highp vec3 v) {
     return v + 2.0 * cross(-rotation.xyz, cross(-rotation.xyz, v) + rotation.w * v);
+}
+vec3 tileColor(float tile, highp vec2 plane) {
+    highp vec2 cell = fract(plane * groundTiling.yz);
+    return Texel(groundTiles, vec2((tile - 1. + cell.x) / groundTiling.x, cell.y)).rgb;
+}
+// The material map's cover is read once for each texel of the textures, so
+// material edges are crisp at the textures' scale. Smooth noise moves the
+// cut from one half, so edges wander, and the material that covers a texel
+// most takes it.
+vec3 materialColor(vec3 rgb, highp vec2 ground, highp vec2 plane) {
+    highp vec2 center = (floor(ground * groundTexels) + .5) / groundTexels;
+    vec3 cover = Texel(groundMaterialMap, (center - groundPaintArea.xy) * groundPaintArea.zw).rgb;
+    float total = cover.r + cover.g + cover.b;
+    float cut = .5 + (Texel(groundNoise, center * groundEdge.x).r - .5) * groundEdge.y;
+    if (total <= cut) return rgb;
+    vec4 material = groundMaterialColors[0];
+    vec4 rim = groundMaterialRims[0];
+    if (cover.g > cover.r && cover.g >= cover.b) {
+        material = groundMaterialColors[1];
+        rim = groundMaterialRims[1];
+    } else if (cover.b > cover.r && cover.b > cover.g) {
+        material = groundMaterialColors[2];
+        rim = groundMaterialRims[2];
+    }
+    vec3 color = total < cut + rim.a ? rim.rgb : material.rgb;
+    if (material.a > .5) color *= tileColor(material.a, plane);
+    return color;
 }
 vec3 groundColor(vec4 texel, vec3 normal) {
     float code = 255. - floor(texel.a * 255. + .5);
     float tile = mod(code, 64.);
     // The mesh's own coordinates, so the pattern moves with the model.
     highp vec3 local = unrotated(pointWS - origin) / scale;
+    // Gentle ground takes its texture from above, and steep ground from the
+    // side it faces most, so a texture never stretches far.
+    vec3 facing = abs(unrotated(normal));
+    highp vec2 plane = facing.y >= max(facing.x, facing.z) ? local.xz
+        : vec2(facing.x >= facing.z ? local.z : local.x, -local.y);
     vec3 rgb = texel.rgb;
-    if (tile > .5) {
-        // Gentle ground takes its texture from above, and steep ground from
-        // the side it faces most, so a texture never stretches far.
-        vec3 facing = abs(unrotated(normal));
-        highp vec2 plane = facing.y >= max(facing.x, facing.z) ? local.xz
-            : vec2(facing.x >= facing.z ? local.z : local.x, -local.y);
-        highp vec2 cell = fract(plane * groundTiling.yz);
-        rgb *= Texel(groundTiles, vec2((tile - 1. + cell.x) / groundTiling.x, cell.y)).rgb;
-    }
-    if (groundPainted && code >= 64.) {
-        vec4 paint = Texel(groundPaint, (local.xz - groundPaintArea.xy) * groundPaintArea.zw);
-        if (paint.a >= .5) rgb = paint.rgb;
+    if (tile > .5) rgb *= tileColor(tile, plane);
+    if (code >= 64.) {
+        if (groundMaterials) rgb = materialColor(rgb, local.xz, plane);
+        if (groundPainted) {
+            vec4 paint = Texel(groundPaint, (local.xz - groundPaintArea.xy) * groundPaintArea.zw);
+            if (paint.a >= .5) rgb = paint.rgb;
+        }
     }
     return rgb;
 }
@@ -726,6 +763,19 @@ function Sun:draw(camera, target, far)
           shader:send("groundPainted", ground.paint ~= nil)
           shader:send("groundPaint", ground.paint or self.defaultRamp)
           shader:send("groundPaintArea", ground.paintArea or noPaintArea)
+          shader:send("groundMaterials", ground.materialMap ~= nil)
+          shader:send("groundMaterialMap", ground.materialMap or self.defaultRamp)
+          shader:send("groundNoise", ground.noise or self.defaultRamp)
+          local colors, rims = ground.materialColors, ground.materialRims
+          if colors then
+            shader:send("groundMaterialColors", colors[1], colors[2], colors[3])
+            shader:send("groundMaterialRims", rims[1], rims[2], rims[3])
+          else
+            shader:send("groundMaterialColors", noMaterial, noMaterial, noMaterial)
+            shader:send("groundMaterialRims", noMaterial, noMaterial, noMaterial)
+          end
+          shader:send("groundTexels", ground.texelsPerUnit)
+          shader:send("groundEdge", ground.edge or noEdge)
         end
         g.draw(part.mesh.buffer)
       end
