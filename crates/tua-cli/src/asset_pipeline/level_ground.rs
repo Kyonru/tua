@@ -1062,12 +1062,14 @@ pub(super) type Terraced<'a> = (&'a Shape, [&'a [f64]; 2]);
 
 /// Draw the ground from above at `per_cell` pixels a cell: each facet in its
 /// color, shaded by a light from the upper left, with the paint over it, a
-/// line along the top of each terrace wall, and water tinted by depth.
+/// line along the top of each terrace wall, water tinted by depth, and each
+/// river band, its middle and half its width, as water.
 pub(super) fn preview(
     style: &Checked,
     grid: &Grid,
     terrace: Option<Terraced>,
     water: Option<f64>,
+    rivers: &[(Vec<[f64; 2]>, f64)],
     per_cell: usize,
 ) -> Result<Vec<u8>, String> {
     let [cells_x, cells_z] = grid.cells;
@@ -1172,12 +1174,18 @@ pub(super) fn preview(
         let length = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
         [l[0] / length, l[1] / length, l[2] / length]
     };
-    let finish = |color: Rgb, n: [f64; 3], y: f64| {
+    // A river's water stands at least 0.6 deep in the preview.
+    let finish = |color: Rgb, n: [f64; 3], y: f64, river: bool| {
         let lit = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
         let shade = (0.3 + 0.7 * lit / light[1]).clamp(0.35, 1.2);
         let mut rgb = color.map(|c| f64::from(c) * shade);
-        if let Some(level) = water.filter(|level| y < *level) {
-            let depth = level - y;
+        let sea = water.filter(|level| y < *level).map(|level| level - y);
+        let depth = if river {
+            Some(sea.unwrap_or(0.0).max(0.6))
+        } else {
+            sea
+        };
+        if let Some(depth) = depth {
             let t = (depth / 2.5).min(1.0);
             let tint = [
                 143.0 + (47.0 - 143.0) * t,
@@ -1213,7 +1221,10 @@ pub(super) fn preview(
                         .flatten()
                 })
                 .unwrap_or_else(|| style.textured(piece, point));
-            colors.push(finish(color, piece.normal, heights[k]));
+            let river = rivers
+                .iter()
+                .any(|(points, half)| super::river::distance(points, x, z) < *half);
+            colors.push(finish(color, piece.normal, heights[k], river));
         }
     }
     // Seen from above, a wall is a line along its top, fainter the lower
@@ -1223,7 +1234,7 @@ pub(super) fn preview(
             let [foot_p, foot_q, top_q, top_p] = wall.corners;
             let tall = (top_p[1] - foot_p[1]).max(top_q[1] - foot_q[1]);
             let alpha = (tall / shape.step).clamp(0.0, 1.0);
-            let rgb = finish(wall_color(style, wall), wall.normal, wall.top);
+            let rgb = finish(wall_color(style, wall), wall.normal, wall.top, false);
             let (from, to) = (to_pixels(top_p), to_pixels(top_q));
             let steps = (to[0] - from[0])
                 .abs()
@@ -1419,12 +1430,12 @@ mod tests {
             rows: &land,
         };
         let mut painted = style(45.0, Some(trail(&[true, false, false, false])));
-        let (_, pixels) = decode(preview(&painted, &grid, None, None, 8).unwrap());
+        let (_, pixels) = decode(preview(&painted, &grid, None, None, &[], 8).unwrap());
         let row: Vec<&[u8]> = pixels.chunks(3).take(8).collect();
         assert!(row[..2].iter().all(|p| *p == TRAIL), "{row:?}");
         assert!(row[2..].iter().all(|p| *p == GRASS), "{row:?}");
         painted.paint_edges = Some("facet");
-        let (_, pixels) = decode(preview(&painted, &grid, None, None, 8).unwrap());
+        let (_, pixels) = decode(preview(&painted, &grid, None, None, &[], 8).unwrap());
         assert!(pixels.chunks(3).all(|p| p == GRASS), "{pixels:?}");
     }
 
@@ -1450,7 +1461,7 @@ mod tests {
             ..style(45.0, None)
         };
         let terrace = Some((&shape, [vertical.as_slice(), graded.as_slice()]));
-        let ((width, _), pixels) = decode(preview(&grass, &grid, terrace, None, 2).unwrap());
+        let ((width, _), pixels) = decode(preview(&grass, &grid, terrace, None, &[], 2).unwrap());
         assert_eq!(width, 16);
         let row: Vec<&[u8]> = pixels.chunks(3).take(16).collect();
         let walls: Vec<usize> = (0..16).filter(|&x| row[x] != GRASS).collect();
@@ -1583,17 +1594,41 @@ mod tests {
             rows: &land,
         };
         let (size, pixels) =
-            decode(preview(&style(45.0, None), &grid, None, Some(0.0), 4).unwrap());
+            decode(preview(&style(45.0, None), &grid, None, Some(0.0), &[], 4).unwrap());
         assert_eq!(size, (8, 4));
         // Flat ground facing straight up keeps its band's color.
         assert!(pixels.chunks(3).all(|p| p == GRASS), "{pixels:?}");
         let sea = vec![vec![-1.0; 3]; 2];
         let grid = Grid { rows: &sea, ..grid };
-        let (_, pixels) = decode(preview(&style(45.0, None), &grid, None, Some(0.0), 4).unwrap());
+        let (_, pixels) =
+            decode(preview(&style(45.0, None), &grid, None, Some(0.0), &[], 4).unwrap());
         assert!(
             pixels.chunks(3).all(|p| p[2] > p[0]),
             "water tints the seabed blue"
         );
+    }
+
+    #[test]
+    fn the_preview_draws_rivers_as_water() {
+        let land = vec![vec![2.0; 5]; 5];
+        let grid = Grid {
+            cells: [4, 4],
+            origin: [0.0, 0.0],
+            spacing: 1.0,
+            rows: &land,
+        };
+        let river = [(vec![[0.0, 2.0], [4.0, 2.0]], 0.75)];
+        let ((width, _), pixels) =
+            decode(preview(&style(45.0, None), &grid, None, Some(0.0), &river, 4).unwrap());
+        let pixel = |x: usize, y: usize| &pixels[(y * width as usize + x) * 3..][..3];
+        // Rows 5 to 10 of 16 lie within 0.75 of z = 2; the land above the
+        // sea keeps its color outside the band.
+        for y in [5, 8, 10] {
+            assert!(pixel(3, y)[2] > pixel(3, y)[0], "row {y} is water");
+        }
+        for y in [0, 4, 11, 15] {
+            assert_eq!(pixel(3, y), GRASS, "row {y} is land");
+        }
     }
 
     #[test]

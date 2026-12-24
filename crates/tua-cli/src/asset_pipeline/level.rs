@@ -5,6 +5,8 @@ mod ground;
 mod ldtk;
 #[path = "level_paint.rs"]
 mod paint;
+#[path = "level_river.rs"]
+mod river;
 #[path = "level_terrace.rs"]
 mod terrace;
 #[path = "level_tiles.rs"]
@@ -53,6 +55,9 @@ struct Level {
     ground: Option<ground::Style>,
     /// The height of still water, for the game and the preview.
     water: Option<f64>,
+    /// Rivers along the level's paths, for `Scene3D.heightmap`.
+    #[serde(default)]
+    rivers: BTreeMap<String, river::Rule>,
     /// Shelves on the height map, for the game and the preview.
     terrace: Option<terrace::Terrace>,
     /// Terrace hardness painted in an LDtk IntGrid layer.
@@ -247,6 +252,13 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
     if level.water.is_some_and(|water| !water.is_finite()) {
         return Err("water must be a finite height".into());
     }
+    let rivers = river::check(
+        std::mem::take(&mut level.rivers),
+        &level.paths,
+        level.water,
+        level.height_image.is_some(),
+    )?;
+    river::describe(&rivers, &mut report);
     let mut style = level
         .ground
         .take()
@@ -366,7 +378,8 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
         let terraced = shares
             .as_ref()
             .map(|(shape, (vertical, graded))| (*shape, [vertical.as_slice(), graded.as_slice()]));
-        let image = ground::preview(drawn, &grid, terraced, level.water, per_cell)?;
+        let bands = river::bands(&rivers, level.units_per_cell);
+        let image = ground::preview(drawn, &grid, terraced, level.water, &bands, per_cell)?;
         writeln!(
             report,
             "preview: {} x {} pixels, {per_cell} per cell",
@@ -547,6 +560,7 @@ end\n",
     } else {
         module.push_str("local function path(_, name: string)\n  error(\"unknown level path: \" .. name)\nend\n");
     }
+    river::write_module(&rivers, &mut module);
     module.push_str(include_str!("level_loader.tua"));
     Ok((module, legend, report, extras))
 }

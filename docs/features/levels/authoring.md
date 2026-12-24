@@ -519,6 +519,51 @@ table are guaranteed. For example, if switches reference `Door` and cameras
 reference `Target`, both keys are optional. Use `assert(links.Door)` where
 your game requires it. Unknown keys and dynamic lookups also need a nil check.
 
+## Run rivers along LDtk paths
+
+A manifest's `rivers` turns [LDtk paths](#place-entities-and-draw-routes-in-ldtk)
+into rivers for `Scene3D.heightmap`, which
+[fits their water to the ground and carves their channels](../experimental-3d/surfaces.md#carve-rivers-and-waterfalls).
+Rivers need a PNG height map. Draw each path from the river's source to its
+end:
+
+```json
+"water": 0,
+"rivers": {
+  "stream": { "width": 1.4, "depth": 0.35, "bank": 0.8 }
+},
+"ldtk": {
+  "source": "island.ldtk",
+  "level": "Island",
+  "paths": {
+    "layer": "Objects",
+    "definitions": { "Stream": { "name": "stream", "points": "Bends" } }
+  }
+}
+```
+
+Each key names a river, which follows the level path of the same name
+unless `path` names another. `width` is required; `depth`, `bank` and
+`outlet` are those of `Scene3D.heightmap`. A river runs into the level's
+`water` unless its `outlet` gives another height. Pass `level:rivers()` with
+the height map, and draw each river's water from the ground:
+
+```tua
+local ground = Scene3D.heightmap(map.image, {
+  low = map.low,
+  high = map.high,
+  terrace = island.terrace,
+  rivers = island:rivers(),
+})
+local stream = Scene3D.riverSurface(ground:river("stream"))
+```
+
+The preview draws each river's water as wide as the ground carves its bed,
+over the uncarved ground. The level report lists each river, its path and
+its outlet. After a [hot reload](../../tooling/hot-reload.md),
+`level:rivers()` returns the new rivers, so a game that reshapes its ground
+when placements change can carve them again.
+
 ## Convert map coordinates to world positions
 
 Columns increase along world **+X** to the right. Rows increase along **+Z**
@@ -556,6 +601,7 @@ record with numeric `x` and `z` fields. It also exports the `Placement` and
 | `level.heightMap` | With a PNG height map, a record with the image's `image` path and its `low` and `high` world heights; otherwise nil. | Load the image with `Scene3D.heightmap`. |
 | `level.ground` | With a `ground` style, a style for `Scene3D.groundMesh`; otherwise nil. | Colors are RGB numbers from 0 to 1, `cliffAngle` is in radians, and textures are paths beside the module. |
 | `level.water` | The manifest's `water` height, or nil. | — |
+| `level:rivers()` | The manifest's [rivers](#run-rivers-along-ldtk-paths) by name, each with its path's XZ `points`, `width`, and optional `depth`, `bank` and `outlet`. | An empty table when the manifest has none. Pass it as `rivers` to `Scene3D.heightmap`, and treat it as read-only. After a hot reload it returns the new rivers. |
 | `level:path(name: string)` | Path with numeric `length` in horizontal world units and a `sampleDistance` method. | An unknown name raises an error. Consecutive duplicate waypoints collapse during baking. At least two distinct points must remain. |
 | `path:sampleDistance(distance: number)` | Two XZ records, position followed by unit tangent. | Clamps to the endpoints. An exact interior bend uses the outgoing tangent. The final endpoint uses the last segment’s tangent. |
 

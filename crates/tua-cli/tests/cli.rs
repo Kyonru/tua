@@ -11860,6 +11860,234 @@ assert(not pcall(level.path, level, "missing"))
     }
 }
 
+// A river follows an LDtk path, runs into the level's water, and passes
+// to Scene3D.heightmap as the level gives it. The preview draws it, and
+// after a hot reload the level serves the river's new path.
+#[test]
+fn level_rivers_follow_ldtk_paths_into_the_heightmap() {
+    let temp = TempDir::new("level-rivers");
+    let root = temp.path();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("maps")).unwrap();
+    fs::write(
+        root.join(CONFIG_FILE),
+        diagnostic_project_config(
+            r#"
+source = "src"
+out = "build"
+main = "main.tua"
+
+[scene3d]
+enabled = true
+
+[[asset_pipelines]]
+name = "creek"
+builtin = "level"
+inputs = ["maps/*"]
+output = "src/generated/creek"
+"#,
+        ),
+    )
+    .unwrap();
+    let manifest = |rivers: &str| {
+        format!(
+            r#"{{
+            "version":1,"unitsPerCell":1,"water":0,"preview":{{}},
+            "heightMap":{{"source":"height.png","min":0,"max":4}},
+            "rivers":{rivers},
+            "ldtk":{{"source":"creek.ldtk","level":"Creek","paths":{{
+              "layer":"Routes","definitions":{{"Stream":{{"name":"stream","points":"Bends"}}}}
+            }}}}
+        }}"#
+        )
+    };
+    fs::write(
+        root.join("maps/creek.json"),
+        manifest(r#"{"brook":{"path":"stream","width":1.2,"depth":0.3}}"#),
+    )
+    .unwrap();
+    let draw = |last_row: u32| {
+        fs::write(
+            root.join("maps/creek.ldtk"),
+            format!(
+                r#"{{
+            "jsonVersion":"1.5.3","levels":[{{"identifier":"Creek","iid":"level","pxWid":64,"pxHei":32,
+              "layerInstances":[{{"__identifier":"Routes","__type":"Entities","__gridSize":16,
+                "__cWid":4,"__cHei":2,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,
+                "entityInstances":[{{"__identifier":"Stream","iid":"route","px":[0,0],"fieldInstances":[
+                  {{"__identifier":"Bends","__type":"Array<Point>","__value":[
+                    {{"cx":0,"cy":0}},{{"cx":3,"cy":{last_row}}}
+                  ]}}
+                ]}}]
+              }}]
+            }}]
+        }}"#
+            ),
+        )
+        .unwrap();
+    };
+    draw(1);
+    // Five by three corners, all at height 2.
+    let file = fs::File::create(root.join("maps/height.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, 5, 3);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Sixteen);
+    let samples: Vec<u8> = (0..15).flat_map(|_| 32768u16.to_be_bytes()).collect();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&samples)
+        .unwrap();
+    // The settings type-check against Scene3D.heightmap; main.tua reads
+    // the values without loading Scene3D, so it runs in plain Lua.
+    fs::write(
+        root.join("src/carve.tua"),
+        r#"local creek = require("generated.creek.level")
+
+local function carve()
+  local map = assert(creek.heightMap)
+  return Scene3D.heightmap(map.image, {
+    low = map.low,
+    high = map.high,
+    rivers = creek:rivers(),
+  })
+end
+
+return carve
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/main.tua"),
+        r#"local creek = require("generated.creek.level")
+local brook = creek:rivers().brook
+assert(#brook.points == 2)
+assert(brook.points[1].x == -1.5 and brook.points[1].z == -0.5)
+assert(brook.points[2].x == 1.5 and brook.points[2].z == 0.5)
+assert(brook.width == 1.2 and brook.depth == 0.3)
+assert(brook.bank == nil and brook.outlet == 0)
+print("creek ok")
+"#,
+    )
+    .unwrap();
+    let build = || tua().arg("build").current_dir(root).output().unwrap();
+    let built = build();
+    assert!(built.status.success(), "{built:?}");
+    let info = fs::read_to_string(root.join("src/generated/creek/level-info.txt")).unwrap();
+    assert!(
+        info.contains("River brook: path stream, 1.2 wide, runs into water at 0\n"),
+        "{info}"
+    );
+    // At 16 pixels a cell, the stream's middle crosses (0, 0) at pixel
+    // (32, 16), and the corner at (7, 28) lies beyond its bed.
+    let mut reader = png::Decoder::new(std::io::BufReader::new(
+        fs::File::open(root.join("src/generated/creek/preview.png")).unwrap(),
+    ))
+    .read_info()
+    .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    reader.next_frame(&mut pixels).unwrap();
+    let pixel = |x: usize, y: usize| &pixels[(y * 64 + x) * 3..][..3];
+    assert!(pixel(32, 16)[2] > pixel(32, 16)[0], "{:?}", pixel(32, 16));
+    assert!(pixel(7, 28)[2] < pixel(7, 28)[1], "{:?}", pixel(7, 28));
+    if let Some(lua) = working_lua_runtime() {
+        let run = Command::new(lua)
+            .arg("main.lua")
+            .current_dir(root.join("build"))
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        assert!(String::from_utf8_lossy(&run.stdout).contains("creek ok"));
+    }
+
+    // Moving the last bend up a row and reloading the module serves the
+    // river's new path. A reload keeps values already in the module's
+    // table, so the rivers come from a function.
+    let old = fs::read_to_string(root.join("build/generated/creek/level.lua")).unwrap();
+    draw(0);
+    let rebuilt = build();
+    assert!(rebuilt.status.success(), "{rebuilt:?}");
+    let new = fs::read_to_string(root.join("build/generated/creek/level.lua")).unwrap();
+    if let Some(lua) = working_lua_runtime() {
+        let harness = root.join("harness");
+        fs::create_dir_all(&harness).unwrap();
+        fs::write(harness.join("old.lua"), old).unwrap();
+        fs::write(harness.join("new.lua"), new).unwrap();
+        fs::write(
+            harness.join("tuahotreload.lua"),
+            include_str!("../../../vendor/runtime/tuahotreload.lua"),
+        )
+        .unwrap();
+        fs::write(
+            harness.join("reload.lua"),
+            r#"
+local function slurp(path)
+  local file = assert(io.open(path, "rb"))
+  local text = file:read("*a")
+  file:close()
+  return text
+end
+local path = "generated/creek/level.lua"
+local files = {
+  [path] = slurp("old.lua"),
+  [".tuahotreload"] = "1\n",
+}
+_G.loadstring = _G.loadstring or load
+_G.love = {
+  filesystem = {
+    getInfo = function(name)
+      return files[name] and { type = "file" } or nil
+    end,
+    read = function(name)
+      return files[name]
+    end,
+  },
+  event = {
+    quit = function() end,
+  },
+}
+local name = "generated.creek.level"
+package.loaded[name] = assert(loadstring(files[path]))(name)
+local level = package.loaded[name]
+assert(level:rivers().brook.points[2].z == 0.5)
+function love.update() end
+dofile("tuahotreload.lua").install()
+love.update(0.25)
+files[path] = slurp("new.lua")
+files[".tuahotreload"] = "2\n"
+love.update(0.25)
+assert(package.loaded[name] == level, "the module keeps its identity")
+local moved = level:rivers().brook.points[2]
+assert(moved.x == 1.5 and moved.z == -0.5, "rivers serves the new path")
+assert(level:path("stream").length == 3, "and so does path")
+print("reloaded rivers ok")
+"#,
+        )
+        .unwrap();
+        let run = Command::new(lua)
+            .arg("reload.lua")
+            .current_dir(&harness)
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        assert!(String::from_utf8_lossy(&run.stdout).contains("reloaded rivers ok"));
+    }
+
+    // A river must follow a path the level defines.
+    fs::write(
+        root.join("maps/creek.json"),
+        manifest(r#"{"brook":{"path":"road","width":1.2}}"#),
+    )
+    .unwrap();
+    let failed = build();
+    assert!(!failed.status.success());
+    let error = String::from_utf8_lossy(&failed.stderr);
+    assert!(
+        error.contains("river \"brook\" follows path \"road\", which ldtk.paths does not define"),
+        "{error}"
+    );
+}
+
 #[test]
 fn shader_graph_layout_does_not_change_built_shader_or_love_archive() {
     let shader = include_bytes!("../../../examples/features/src/assets/wave.glsl");

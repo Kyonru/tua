@@ -735,6 +735,9 @@ function love.draw()
 end
 ```
 
+A [level](../levels/authoring.md#run-rivers-along-ldtk-paths) can give the rivers
+from paths drawn in LDtk, with `level:rivers()`.
+
 The heightmap smooths the path, then walks it from the source. The water at each point
 stands at the lowest ground across the river and its banks seen so far, so it only runs
 downhill and never stands above a bank. A river with an `outlet` ends where its water

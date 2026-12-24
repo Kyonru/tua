@@ -382,10 +382,11 @@ Work list:
     check in LÖVE that the sea stays under a river and a fall foams; the
     surfaces page, records, reference and changelog.
 - The level importer, in one commit:
-  - [ ] A manifest's `rivers` name LDtk paths with a width and depth, and
-    reach the game as `level.rivers`, typed to pass to the heightmap. The
+  - [x] A manifest's `rivers` name LDtk paths with a width and depth, and
+    reach the game from `level:rivers()`, typed to pass to the heightmap.
+    A function serves them, so they are fresh after a hot reload. The
     preview draws them.
-  - [ ] CLI tests and the authoring docs.
+  - [x] CLI tests and the authoring docs.
 - The island, in one commit:
   - [ ] A stream from the crag down across the terraces to the sea,
     painted as a path in LDtk.

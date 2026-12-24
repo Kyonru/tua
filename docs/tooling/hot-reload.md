@@ -39,7 +39,7 @@ game ends `tua dev`.
 | A source that builds to `main.lua` or `conf.lua` | Restarts, since its top-level code sets the game up. |
 | A file with errors | Keeps running the last good build; `tua dev` prints the diagnostics. |
 | An image or other file loaded through an [`Assets` manager](../features/resources.md#reload-and-inspect) | The manager loads it again and counts a revision for the game to act on, as in [reshaping terrain](../features/experimental-3d/surfaces.md#reshape-the-ground-while-the-game-runs). |
-| A [level](../features/levels/authoring.md) manifest, LDtk file or painted map | The importer bakes the level module again, and the module reloads. `level.placed` and `level:placements` serve the new placements; the game places them again when it next reads them. |
+| A [level](../features/levels/authoring.md) manifest, LDtk file or painted map | The importer bakes the level module again, and the module reloads. `level.placed`, `level:placements`, `level:path` and `level:rivers` serve the new placements, paths and rivers; the game places them again when it next reads them. |
 
 Modules first required in `love.load` or during gameplay are tracked when the
 Lua file is loaded, so their first edit can reload immediately.
