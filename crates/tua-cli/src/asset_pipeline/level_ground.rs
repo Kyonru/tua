@@ -1,7 +1,8 @@
 //! The ground's colors and the top-down preview of a level.
 //!
-//! A manifest's `ground` style follows `Scene3D.groundMesh`: height bands,
-//! cliff colors on steep facets, textures, a painted image and a speckle.
+//! A manifest's `ground` style follows `Scene3D.groundMesh`: height bands
+//! with wobbling edges, cliff colors on steep facets, textures, a painted
+//! image, patches and a speckle.
 //! The bake writes it into the generated module for the game, and draws the
 //! preview with the same rules, so the preview colors each facet as the
 //! game does, terraces and their walls included.
@@ -23,6 +24,14 @@ pub(super) struct Style {
     paint: Option<String>,
     paint_edges: Option<String>,
     texels_per_unit: Option<f64>,
+    wobble: Option<Wobble>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wobble {
+    height: f64,
+    size: f64,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +41,7 @@ struct Band {
     color: String,
     cliff: Option<String>,
     speckle: Option<Speckle>,
+    patches: Option<Vec<Patch>>,
     texture: Option<String>,
     cliff_texture: Option<String>,
 }
@@ -41,6 +51,16 @@ struct Band {
 struct Speckle {
     color: String,
     share: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Patch {
+    color: String,
+    share: f64,
+    size: f64,
+    speckle: Option<Speckle>,
+    texture: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -56,9 +76,22 @@ struct CheckedBand {
     color: Rgb,
     cliff: Option<Rgb>,
     speckle: Option<(Rgb, f64)>,
+    patches: Vec<CheckedPatch>,
     /// Indices into the style's textures.
     texture: Option<usize>,
     cliff_texture: Option<usize>,
+}
+
+struct CheckedPatch {
+    color: Rgb,
+    share: f64,
+    size: f64,
+    speckle: Option<(Rgb, f64)>,
+    /// The patch's own texture; it takes the band's otherwise.
+    texture: Option<usize>,
+    /// The noise value under which the patch covers the ground.
+    below: f64,
+    layer: i64,
 }
 
 /// `Scene3D.groundMesh`'s texture scale when the style sets none.
@@ -105,6 +138,22 @@ pub(super) struct Checked {
     textures: Vec<Texture>,
     /// Texture pixels along one world unit, when the manifest sets it.
     texels: Option<f64>,
+    /// How far band edges move, and how wide their bumps are.
+    wobble: Option<(f64, f64)>,
+}
+
+/// A band's or patch's speckle color and share, checked.
+fn speckle_of(speckle: Option<Speckle>, name: &str) -> Result<Option<(Rgb, f64)>, String> {
+    match speckle {
+        Some(s) if !(0.0..=1.0).contains(&s.share) => {
+            Err(format!("{name}.speckle.share must be from 0 to 1"))
+        }
+        Some(s) => Ok(Some((
+            rgb(&s.color, &format!("{name}.speckle.color"))?,
+            s.share,
+        ))),
+        None => Ok(None),
+    }
 }
 
 fn rgb(value: &str, name: &str) -> Result<Rgb, String> {
@@ -215,13 +264,7 @@ impl Style {
                 Some(top) => top,
             };
             below = top;
-            let speckle = match band.speckle {
-                Some(s) if !(0.0..=1.0).contains(&s.share) => {
-                    return Err(format!("{name}.speckle.share must be from 0 to 1"))
-                }
-                Some(s) => Some((rgb(&s.color, &format!("{name}.speckle.color"))?, s.share)),
-                None => None,
-            };
+            let speckle = speckle_of(band.speckle, &name)?;
             let mut read = |source: Option<String>, field: &str| {
                 source
                     .map(|source| {
@@ -232,6 +275,26 @@ impl Style {
             };
             let texture = read(band.texture, "texture")?;
             let cliff_texture = read(band.cliff_texture, "cliffTexture")?;
+            let mut patches = Vec::new();
+            for (at, patch) in band.patches.into_iter().flatten().enumerate() {
+                let what = format!("{name}.patches[{}]", at + 1);
+                if !(0.0..=1.0).contains(&patch.share) {
+                    return Err(format!("{what}.share must be from 0 to 1"));
+                }
+                if !(patch.size.is_finite() && patch.size > 0.0) {
+                    return Err(format!("{what}.size must be a positive number"));
+                }
+                let own = read(patch.texture, &format!("patches[{}].texture", at + 1))?;
+                patches.push(CheckedPatch {
+                    color: rgb(&patch.color, &format!("{what}.color"))?,
+                    share: patch.share,
+                    size: patch.size,
+                    speckle: speckle_of(patch.speckle, &what)?,
+                    texture: own,
+                    below: noise_below(patch.share),
+                    layer: PATCH_LAYER - 64 * index as i64 - at as i64,
+                });
+            }
             bands.push(CheckedBand {
                 top,
                 color: rgb(&band.color, &format!("{name}.color"))?,
@@ -240,6 +303,7 @@ impl Style {
                     .map(|c| rgb(&c, &format!("{name}.cliff")))
                     .transpose()?,
                 speckle,
+                patches,
                 texture,
                 cliff_texture,
             });
@@ -257,6 +321,14 @@ impl Style {
         if let Some(texels) = self.texels_per_unit {
             if !(texels.is_finite() && texels > 0.0) {
                 return Err("ground.texelsPerUnit must be a positive number".into());
+            }
+        }
+        if let Some(wobble) = &self.wobble {
+            if !(wobble.height.is_finite() && wobble.height >= 0.0) {
+                return Err("ground.wobble.height must be a number of at least 0".into());
+            }
+            if !(wobble.size.is_finite() && wobble.size > 0.0) {
+                return Err("ground.wobble.size must be a positive number".into());
             }
         }
         let paint = match self.paint {
@@ -282,6 +354,7 @@ impl Style {
             paint_edges,
             textures,
             texels: self.texels_per_unit,
+            wobble: self.wobble.map(|w| (w.height, w.size)),
         })
     }
 }
@@ -297,6 +370,7 @@ impl Checked {
                     color: [0xE8, 0xD2, 0x9A],
                     cliff: None,
                     speckle: None,
+                    patches: Vec::new(),
                     texture: None,
                     cliff_texture: None,
                 },
@@ -305,6 +379,7 @@ impl Checked {
                     color: [0x8D, 0xBF, 0x62],
                     cliff: Some([0x8C, 0x84, 0x78]),
                     speckle: None,
+                    patches: Vec::new(),
                     texture: None,
                     cliff_texture: None,
                 },
@@ -314,6 +389,7 @@ impl Checked {
             paint_edges: None,
             textures: Vec::new(),
             texels: None,
+            wobble: None,
         }
     }
 
@@ -361,15 +437,25 @@ impl Checked {
                 f64::from(c[2]) / 255.0
             )
         };
+        let speckle_field = |(speckle, share): &(Rgb, f64)| {
+            format!(
+                " speckle = {{ color = {}, share = {share} }},",
+                color(speckle)
+            )
+        };
         module.push_str("type GroundSpeckle = { color: { number }, share: number }\n");
         module.push_str(
-            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, texture: any, cliffTexture: any }\n",
+            "type GroundPatch = { color: { number }, share: number, size: number, speckle: GroundSpeckle?, texture: any }\n",
+        );
+        module.push_str("type GroundWobble = { height: number, size: number }\n");
+        module.push_str(
+            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, patches: { GroundPatch }?, texture: any, cliffTexture: any }\n",
         );
         // The field types match Scene3D's ground style exactly, so the table
         // passes to groundMesh. Image paths are typed `any` because plain
         // Lua projects have no ImageData type to name.
         module.push_str(
-            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number? } = {\n  bands = {\n",
+            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number?, wobble: GroundWobble? } = {\n  bands = {\n",
         );
         for band in &self.bands {
             module.push_str("    {");
@@ -380,13 +466,30 @@ impl Checked {
             if let Some(cliff) = &band.cliff {
                 write!(module, " cliff = {},", color(cliff)).unwrap();
             }
-            if let Some((speckle, share)) = &band.speckle {
-                write!(
-                    module,
-                    " speckle = {{ color = {}, share = {share} }},",
-                    color(speckle)
-                )
-                .unwrap();
+            if let Some(speckle) = &band.speckle {
+                module.push_str(&speckle_field(speckle));
+            }
+            if !band.patches.is_empty() {
+                module.push_str(" patches = {");
+                for patch in &band.patches {
+                    write!(
+                        module,
+                        " {{ color = {}, share = {}, size = {},",
+                        color(&patch.color),
+                        patch.share,
+                        patch.size
+                    )
+                    .unwrap();
+                    if let Some(speckle) = &patch.speckle {
+                        module.push_str(&speckle_field(speckle));
+                    }
+                    if let Some(index) = patch.texture {
+                        let name = &self.textures[index].name;
+                        write!(module, " texture = here .. \"/{name}\",").unwrap();
+                    }
+                    module.push_str(" },");
+                }
+                module.push_str(" },");
             }
             for (field, index) in [
                 ("texture", band.texture),
@@ -414,6 +517,9 @@ impl Checked {
         if let Some(texels) = self.texels {
             writeln!(module, "  texelsPerUnit = {texels},").unwrap();
         }
+        if let Some((height, size)) = self.wobble {
+            writeln!(module, "  wobble = {{ height = {height}, size = {size} }},").unwrap();
+        }
         module.push_str("}\n");
     }
 }
@@ -427,19 +533,78 @@ pub(super) struct Grid<'a> {
     pub(super) rows: &'a [Vec<f64>],
 }
 
-// The same repeatable value in [0, 1) that `groundMesh` gives each facet.
+// The same repeatable value in [0, 1) that `groundMesh` gives each facet,
+// and each corner of its noise lattices. Lua's `%` never goes negative, as
+// `rem_euclid` does not.
 const PRIME: i64 = 67108859;
-fn speckle(i: usize, j: usize, half: i64) -> f64 {
-    let mut h = (i as i64 * 7919 + j as i64 * 104729 + half * 15485863 + 1) % PRIME;
+fn hash(i: i64, j: i64, layer: i64) -> f64 {
+    let mut h = (i * 7919 + j * 104729 + layer * 15485863 + 1).rem_euclid(PRIME);
     for _ in 0..3 {
         h = (h * h + 12345) % PRIME;
     }
     h as f64 / PRIME as f64
 }
 
+fn speckle(i: usize, j: usize, half: i64) -> f64 {
+    hash(i as i64, j as i64, half)
+}
+
+// `groundMesh`'s noise layers: one for wobble, three for the sample of the
+// noise, and 64 for each band's patches.
+const WOBBLE_LAYER: i64 = -1;
+const SAMPLE_LAYER: i64 = -2;
+const PATCH_LAYER: i64 = -5;
+
+/// `groundMesh`'s smooth noise in [0, 1], with its arithmetic in the same
+/// order, so both pick the same facets.
+fn smooth(x: f64, z: f64, size: f64, layer: i64) -> f64 {
+    let (gx, gz) = (x / size, z / size);
+    let (i, j) = (gx.floor(), gz.floor());
+    let (fx, fz) = (gx - i, gz - j);
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sz = fz * fz * (3.0 - 2.0 * fz);
+    let (i, j) = (i as i64, j as i64);
+    let (a, b) = (hash(i, j, layer), hash(i + 1, j, layer));
+    let (c, d) = (hash(i, j + 1, layer), hash(i + 1, j + 1, layer));
+    let near = a + (b - a) * sx;
+    let far = c + (d - c) * sx;
+    near + (far - near) * sz
+}
+
+/// The value under which `share` of a sorted sample of the noise lies, one
+/// point in each of 64 x 64 lattice cells, as `groundMesh` measures it.
+fn noise_below(share: f64) -> f64 {
+    const SAMPLE: i64 = 64;
+    static SORTED: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    if share <= 0.0 {
+        return -1.0;
+    }
+    if share >= 1.0 {
+        return 2.0;
+    }
+    let sorted = SORTED.get_or_init(|| {
+        let mut sample = Vec::with_capacity((SAMPLE * SAMPLE) as usize);
+        for j in 0..SAMPLE {
+            for i in 0..SAMPLE {
+                let x = i as f64 + hash(i, j, SAMPLE_LAYER - 1);
+                let z = j as f64 + hash(i, j, SAMPLE_LAYER - 2);
+                sample.push(smooth(x, z, 1.0, SAMPLE_LAYER));
+            }
+        }
+        sample.sort_by(f64::total_cmp);
+        sample
+    });
+    sorted[(share * (SAMPLE * SAMPLE) as f64).floor() as usize]
+}
+
 impl Checked {
-    /// The band a height belongs to: the first whose top is above it.
-    fn band(&self, y: f64) -> &CheckedBand {
+    /// The band a height at a place belongs to, with the wobble there
+    /// added: the first whose top is above it.
+    fn band(&self, y: f64, x: f64, z: f64) -> &CheckedBand {
+        let y = match self.wobble {
+            Some((height, size)) => y + (smooth(x, z, size, WOBBLE_LAYER) * 2.0 - 1.0) * height,
+            None => y,
+        };
         self.bands
             .iter()
             .find(|band| y < band.top)
@@ -506,8 +671,9 @@ struct Piece {
 
 /// One facet by `groundMesh`'s rules: its band's cliff color when it is
 /// steep, else the paint over its center when paint colors whole facets,
-/// else its band's speckle when `roll` falls under the share, else its
-/// band's color. A degenerate facet draws nothing.
+/// else the speckle, when `roll` falls under its share, or the color of the
+/// first patch that covers its center, or of its band. A degenerate facet
+/// draws nothing.
 fn facet(
     style: &Checked,
     grid: &Grid,
@@ -536,7 +702,7 @@ fn facet(
     let mx = (a[0] + b[0] + c[0]) / 3.0;
     let my = (a[1] + b[1] + c[1]) / 3.0;
     let mz = (a[2] + b[2] + c[2]) / 3.0;
-    let band = style.band(my);
+    let band = style.band(my, mx, mz);
     let piece = |color, texture, paintable| Piece {
         corners,
         color,
@@ -551,17 +717,29 @@ fn facet(
     if let Some(color) = facet_paint.and_then(|paint| painted(paint, grid, mx, mz)) {
         return Some(piece(color, None, true));
     }
-    let color = band
-        .speckle
+    let patch = band
+        .patches
+        .iter()
+        .find(|patch| smooth(mx, mz, patch.size, patch.layer) < patch.below);
+    let (base, speckle, texture) = match patch {
+        Some(patch) => (patch.color, patch.speckle, patch.texture.or(band.texture)),
+        None => (band.color, band.speckle, band.texture),
+    };
+    let color = speckle
         .filter(|&(_, share)| roll < share)
-        .map_or(band.color, |(color, _)| color);
-    Some(piece(color, band.texture, true))
+        .map_or(base, |(color, _)| color);
+    Some(piece(color, texture, true))
 }
 
 /// A wall's color: the cliff color of the band of the shelf above it, or
 /// that band's color darkened, every other shelf darker still.
 fn wall_color(style: &Checked, wall: &Wall) -> Rgb {
-    let band = style.band(wall.top - 1e-6);
+    let [foot, _, top, _] = wall.corners;
+    let band = style.band(
+        wall.top - 1e-6,
+        (foot[0] + top[0]) / 2.0,
+        (foot[2] + top[2]) / 2.0,
+    );
     let mut amount = if band.cliff.is_some() { 1.0 } else { 0.8 };
     if wall.shelf % 2 == 1 {
         amount *= 0.88;
@@ -816,6 +994,7 @@ mod tests {
             color,
             cliff,
             speckle: None,
+            patches: Vec::new(),
             texture: None,
             cliff_texture: None,
         }
@@ -833,6 +1012,7 @@ mod tests {
             paint_edges: None,
             textures: Vec::new(),
             texels: None,
+            wobble: None,
         }
     }
 
@@ -964,6 +1144,100 @@ mod tests {
         let row: Vec<&[u8]> = pixels.chunks(3).take(16).collect();
         let walls: Vec<usize> = (0..16).filter(|&x| row[x] != GRASS).collect();
         assert_eq!(walls, [4, 12], "{row:?}");
+    }
+
+    // A slope with wobble and two patches, and the facets `groundMesh` gives
+    // it in the Lua runtime: sand, grass, dry grass, its speckle and
+    // flowers, one row of cells to a line. The preview must pick the same
+    // facets.
+    #[test]
+    fn wobble_and_patches_pick_the_facets_ground_mesh_picks() {
+        let rows: Vec<Vec<f64>> = (0..17)
+            .map(|_| (0..17).map(|i| (f64::from(i) - 8.0) * 0.25).collect())
+            .collect();
+        let grid = Grid {
+            cells: [16, 16],
+            origin: [0.0, 0.0],
+            spacing: 1.0,
+            rows: &rows,
+        };
+        let style: Style = serde_json::from_value(serde_json::json!({
+            "bands": [
+                {"top": 0, "color": "#FF0000"},
+                {"color": "#00FF00", "patches": [
+                    {"color": "#0000FF", "share": 0.3, "size": 3,
+                     "speckle": {"color": "#00FFFF", "share": 0.5}},
+                    {"color": "#FFFF00", "share": 0.3, "size": 2},
+                ]},
+            ],
+            "wobble": {"height": 1, "size": 4},
+        }))
+        .unwrap();
+        let style = style.check(Path::new("."), &[]).unwrap();
+        let letters: String = colors(&style, &grid)
+            .iter()
+            .map(|color| match color {
+                [255, 0, 0] => 's',
+                [0, 255, 0] => 'g',
+                [0, 0, 255] => 'd',
+                [255, 255, 0] => 'f',
+                [0, 255, 255] => 'm',
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let runtime = [
+            "ssssssssssssssgfffggdddmdmmfffff",
+            "ssssssssssssssfffffffgdgmgmmgmgd",
+            "sssssssssssssssmfffffggggggmmdmm",
+            "ssssssssssssssssgggggggggggdddmd",
+            "ssssssssssssssssgmgmggggggdmmmdm",
+            "ssssssssssssssssmdmmmdmddmdmmmmd",
+            "ssssssssssssssssdmdmdmmmdmmddmmd",
+            "sssssssssssssssssfmffgggggdddmmm",
+            "sssssssssssssssssgfgggggggggdmdf",
+            "sssssssssssssssssgggggggggggggff",
+            "sssssssssssssssssgggggggggggggff",
+            "ssssssssssssssssggfffffmffffffgg",
+            "ssssssssssssssssggfffffdmdffffgg",
+            "ssssssssssssssssggffffmmddffffgg",
+            "ssssssssssssssssgffffddmmmfffffg",
+            "sssssssssssssssffffffdmmdmdffggg",
+        ];
+        assert_eq!(letters, runtime.concat());
+    }
+
+    #[test]
+    fn wobble_and_patches_are_checked() {
+        for (ground, message) in [
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "wobble": {"height": -1, "size": 1}}),
+                "ground.wobble.height must be a number of at least 0",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "wobble": {"height": 1, "size": 0}}),
+                "ground.wobble.size must be a positive number",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00", "patches": [{"color": "#FFFFFF", "share": 2, "size": 1}]}]}),
+                "ground.bands[1].patches[1].share must be from 0 to 1",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00", "patches": [{"color": "#FFFFFF", "share": 0.5, "size": -1}]}]}),
+                "ground.bands[1].patches[1].size must be a positive number",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00", "patches": [{"color": "white", "share": 0.5, "size": 1}]}]}),
+                "ground.bands[1].patches[1].color",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00", "patches": [{"color": "#FFFFFF", "share": 0.5, "size": 1, "speckle": {"color": "#000000", "share": 2}}]}]}),
+                "ground.bands[1].patches[1].speckle.share must be from 0 to 1",
+            ),
+        ] {
+            let style: Style = serde_json::from_value(ground).unwrap();
+            let err = style.check(Path::new("."), &[]).err().unwrap();
+            assert!(err.contains(message), "{err}");
+        }
     }
 
     #[test]

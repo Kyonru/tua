@@ -313,6 +313,27 @@ them all one size:
 { "top": 7, "color": "#8FC966", "cliff": "#94858F", "texture": "grass.png", "cliffTexture": "rock.png" }
 ```
 
+The style's `wobble` and a band's `patches` work as in
+[Wobble band edges and add patches](../experimental-3d/surfaces.md#wobble-band-edges-and-add-patches),
+with colors as hex strings. The preview draws them as the game does, and a
+patch's `texture` ships like a band's:
+
+```json
+"ground": {
+  "bands": [
+    { "top": 0.55, "color": "#F2DBA3" },
+    {
+      "color": "#8FC966",
+      "patches": [
+        { "color": "#B5C46E", "share": 0.25, "size": 6 },
+        { "color": "#DBA8BD", "share": 0.08, "size": 2 }
+      ]
+    }
+  ],
+  "wobble": { "height": 0.6, "size": 5 }
+}
+```
+
 With `preview`, the importer writes `preview.png` beside the module. It draws
 each facet in the color the game gives it, with its texture, shaded by a light
 from the upper left, with the paint over it, and tints the ground under `water` by its

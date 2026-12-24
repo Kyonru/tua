@@ -184,6 +184,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   band by up to its `height`, in smooth bumps, and a band's `patches` color
   about their `share` of its gentle ground in smooth blobs, each with its
   own color, speckle and texture, the same on every run and platform.
+  A level manifest's `ground` block takes both, and its preview draws them
+  as the game does.
 - Add `pond:setTerrain(field)`, which has a water surface measure its depths,
   foam and ripples over another heightfield. Under `tua dev`, saving the
   island example's height or paint image now reshapes the running island in

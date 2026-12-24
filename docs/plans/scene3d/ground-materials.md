@@ -180,10 +180,10 @@ Work list:
     flat beside the speckled grass on the island.
   - [x] Runtime tests, the surfaces page, records, reference and changelog.
 - Level importer, in one commit:
-  - [ ] The `ground` block takes `wobble` and `patches`, and the preview
+  - [x] The `ground` block takes `wobble` and `patches`, and the preview
     gives facets the same colors the runtime does. A unit test holds the
     facets the Lua runtime picks on a small slope.
-  - [ ] The generated module's type, the CLI tests and the authoring docs.
+  - [x] The generated module's type, the CLI tests and the authoring docs.
 - The island, in one commit:
   - [ ] Wobble the edges between sand and grass and between grass and rock,
     and add patches of dry grass and of flowers.
