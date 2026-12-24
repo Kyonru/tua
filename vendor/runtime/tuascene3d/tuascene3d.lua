@@ -110,10 +110,18 @@
 ---@field blur? number largest blur radius as a share of the viewport height, up to 0.05, defaults to 0.01
 ---@field near? boolean blur surfaces in front of the sharp range, defaults to true
 
+---@class SceneOutline
+---@field color? number[] RGBA of the lines, where alpha is their strength, defaults to { 0, 0, 0, 0.5 }
+---@field threshold? number how far the surface behind a silhouette must lie, as a share of its distance, defaults to 0.1
+---@field startDepth? number distance along the view direction where lines begin, defaults to 0
+---@field endDepth? number distance where lines end, defaults to none
+---@field fade? number depth over which lines fade in after startDepth and out before endDepth, defaults to 0
+
 ---@class SceneCamera
 ---@field setResolution fun(self: SceneCamera, height?: number) render solid draws this many pixels tall with sharp upscaling, or nil for full resolution
 ---@field setTiltShift fun(self: SceneCamera, settings?: SceneTiltShift) blur above and below a sharp screen band, or nil to disable
 ---@field setDepthOfField fun(self: SceneCamera, settings?: SceneDepthOfField) blur by distance from a focus depth, or nil to disable
+---@field setOutline fun(self: SceneCamera, settings?: SceneOutline) draw lines along silhouettes, or nil to disable
 ---@field setFog fun(self: SceneCamera, profile?: SceneFogProfile) snapshot a three-stop distance palette, or disable it
 ---@field sphereVisible fun(self: SceneCamera, center: ScenePoint, radius: number, maxDepth?: number): boolean
 ---@field project fun(self: SceneCamera, position: ScenePoint): SceneProjection
@@ -743,7 +751,10 @@ function Camera:setFog(profile)
 end
 
 local function lensChanged(camera)
-  if not (camera.lensHeight or camera.tiltShift or camera.depthOfField) and camera.lensCanvases then
+  if
+    not (camera.lensHeight or camera.tiltShift or camera.depthOfField or camera.outline)
+    and camera.lensCanvases
+  then
     require("tuascene3d_lens").release(camera)
   end
 end
@@ -760,6 +771,11 @@ end
 
 function Camera:setDepthOfField(settings)
   self.depthOfField = settings ~= nil and require("tuascene3d_lens").depthOfField(settings) or nil
+  lensChanged(self)
+end
+
+function Camera:setOutline(settings)
+  self.outline = settings ~= nil and require("tuascene3d_lens").outline(settings) or nil
   lensChanged(self)
 end
 
@@ -3879,7 +3895,7 @@ local function drawSolid(world, camera, submit, destination, depthTarget)
   if destination then
     return renderSolid(world, camera, destination, items, paint, true, background, depthTarget, foliage, ramp, waters)
   end
-  if camera.lensHeight or camera.tiltShift or camera.depthOfField then
+  if camera.lensHeight or camera.tiltShift or camera.depthOfField or camera.outline then
     return require("tuascene3d_lens").draw(world, camera, renderSolid, items, paint, background, foliage, ramp, waters)
   end
   local target = world.target

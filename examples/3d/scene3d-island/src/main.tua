@@ -102,6 +102,7 @@ local controls = input({
     wider = { "key:]" },
     tilt = { "key:t" },
     blur = { "key:f" },
+    outline = { "key:o" },
     hud = { "key:tab" },
     home = { "key:h" },
     profile = { "key:l" },
@@ -376,6 +377,19 @@ local menu = Menu.create({
         end,
         change = function()
           settings.depthOfField = not settings.depthOfField
+        end,
+      },
+      {
+        label = "Outlines",
+        key = "O",
+        value = function()
+          return onOff(settings.outline)
+        end,
+        active = function()
+          return settings.outline
+        end,
+        change = function()
+          settings.outline = not settings.outline
         end,
       },
       {
@@ -820,6 +834,9 @@ function love.update(dt: number)
   end
   if controls:pressed("blur") then
     settings.depthOfField = not settings.depthOfField
+  end
+  if controls:pressed("outline") then
+    settings.outline = not settings.outline
   end
   if controls:pressed("hud") then
     showHud = not showHud

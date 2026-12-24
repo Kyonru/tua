@@ -1,6 +1,6 @@
--- LÖVE readback checks for the camera lens: the pixel view, tilt-shift and
--- depth of field. Stripes are four pixels wide; a sharp row keeps pure red
--- and green, and a blurred row mixes them.
+-- LÖVE readback checks for the camera lens: the pixel view, tilt-shift,
+-- depth of field and outlines. Stripes are four pixels wide; a sharp row
+-- keeps pure red and green, and a blurred row mixes them.
 local scene = require("tuascene3d")
 
 -- These checks place their scenes in front of a camera that looks toward +Z,
@@ -276,6 +276,130 @@ local function verifyCombined()
   world:release()
 end
 
+-- A box in front of a low wall at depth 16.5, over a floor seen at a low
+-- angle, with sky above the wall. The box's front is at depth 7.5 and spans
+-- columns 49 to 70 and rows 30 to 50; the wall's top edge is near row 37.
+local function outlineWorld(msaa)
+  local world = scene.world({ msaa = msaa })
+  world:addBox({ center = { x = 0, y = 0, z = 8 }, size = { x = 4, y = 4, z = 1 }, color = RED })
+  world:addBox({
+    center = { x = 0, y = -1, z = 17 },
+    size = { x = 60, y = 4, z = 1 },
+    color = GREEN,
+  })
+  world:addBox({
+    center = { x = 0, y = -3, z = 10 },
+    size = { x = 60, y = 0.5, z = 16 },
+    color = { 0.6, 0.6, 0.6 },
+  })
+  return world
+end
+
+-- One letter for each pixel: k for a line, r for the box, g for the wall,
+-- f for the floor, s for the sky and ? for anything else.
+local function classify(r, gr, b)
+  if math.max(r, gr, b) < 0.05 then
+    return "k"
+  elseif r > 0.2 and gr < 0.05 and b < 0.05 then
+    return "r"
+  elseif gr > 0.2 and r < 0.05 and b < 0.05 then
+    return "g"
+  elseif b > 0.95 and r < 0.05 and gr < 0.05 then
+    return "s"
+  elseif r > 0.1 and math.abs(r - gr) < 0.02 and math.abs(r - b) < 0.02 then
+    return "f"
+  end
+  return "?"
+end
+
+local function row(pixels, y)
+  local letters = {}
+  for x = 0, pixels:getWidth() - 1 do
+    letters[#letters + 1] = classify(pixels:getPixel(x, y))
+  end
+  return table.concat(letters)
+end
+
+local function column(pixels, x, last)
+  local letters = {}
+  for y = 0, last do
+    letters[#letters + 1] = classify(pixels:getPixel(x, y))
+  end
+  return table.concat(letters)
+end
+
+local function verifyOutline()
+  local black = { 0, 0, 0, 1 }
+  local world = outlineWorld(4)
+  local camera = depthView(120, 80)
+  camera:setOutline({ color = black })
+  local pixels = render(world, camera, 120, 80)
+  assert(camera.lensCanvases.scene:getMSAA() == 0, "outlines render without multisampling")
+  local middle = row(pixels, 40)
+  assert(middle:find("^g+kr+kg+$"), "lines take the near side of the box: " .. middle)
+  local high = row(pixels, 33)
+  assert(high:find("^s+kr+ks+$"), "the box against the sky takes lines: " .. high)
+  assert(column(pixels, 10, 45):find("^s+kg+f*$"), "the wall's top edge takes a line")
+  pixels:release()
+
+  -- The floor's depth changes faster than a twentieth from row to row, but
+  -- evenly, so even this small threshold draws no line across it. The
+  -- floor starts at row 47; the box covers columns 49 to 70 down to row 50.
+  camera:setOutline({ color = black, threshold = 0.02 })
+  pixels = render(world, camera, 120, 80)
+  for y = 47, 79 do
+    local floor = row(pixels, y)
+    assert(
+      floor:sub(1, 45):find("^f+$") and floor:sub(76):find("^f+$"),
+      ("the floor takes no lines at row %d: %s"):format(y, floor)
+    )
+  end
+  pixels:release()
+
+  -- Lines begin at startDepth and end at endDepth.
+  camera:setOutline({ color = black, startDepth = 10 })
+  pixels = render(world, camera, 120, 80)
+  assert(row(pixels, 40):find("^g+r+g+$"), "the box lies before startDepth")
+  assert(column(pixels, 10, 45):find("^s+kg+f*$"), "the wall lies after it")
+  pixels:release()
+  camera:setOutline({ color = black, endDepth = 12 })
+  pixels = render(world, camera, 120, 80)
+  assert(row(pixels, 40):find("^g+kr+kg+$"), "the box lies before endDepth")
+  assert(column(pixels, 10, 45):find("^s+g+f*$"), "the wall lies after it")
+  pixels:release()
+
+  -- A fade from depth 6 over 4 units gives the box's front, at 7.5, three
+  -- eighths of the line.
+  camera:setOutline({ color = black, startDepth = 6, fade = 4 })
+  pixels = render(world, camera, 120, 80)
+  local first = row(pixels, 40):find("[^g]")
+  local edge, inside = pixels:getPixel(first - 1, 40), pixels:getPixel(first + 4, 40)
+  assert(math.abs(edge / inside - 0.625) < 0.05, ("a faded line: %f"):format(edge / inside))
+  pixels:release()
+
+  -- In the pixel view a line is one scene pixel, two screen pixels wide.
+  camera:setOutline({ color = black })
+  camera:setResolution(40)
+  pixels = render(world, camera, 120, 80)
+  local blocky = row(pixels, 40)
+  assert(blocky:find("^g+kkr+kkg+$"), "lines are whole scene pixels: " .. blocky)
+  pixels:release()
+  camera:setResolution(nil)
+
+  -- An orthographic view finds the same edges.
+  local flat = facingPlusZ({ projection = "orthographic", span = 8 })
+  flat:setViewport(0, 0, 120, 80)
+  flat:setOutline({ color = black })
+  pixels = render(world, flat, 120, 80)
+  local ortho = row(pixels, 40)
+  assert(ortho:find("^g+kr+kg+$"), "orthographic lines take the near side: " .. ortho)
+  pixels:release()
+
+  camera:setOutline(nil)
+  assert(camera.lensCanvases == nil, "turning the outline off releases the lens canvases")
+  world:release()
+end
+
 local function verifySettings()
   local camera = facingPlusZ({ projection = "perspective", fovY = 1 })
   for _, case in ipairs({
@@ -287,6 +411,11 @@ local function verifySettings()
     { "setDepthOfField", {}, "focus distance" },
     { "setDepthOfField", { focus = 4, range = -1 }, "range" },
     { "setDepthOfField", { focus = 4, near = 1 }, "near" },
+    { "setOutline", 4, "settings table" },
+    { "setOutline", { color = { 1, 0, 0 } }, "outline RGBA" },
+    { "setOutline", { threshold = 0 }, "outline threshold" },
+    { "setOutline", { startDepth = 5, endDepth = 5 }, "outline endDepth" },
+    { "setOutline", { fade = -1 }, "outline fade" },
   }) do
     local ok, message = pcall(camera[case[1]], camera, case[2])
     assert(
@@ -302,6 +431,18 @@ local function verifySettings()
     camera.depthOfField.falloff == 6 and camera.depthOfField.near == true,
     "depth of field defaults"
   )
+  local color = { 0.2, 0.2, 0.3, 0.8 }
+  camera:setOutline({ color = color })
+  color[4] = 0
+  local outline = camera.outline
+  assert(outline.color[4] == 0.8, "the outline snapshots its color")
+  assert(
+    outline.band[1] == 0.1 and outline.band[2] == 0 and outline.band[3] >= 1e9,
+    "outline defaults: threshold 0.1, from the camera with no end"
+  )
+  camera:setOutline({})
+  assert(camera.outline.color[1] == 0 and camera.outline.color[4] == 0.5, "default outline color")
+  camera:setOutline(nil)
 end
 
 function love.load()
@@ -316,6 +457,7 @@ function love.load()
     verifyDepthOfField()
     verifyForegroundSpread()
     verifyCombined()
+    verifyOutline()
   end)
   g.setCanvas()
   if ok then

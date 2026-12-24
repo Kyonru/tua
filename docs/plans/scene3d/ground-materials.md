@@ -5,7 +5,7 @@ icon: lucide/globe
 # Ground materials and a small planet
 
 **Status: phases 1 to 3 are done on the Mac and wait for a run on the
-handheld; phase 4 is next.**
+handheld; phase 4 is in progress.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -272,12 +272,52 @@ equal to Scene3D's, so `level.ground` stopped passing to `groundMesh` as it
 is. Games read the two lists through their Scene3D types, and a CLI test
 holds the call.
 
-### 4. The look
+### 4. The look (in progress)
 
 - An edge-detection pass over the depth buffer that, with fog, outlines
   distant silhouettes.
 - A light ramp preset, stair-stepped and lifted toward each color's palette
   value.
+
+The outline compares each pixel's depth with its neighbors' on both axes.
+Depth buffer values change evenly across the view over any flat surface, so
+their second difference is zero on a plane however low it is seen, and grows
+only past an edge. A plain difference outlined ground seen at a low angle.
+The line goes on the near side of the edge, so it never spreads onto the sky
+or the surface behind. At the edges of the view the surface is taken to
+continue; a clamped neighbor turned the second difference back into a plain
+one there.
+
+Lines are part of the scene image, so the blur's prepare pass draws them
+too, and tilt-shift and depth of field blur them with what they outline.
+Drawn only on the sharp image, they vanished where the island's tilt-shift
+blurs the distance, which is where they matter most.
+
+A water surface or ground that ends in view has a silhouette against the
+sky. The island's sea is 90 units wide, so its edge is 60 to 90 units from
+the camera, inside the range of the island's own silhouettes. Only distance
+tells them apart, so lines take an end depth and a fade at both ends, and
+the island ends them 24 units behind the hiker. On the Mac, outlines added
+no measurable time to the island at 240 lines or at full resolution.
+
+Work list:
+
+- Outlines, in one commit:
+  - [x] `camera:setOutline({ color, threshold, startDepth, endDepth, fade })`
+    in the lens, with the depth canvas it reads, in the blur's prepare pass
+    and the composite.
+  - [x] Readback checks in the LÖVE lens fixture: lines on the near side, in
+    front of the sky, none on a floor at a low threshold, the depth range,
+    the fade, the pixel view and an orthographic view. Breaking the second
+    difference or the side fails them.
+  - [x] The lens page, records, reference, changelog and screenshots.
+  - [x] The island's Lens page and O key, on by default, from just behind
+    the focus. The 600-frame replay and a run on the Mac.
+  - [ ] A run on the handheld when it is connected.
+- Light ramp preset, in one commit:
+  - [ ] `Scene3D.lightRamp` builds a stair-stepped ramp image whose top
+    step is white, so lit faces keep their palette color and shade toward a
+    lifted tint instead of black. The island's hand-made ramp becomes a call.
 
 ### 5. Rivers, waterfalls and camera zones
 

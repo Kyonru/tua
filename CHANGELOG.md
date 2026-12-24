@@ -187,6 +187,12 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   them; the importer writes the layer's cells as `materials.png` and its
   preview draws them as the game does. `tua level new --terrain` adds an
   empty Ground layer whose Path cells paint a path material.
+- Outline distant silhouettes with `camera:setOutline(settings)`. Lines
+  darken the near side of each edge where the scene's depth jumps, within a
+  range of distances, so trees and hills stay readable in fog while the
+  player and the ground stay clean. Planes take no lines however low they
+  are seen, and tilt-shift and depth of field blur the lines with the
+  scene. The island turns them on with its Lens page or O.
 - Wobble the edges between a Scene3D ground's bands and cover parts of a
   band with patches. `wobble` moves the height that chooses each facet's
   band by up to its `height`, in smooth bumps, and a band's `patches` color

@@ -1,9 +1,9 @@
 -- Replay the island controls: walk and jump, turn and tilt the camera,
--- cycle the pixel view, toggle tilt-shift and depth of field, change how much
--- stays in focus, refocus with a click, page through the settings menu and
--- change the sea, orbit with a drag, change the lighting, hide the HUD and
--- move the sun, then talk to the keeper, take the boat out and step off at
--- sea. verify() also checks the menu, the sea settings, the conversation
+-- cycle the pixel view, toggle tilt-shift, depth of field and outlines,
+-- change how much stays in focus, refocus with a click, page through the
+-- settings menu and change the sea, orbit with a drag, change the lighting,
+-- hide the HUD and move the sun, then talk to the keeper, take the boat out
+-- and step off at sea. verify() also checks the menu, the sea settings, the conversation
 -- and the boat, runs the hiker's moves in fresh islands and counts shadow
 -- passes per profile.
 local function verifyLens()
@@ -28,6 +28,11 @@ local function verifyLens()
   lens.apply(camera, settings, focus, 720)
   assert(camera.lensHeight == 240 and camera.tiltShift, "the default lens is a tilted pixel view")
   assert(camera.depthOfField == nil, "depth of field starts off")
+  assert(camera.outline, "outlines start on")
+  assert(
+    camera.outline.band[2] == focus + 2,
+    "lines start just behind the focus, so the hiker stays clean"
+  )
   assert(lens.focusRangeName(settings) == "Medium" and camera.tiltShift.width == 0.3)
 
   -- The focus range stops at either end and scales the band and the depth
@@ -55,6 +60,9 @@ local function verifyLens()
   lens.apply(camera, settings, focus, 720)
   assert(camera.depthOfField.focus == focus, "depth of field focuses at the given distance")
   assert(camera.lensHeight == nil and camera.tiltShift == nil, "the full view has no tilt-shift")
+  settings.outline = false
+  lens.apply(camera, settings, focus, 720)
+  assert(camera.outline == nil, "outlines turn off")
 end
 
 -- The menu turns pages with wrapping, skips read-only rows and routes the
@@ -966,6 +974,9 @@ local TAPS = {
   [142] = "[",
   [144] = "]",
   [150] = "t",
+  -- Outlines off and on again.
+  [152] = "o",
+  [154] = "o",
   -- Page Down opens the lens page. Pick tilt-shift and select it, turn to
   -- the light page and step the profile, then turn to the sea page.
   [170] = "pagedown",

@@ -135,6 +135,7 @@ Set the viewport before picking. A frame is valid only inside the solid draw cal
 | `setResolution(height: number?)` | — | Draw the solid scene this many pixels tall, from 8 to 4096, with sharp upscaling. `nil` restores full resolution. [Guide](lens.md#draw-the-scene-with-large-pixels) |
 | `setTiltShift(settings: SceneTiltShift?)` | — | Copy the settings and blur above and below a sharp screen band. `nil` turns it off. [Guide](lens.md#blur-above-and-below-a-band) |
 | `setDepthOfField(settings: SceneDepthOfField?)` | — | Copy the settings and blur by distance from the focus depth. `nil` turns it off. [Guide](lens.md#blur-by-distance) |
+| `setOutline(settings: SceneOutline?)` | — | Copy the settings and draw lines along silhouettes within a range of distances. `nil` turns them off. [Guide](lens.md#outline-distant-silhouettes) |
 
 ### SceneFrame
 

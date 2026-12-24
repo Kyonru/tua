@@ -4,6 +4,7 @@ export type Settings = {
   focusIndex: number,
   tiltShift: boolean,
   depthOfField: boolean,
+  outline: boolean,
   bandCenter: number,
 }
 
@@ -44,6 +45,7 @@ local function defaults(): Settings
     focusIndex = 3,
     tiltShift = true,
     depthOfField = false,
+    outline = true,
     bandCenter = 0.55,
   }
 end
@@ -85,6 +87,19 @@ local function apply(camera: SceneCamera, settings: Settings, focus: number, vie
     })
   else
     camera:setTiltShift(nil)
+  end
+  if settings.outline then
+    -- Lines mark silhouettes from just behind the focus, so the hiker stays
+    -- clean, and end before the edge of the sea, which the fog hides.
+    local start = math.max(0, focus + 2)
+    camera:setOutline({
+      color = { 0.2, 0.2, 0.34, 0.7 },
+      startDepth = start,
+      endDepth = start + 22,
+      fade = 10,
+    })
+  else
+    camera:setOutline(nil)
   end
   if settings.depthOfField then
     camera:setDepthOfField({

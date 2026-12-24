@@ -12,7 +12,7 @@ the waterline climbs the beach and falls back unevenly, and a swimmer or the
 boat rides them. Wave caps drift with them, foam rings the sand, the dock
 posts and the rocks, and the boat leaves a foam wake.
 Everything is built in code from flat-colored triangles. The scene shows the Scene3D
-[pixel view, tilt-shift and depth of field](../../../docs/features/experimental-3d/lens.md),
+[pixel view, tilt-shift, depth of field and outlines](../../../docs/features/experimental-3d/lens.md),
 and it plays with a keyboard and mouse or a gamepad, including on a handheld.
 
 ![The island in a pixel view with tilt-shift](../../../docs/assets/experimental-3d/lens/lens-tilt-shift.png)
@@ -57,6 +57,7 @@ keyboard, the lens, light and view settings also have their own keys:
 | Lens | Pixel view | P | An eighth, a sixth, a quarter, a third or half of the window height, or full resolution |
 | Lens | Tilt-shift | T | On or off |
 | Lens | Depth of field | F | On or off |
+| Lens | Outlines | O | On or off. Lines mark silhouettes from just behind the focus |
 | Lens | In focus | [, ] | Five steps from Narrowest to Widest |
 | Light | Profile | L | Dynamic, Static, Handheld or No shadows |
 | Light | Shadows | 1 | On or off |

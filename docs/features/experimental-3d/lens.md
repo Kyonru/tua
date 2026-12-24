@@ -2,13 +2,15 @@
 icon: lucide/aperture
 ---
 
-# Pixel view, tilt-shift and depth of field
+# Pixel view, tilt-shift, depth of field and outlines
 
 A camera can draw its scene at a low resolution with sharp square pixels. It
 can blur the top and bottom of the view like a miniature photo, and blur by
-distance from a focus point like a real lens. All three are camera settings.
-Set them, then call `world:draw(camera, "solid")` as usual. Anything you draw
-after the scene, such as the HUD, stays at full resolution.
+distance from a focus point like a real lens. It can also draw lines along
+distant silhouettes, so trees and hills stay readable in fog. All four are
+camera settings. Set them, then call `world:draw(camera, "solid")` as usual.
+Anything you draw after the scene, such as the HUD, stays at full
+resolution.
 
 | Full resolution | Pixel view, 180 lines |
 | --- | --- |
@@ -18,11 +20,16 @@ after the scene, such as the HUD, stays at full resolution.
 | --- | --- |
 | ![Tilt-shift keeps a band across the middle sharp](../../assets/experimental-3d/lens/lens-tilt-shift.png) | ![Depth of field keeps the hiker sharp](../../assets/experimental-3d/lens/lens-depth-of-field.png) |
 
+| Pixel view | Pixel view with outlines |
+| --- | --- |
+| ![The island in a pixel view without outlines](../../assets/experimental-3d/lens/lens-outline-off.png) | ![Lines along the trees, the cabin and the peak behind the hiker](../../assets/experimental-3d/lens/lens-outline-on.png) |
+
 | I want to… | Call | Check |
 | --- | --- | --- |
 | Draw chunky pixels and keep the HUD sharp | [`camera:setResolution(180)`](#draw-the-scene-with-large-pixels) | Every scene pixel is the same square block. |
 | Make the world look like a miniature model | [`camera:setTiltShift(settings)`](#blur-above-and-below-a-band) | A band across the view stays sharp. |
 | Keep the player sharp and soften the rest | [`camera:setDepthOfField(settings)`](#blur-by-distance) | The sharp depth follows the player while the camera moves. |
+| Keep distant shapes readable in fog | [`camera:setOutline(settings)`](#outline-distant-silhouettes) | Trees and hills behind the player have dark edges; the player and the ground have none. |
 
 ## Try the island
 
@@ -46,6 +53,7 @@ and the tilt-shift band stay on the hiker.
 | **P** | Lens page | Cycle the pixel view: an eighth, a sixth, a quarter, a third and half of the window height, then full resolution |
 | **T** | Lens page | Turn tilt-shift on or off |
 | **F** | Lens page | Turn depth of field on or off |
+| **O** | Lens page | Turn outlines on or off |
 | **[**, **]** | Lens page | Keep less or more of the view in focus |
 | **L** | Light page | Switch the [lighting profile](surfaces.md#choose-shadow-quality) |
 | **1** to **4** | Light page | Change one shadow setting: on or off, map size, edges, or the hiker's shadow |
@@ -192,10 +200,50 @@ To focus where the player clicks, cast `camera:screenRay(x, y)` with
 `world:raycast` and focus on the hit point. Pass `nil` to turn depth of field
 off.
 
+## Outline distant silhouettes
+
+Outlines darken the near side of each silhouette, where the surface behind
+lies much farther away. Fog fades distant trees and hills toward the sky, and
+their outlines keep them readable. The island draws lines from just behind
+the hiker, so the hiker and what stands near them stay clean:
+
+```tua
+local start = math.max(0, camera:project(player.position).depth + 2)
+camera:setOutline({
+  color = { 0.2, 0.2, 0.34, 0.7 },
+  startDepth = start,
+  endDepth = start + 22,
+  fade = 10,
+})
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `color` | RGBA of the lines. Alpha is their strength | `{ 0, 0, 0, 0.5 }` |
+| `threshold` | How much farther the surface behind must lie, as a share of its distance | 0.1 |
+| `startDepth` | Distance along the view direction where lines begin | 0 |
+| `endDepth` | Distance where lines end | None |
+| `fade` | Depth over which lines fade in after `startDepth` and out before `endDepth` | 0 |
+
+With the default threshold, a tree 30 units away takes a line where the hill
+behind it is about 33 units away or farther. Lines come from the scene's
+depth, not its colors, so they follow shapes and ignore textures and paint.
+Ground seen at a low angle takes no lines, because its depth changes evenly
+across the view.
+
+A water surface or ground that ends in view has a silhouette too, and its far
+edge takes a line against the sky. End the lines before that edge with
+`endDepth`. The island's sea ends 60 to 90 units from the camera, where the
+fog hides it, so the island ends its lines 24 units behind the hiker.
+
+Lines are part of the scene image. Tilt-shift and depth of field blur them
+with what they outline, and in the pixel view each line is one scene pixel
+wide. The setter copies its settings. Pass `nil` to turn outlines off.
+
 ## Use the settings together
 
-The pixel view, tilt-shift and depth of field combine. Where both effects blur
-a pixel, it takes the larger blur. In the pixel view the blur is computed per
+The pixel view, tilt-shift, depth of field and outlines combine. Where both
+blurs reach a pixel, it takes the larger blur. In the pixel view the blur is computed per
 scene pixel, so blurred areas keep the same square blocks.
 
 The lens applies when `world:draw(camera, "solid")` composites the scene onto
@@ -209,18 +257,22 @@ canvas's size and contents belong to you.
 
 - Each camera with a lens setting keeps its own canvases: the scene at the
   chosen resolution, four blur canvases when tilt-shift or depth of field is
-  on, and a depth canvas for depth of field. Turning all three settings off
-  releases them.
+  on, and a depth canvas for depth of field or outlines. Turning every
+  setting off releases them.
 - The blur pass targets a radius of eight pixels or less. For larger blurs
   it halves each dimension until it reaches that target or one sixteenth of
   the scene resolution. At that limit the radius can exceed eight pixels.
   Each pixel takes 12, 24 or 48 samples depending on the radius.
-- Depth of field reads the scene's depth. LÖVE 11 cannot read a multisampled
-  depth buffer, so the scene renders without multisampling while depth of
-  field is on.
+- Depth of field and outlines read the scene's depth. LÖVE 11 cannot read a
+  multisampled depth buffer, so the scene renders without multisampling while
+  either is on.
+- Outlines read five depth values for each pixel, and for each pixel of the
+  copy that the blur starts from. On the Mac they added no measurable time to
+  the island, at 240 lines or at full resolution.
 - Tilt-shift and depth of field need a GPU that can draw to two canvases at
-  once, and depth of field needs a readable depth format. Desktop OpenGL 3 and
-  OpenGL ES 3 have both. Without them, the scene draws sharp.
+  once, and depth of field and outlines need a readable depth format. Desktop
+  OpenGL 3 and OpenGL ES 3 have both. Without them, the scene draws sharp and
+  without outlines.
 
 The lens checks pass on an Apple M3 Max and on an RG35XX Plus handheld with a
 Mali-G31 GPU under OpenGL ES 3.2. Frame times for the island, with the hiker
@@ -247,4 +299,4 @@ tutorial at Catlike Coding. Each pixel has a signed circle of confusion, a disc
 of samples is split into background and foreground, and the result is blended
 with the sharp image.
 
-[Method signatures](reference.md#scenecamera) · [Option fields](records/rendering.md#scenetiltshift)
+[Method signatures](reference.md#scenecamera) · [Option fields](records/rendering.md#scenetiltshift) · [Outline fields](records/rendering.md#sceneoutline)

@@ -109,6 +109,16 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `blur?` | `number` | largest blur radius as a share of the viewport height, up to 0.05, defaults to 0.01 |
 | `near?` | `boolean` | blur surfaces in front of the sharp range, defaults to true |
 
+## SceneOutline {#sceneoutline}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `color?` | `{ number }` | RGBA of the lines, where alpha is their strength, defaults to { 0, 0, 0, 0.5 } |
+| `threshold?` | `number` | how far the surface behind a silhouette must lie, as a share of its distance, defaults to 0.1 |
+| `startDepth?` | `number` | distance along the view direction where lines begin, defaults to 0 |
+| `endDepth?` | `number` | distance where lines end, defaults to none |
+| `fade?` | `number` | depth over which lines fade in after startDepth and out before endDepth, defaults to 0 |
+
 ## SceneEmitterOptions {#sceneemitteroptions}
 
 | Field | Type | Meaning |

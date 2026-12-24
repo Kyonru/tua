@@ -617,6 +617,7 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
         "setResolution",
         "setTiltShift",
         "setDepthOfField",
+        "setOutline",
     ]
     .iter()
     .any(|name| source.contains(name))
@@ -653,6 +654,7 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
                                     | "setResolution"
                                     | "setTiltShift"
                                     | "setDepthOfField"
+                                    | "setOutline"
                             ) =>
                     {
                         identifier.as_str()
@@ -675,7 +677,7 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
                     "foliageMaterial" => {
                         required.insert("tuascene3d_foliage");
                     }
-                    "setResolution" | "setTiltShift" | "setDepthOfField" => {
+                    "setResolution" | "setTiltShift" | "setDepthOfField" | "setOutline" => {
                         required.insert("tuascene3d_lens");
                     }
                     _ => {}
@@ -885,6 +887,7 @@ local ignored = "require(\"brinevector\")"
         for source in [
             "camera:setTiltShift({ blur = 0.01 })",
             "camera:setDepthOfField({ focus = 8 })",
+            "camera:setOutline({ threshold = 0.2 })",
             "camera:setResolution(270)",
             "local set = camera.setResolution",
         ] {
