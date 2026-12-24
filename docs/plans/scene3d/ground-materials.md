@@ -5,7 +5,7 @@ icon: lucide/globe
 # Ground materials and a small planet
 
 **Status: phases 1 to 4 are done on the Mac and wait for a run on the
-handheld; phase 5 is next.**
+handheld; phase 5 is in progress.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -325,12 +325,60 @@ An ease-out of each step's place, `1 - (1 - t)²`, comes within 0.04 of it in
 every channel, and the island's replay frames changed by at most 8 of 255
 levels.
 
-### 5. Rivers, waterfalls and camera zones
+### 5. Rivers, waterfalls and camera zones (in progress)
 
 - The importer builds river and waterfall meshes from LDtk paths, fitted to
   the terrain.
 - Camera zones placed in LDtk, which the camera blends between as the player
   walks.
+
+The runtime fits and carves rivers, not the importer. Terraces are computed
+when the game builds the heightfield, and the island changes them while it
+runs, so a channel baked into the height image would be terraced into
+notches, and a surface fitted in the importer would float once the terraces
+changed. `Scene3D.heightmap` takes the rivers instead: it smooths each path,
+walks it from its first point, and keeps the water surface at the lowest
+ground across the river's width seen so far, so the water only runs
+downhill and never stands above a bank. It then lowers the ground within
+the river's width to a bed below that surface, eases the banks back up to
+the terraced ground, and keeps the carved ground's painted slope there, so
+terraces do not cut notches into the channel. Where the river crosses a
+terrace wall, the surface drops within a sample and the bed within a cell:
+a waterfall.
+
+The water is a ribbon along the fitted surface, drawn by the shore water
+pass, so it shades by how much water lies over the ground and foams where
+the water is thin. Its crest pattern runs along the ribbon instead of
+downwind, and the ribbon's texture coordinate along the flow grows more
+slowly on steep stretches, so the pattern stretches into streaks and runs
+faster down a fall. A fall's sheet is thin against the cliff behind it, so
+it foams white. The importer passes paths and widths, and its preview draws
+the river from above.
+
+Work list:
+
+- Rivers in the runtime, in one commit:
+  - [ ] `rivers` in the heightmap settings: each a path of X/Z points, a
+    width, a depth and an optional lowest level, such as the sea's. The
+    field keeps each river's fitted surface for `field:river(name)`.
+  - [ ] `Scene3D.riverSurface(river, settings)` builds the ribbon, drawn
+    with `frame:water` like a pond, with a flow speed, color, foam and
+    clarity.
+  - [ ] Runtime tests for the surface, the carve and the ribbon; a drawn
+    check in LÖVE; the surfaces page, records, reference and changelog.
+- The level importer, in one commit:
+  - [ ] A manifest's `rivers` name LDtk paths with a width and depth, and
+    reach the game as `level.rivers`, typed to pass to the heightmap. The
+    preview draws them.
+  - [ ] CLI tests and the authoring docs.
+- The island, in one commit:
+  - [ ] A stream from the crag down across the terraces to the sea,
+    painted as a path in LDtk.
+  - [ ] Screenshots, the replay and a run on the Mac; the handheld when it
+    is connected.
+- Camera zones, in later commits:
+  - [ ] Zones placed in LDtk as rectangles with camera settings, blended
+    by distance from their edges as the player walks.
 
 ### 6. Curvature
 
