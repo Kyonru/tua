@@ -465,7 +465,9 @@ do
     graphics = {
       newImage = function(data)
         local image = { data = data }
-        function image:setFilter() end
+        function image:setFilter(min, mag)
+          self.filter = { min, mag }
+        end
         function image:setWrap() end
         function image:release()
           released[#released + 1] = self
@@ -965,6 +967,46 @@ do
     { bands = { mixed } },
     "bands[1].cliffTexture is 4 x 4 pixels; every ground texture must be 2 x 1"
   )
+
+  -- A light ramp steps from a lifted shade up to white, its steps closer
+  -- together toward the light, and keeps them flat with nearest filtering.
+  local function close(a, b)
+    return math.abs(a - b) < 1e-9
+  end
+  local ramp = scene.lightRamp()
+  local steps = ramp.data.texels
+  assert(ramp.data.width == 4 and ramp.data.height == 1, "a light ramp has four steps")
+  assert(ramp.filter[1] == "nearest" and ramp.filter[2] == "nearest", "the steps stay flat")
+  assert(
+    close(steps[0][1], 0.74) and close(steps[0][2], 0.7) and close(steps[0][3], 0.9),
+    "the default shade is a lifted lavender"
+  )
+  assert(steps[3][1] == 1 and steps[3][2] == 1 and steps[3][3] == 1, "the top step is white")
+  -- The second step is 1 - (2 / 3)^2 = 5 / 9 of the way to the light.
+  assert(close(steps[1][1], 0.74 + 0.26 * 5 / 9), "the second step eases toward the light")
+  assert(
+    steps[2][1] - steps[1][1] < steps[1][1] - steps[0][1],
+    "the steps come closer together toward the light"
+  )
+  local custom = scene.lightRamp({
+    steps = 2,
+    shade = { 0.5, 0.4, 0.3 },
+    light = { 0.9, 0.8, 0.7 },
+  })
+  steps = custom.data.texels
+  assert(custom.data.width == 2, "two steps")
+  assert(close(steps[0][2], 0.4) and close(steps[1][3], 0.7), "a ramp takes its own colors")
+  for _, case in ipairs({
+    { 4, "settings table" },
+    { { steps = 1 }, "whole number from 2 to 64" },
+    { { steps = 2.5 }, "whole number from 2 to 64" },
+    { { steps = 65 }, "whole number from 2 to 64" },
+    { { shade = { 0.5, 2, 0.5 } }, "lightRamp shade needs RGB" },
+    { { light = "white" }, "lightRamp light needs RGB" },
+  }) do
+    local ok, message = pcall(scene.lightRamp, case[1])
+    assert(not ok and message:find(case[2], 1, true), tostring(message))
+  end
   love = previousLove
 end
 local ground = scene.world()

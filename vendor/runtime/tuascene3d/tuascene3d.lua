@@ -495,6 +495,11 @@
 ---@class SceneSphereMonitor
 ---@field update fun(self: SceneSphereMonitor, center: ScenePoint): SceneInstance[], SceneInstance[]
 
+---@class SceneLightRamp
+---@field steps? number flat steps from shade to light, a whole number from 2 to 64, defaults to 4
+---@field shade? number[] RGB in [0, 1] of the darkest step, defaults to { 0.74, 0.7, 0.9 }
+---@field light? number[] RGB in [0, 1] of the brightest step, defaults to { 1, 1, 1 }
+
 ---@class SceneDaylightMaterial
 ---@field ramp? Image painted diffuse gradient
 ---@field bias? number offset along the diffuse ramp
@@ -3086,6 +3091,56 @@ local function groundMesh(field, style)
   return asset
 end
 
+local function rampColor(color, fallback, name)
+  if color == nil then
+    return fallback
+  end
+  assert(type(color) == "table", name .. " needs RGB channels in [0, 1]")
+  for i = 1, 3 do
+    assert(
+      finite(color[i]) and color[i] >= 0 and color[i] <= 1,
+      name .. " needs RGB channels in [0, 1]"
+    )
+  end
+  return color
+end
+
+-- A stair-stepped lighting ramp for daylight materials. The steps come
+-- closer together toward the light, so most lit faces keep their palette
+-- color, and the darkest is lifted and tinted instead of near black.
+---@overload fun(): Image
+---@param settings SceneLightRamp
+---@return Image
+local function lightRamp(settings)
+  assert(love and love.graphics and love.image, "lightRamp needs love.graphics and love.image")
+  settings = settings or {}
+  assert(type(settings) == "table", "lightRamp expects a settings table or nil")
+  local steps = settings.steps or 4
+  assert(
+    finite(steps) and steps == math.floor(steps) and steps >= 2 and steps <= 64,
+    "lightRamp steps must be a whole number from 2 to 64"
+  )
+  local shade = rampColor(settings.shade, { 0.74, 0.7, 0.9 }, "lightRamp shade")
+  local light = rampColor(settings.light, { 1, 1, 1 }, "lightRamp light")
+  local data = love.image.newImageData(steps, 1)
+  for i = 0, steps - 1 do
+    local along = i / (steps - 1)
+    local t = 1 - (1 - along) * (1 - along)
+    data:setPixel(
+      i,
+      0,
+      shade[1] + (light[1] - shade[1]) * t,
+      shade[2] + (light[2] - shade[2]) * t,
+      shade[3] + (light[3] - shade[3]) * t,
+      1
+    )
+  end
+  local image = love.graphics.newImage(data)
+  image:setFilter("nearest", "nearest")
+  data:release()
+  return image
+end
+
 ---@param spec SceneFoliageSpec
 ---@return SceneFoliageMaterial
 local function foliageMaterial(spec)
@@ -4491,6 +4546,7 @@ return {
   heightfield = heightfield,
   heightmap = heightmap,
   groundMesh = groundMesh,
+  lightRamp = lightRamp,
   world = world,
   camera = camera,
   indexedMesh = indexedMesh,

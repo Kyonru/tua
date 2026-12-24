@@ -68,6 +68,31 @@ them by default; `castShadow = false` disables casting for a part. A model
 face turned away from the sun is in its own shadow. Its shadow fades in over
 the last few degrees before the face turns away.
 
+A `ramp` maps how directly a face meets the sun to a color that multiplies
+the material's. `Scene3D.lightRamp()` builds one in flat steps, from a
+lifted, tinted shade up to white. The steps come closer together toward the
+light, so most lit faces keep their palette colors, and faces turned from
+the sun take the tint instead of going dark:
+
+```tua
+local ramp = Scene3D.lightRamp({
+  steps = 4,
+  shade = { 0.74, 0.7, 0.9 },
+  light = { 1, 1, 1 },
+})
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `steps` | Number of flat steps, from 2 to 64 | 4 |
+| `shade` | RGB of the darkest step, for faces turned from the sun | `{ 0.74, 0.7, 0.9 }` |
+| `light` | RGB of the brightest step, for faces that meet the sun | `{ 1, 1, 1 }` |
+
+Step `i` of `n` lies `1 - (1 - i / (n - 1))²` of the way from `shade` to
+`light`, counting from 0. Share one ramp among materials, and release it when
+none uses it. A material without a `ramp` shades smoothly from a dark
+blue-gray to white.
+
 The world caches one shadow map across views. Placing, moving or removing a
 model that casts a shadow, editing visible primitive geometry, or changing the
 sun direction refreshes it on the next solid draw. A model with no casting
@@ -238,7 +263,7 @@ local ground = Scene3D.heightmap(imageData "assets/island-height.png", {
 
 ### Color the ground
 
-`Scene3D.groundMesh(field, style)` draws any heightfield as flat-shaded, low-poly ground with one color per facet. It returns a mesh asset. Use it as a model part, so the ground takes the daylight ramp and shadows like the rest of the scene, and keep the field as the hidden collider. Here `ramp` is the scene's painted diffuse ramp, as in [Materials and shadow updates](#materials-and-shadow-updates):
+`Scene3D.groundMesh(field, style)` draws any heightfield as flat-shaded, low-poly ground with one color per facet. It returns a mesh asset. Use it as a model part, so the ground takes the daylight ramp and shadows like the rest of the scene, and keep the field as the hidden collider. Here `ramp` is the scene's diffuse ramp, such as one from [`Scene3D.lightRamp()`](#materials-and-shadow-updates):
 
 ```tua
 local ground = Scene3D.heightmap(imageData "assets/island-height.png", {

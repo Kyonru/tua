@@ -730,14 +730,9 @@ local function create(): Island
   glider(leaf)
   local glass = lowpoly.builder(colors)
   shard(glass)
-  local rampData = love.image.newImageData(4, 1)
-  rampData:setPixel(0, 0, 0.74, 0.70, 0.9, 1)
-  rampData:setPixel(1, 0, 0.86, 0.83, 0.93, 1)
-  rampData:setPixel(2, 0, 0.97, 0.95, 0.95, 1)
-  rampData:setPixel(3, 0, 1, 1, 1, 1)
-  local ramp = love.graphics.newImage(rampData)
-  ramp:setFilter("nearest", "nearest")
-  rampData:release()
+  -- Four steps from a lifted lavender to white, so lit faces keep their
+  -- palette colors.
+  local ramp = Scene3D.lightRamp()
   local material: SceneDaylightMaterial = {
     ramp = ramp,
   }

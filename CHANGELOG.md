@@ -193,6 +193,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   player and the ground stay clean. Planes take no lines however low they
   are seen, and tilt-shift and depth of field blur the lines with the
   scene. The island turns them on with its Lens page or O.
+- Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
+  steps from a lifted, tinted shade up to white, closer together toward the
+  light, so lit faces keep their palette colors. The island uses it in
+  place of its hand-made ramp.
 - Wobble the edges between a Scene3D ground's bands and cover parts of a
   band with patches. `wobble` moves the height that chooses each facet's
   band by up to its `height`, in smooth bumps, and a band's `patches` color

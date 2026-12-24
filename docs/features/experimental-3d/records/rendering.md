@@ -73,6 +73,14 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `specularColor?` | `{ number }` | RGB |
 | `castShadow?` | `boolean` | defaults to true for opaque parts and foliage |
 
+## SceneLightRamp {#scenelightramp}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `steps?` | `number` | flat steps from shade to light, a whole number from 2 to 64, defaults to 4 |
+| `shade?` | `{ number }` | RGB in [0, 1] of the darkest step, defaults to { 0.74, 0.7, 0.9 } |
+| `light?` | `{ number }` | RGB in [0, 1] of the brightest step, defaults to { 1, 1, 1 } |
+
 ## SceneFogProfile {#scenefogprofile}
 
 | Field | Type | Meaning |

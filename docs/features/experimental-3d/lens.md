@@ -89,7 +89,8 @@ eases toward each point, like a camera operator pulling focus:
 ![Focus moves from the dock to the peak and then to the cabin](../../assets/experimental-3d/lens/lens-focus-pull.gif)
 
 The island is built from flat-colored triangles in `src/lowpoly.tua`, lit by
-the daylight sun with a four-step toon ramp. The hiker in `src/hiker.tua` is
+the daylight sun with a four-step ramp from
+[`Scene3D.lightRamp()`](surfaces.md#materials-and-shadow-updates). The hiker in `src/hiker.tua` is
 a Scene3D character capsule; see
 [Jump, glide, climb and swim](movement.md#jump-glide-climb-and-swim) for how
 it reads its contacts. Hidden boxes block the cabin, the trees and the rocks.
