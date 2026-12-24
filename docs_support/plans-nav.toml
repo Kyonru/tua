@@ -25,6 +25,7 @@ nav = [
       { "Evaluation" = "plans/scene3d/evaluation.md" },
       { "Lighting" = "plans/scene3d/lighting.md" },
       { "Terrain" = "plans/scene3d/terrain.md" },
+      { "Ground materials and a small planet" = "plans/scene3d/ground-materials.md" },
       { "Street rendering" = "plans/scene3d/street-rendering-comparison.md" },
       { "Precipitation and fog" = "plans/scene3d/precipitation-and-gradient-fog.md" },
     ] },

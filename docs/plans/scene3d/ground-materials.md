@@ -1,0 +1,172 @@
+---
+icon: lucide/globe
+---
+
+# Ground materials and a small planet
+
+**Status: phase 1 in progress.** This plan follows the
+[terrain plan](terrain.md), which shapes the ground from a height map and
+paints exceptions in LDtk. This one chooses what covers the ground by rules,
+so the same rules can cover a generated planet that nobody paints by hand.
+The island example is the reference game until the planet has one of its
+own.
+
+## Goal
+
+Most of the ground takes its look from its shape: sand at the waterline,
+grass on gentle ground, rock where it is too steep to walk, snow on high
+peaks. Painting is for exceptions such as paths and flower beds. The same
+rules work on the island, on a generated world that wraps around, and on a
+small planet with a round horizon. Drawing the ground costs the same however
+many materials a world uses, and fits the handheld's budget.
+
+## What other games and engines do
+
+- **Unity** blends painted weight maps of terrain layers, four layers to a
+  pass, and recommends at most four layers on each terrain tile. Past a
+  base map distance it draws one pre-blended, low-resolution image instead.
+  See [Terrain Layers](https://docs.unity3d.com/Manual/class-TerrainLayer.html).
+- **Unreal** builds a shader for each landscape component from the layers
+  painted on it, and
+  [runtime virtual texturing](https://dev.epicgames.com/documentation/unreal-engine/runtime-virtual-texturing-in-unreal-engine?lang=en-US)
+  caches the blended result instead of blending every frame.
+- **Terrain3D** for Godot stores a base texture, an overlay texture and a
+  blend amount for each vertex in 32 bits, and each pixel blends two textures
+  from an array of up to 32. See its
+  [control map format](https://terrain3d.readthedocs.io/en/latest/docs/controlmap_format.html).
+- **A Short Hike**, from its developer's
+  [GDC postmortem](https://www.youtube.com/watch?v=ZW8gWgpptI8):
+  - At 12:00: a triplanar shader picks the texture from the surface normal,
+    so reshaping valleys and mountains needs no retexturing. Beaches and
+    paths are painted with Unity's terrain tools, with the blending changed
+    to give sharp edges.
+  - From 05:00 to 09:00: the world renders to a small texture that is scaled
+    up with point filtering. A mostly unlit shader keeps shading flat,
+    because big pixels make any noise obvious. A stair-stepped light ramp,
+    shifted toward white, keeps lit colors close to the palette. Post effects
+    add fog, then edge detection that outlines distant silhouettes, then a
+    blue tint in the shadows.
+  - From 11:00 to 14:00: virtual cameras for each zone, blending as the
+    player walks between them, and an editor tool for rivers and waterfalls.
+- **Animal Crossing** bends its world along one axis in the vertex shader,
+  so the ground falls away over a near horizon while the map and its physics
+  stay flat. See
+  [this look at New Leaf's world](https://80.lv/articles/this-is-your-reminder-that-animal-crossing-new-leaf-s-world-is-a-cylinder/).
+- **Planets** are usually a cube whose faces are grids pushed out onto a
+  sphere, with heights from 3D noise so the faces meet without seams. See
+  [Making Worlds: Of Spheres and Cubes](https://acko.net/blog/making-worlds-1-of-spheres-and-cubes/).
+
+## Decisions
+
+- **Materials, not pixels.** Rules and paint choose a material for each
+  facet. A material is a color and an optional small texture that repeats.
+  A texture costs the same however far it repeats, while a painted image
+  grows with the map's area.
+- **Textures multiply colors.** White texels keep the color. Draw a texture
+  in grays to shade a band's color, or set the color to white and draw it in
+  full color. Colors remain wherever textures do not draw: in the preview,
+  in LDtk and on a ground mesh drawn with `frame:mesh`.
+- **The facet's slope picks the projection**, as in A Short Hike. Gentle
+  ground samples its texture from above; cliffs and walls sample from the
+  side they face most. That is one texture sample for each pixel, with no
+  triplanar blend.
+- **One texel size for the whole ground.** One `texelsPerUnit` setting
+  applies to every ground texture, and the textures share one size, so
+  their texels line up and they pack into one strip.
+- **One pass, no cutouts.** The ground's own shader draws textures and
+  paint. The separate paint layer and its `discard` go away: on tile-based
+  GPUs such as the handheld's Mali, `discard` turns off early depth
+  rejection. See
+  [hidden surface removal in Mali GPUs](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/hidden-surface-graphics-removal-methods-in-mali-gpus).
+- **Bend a flat world before building a round one.** A world that wraps at
+  its edges and bends away from the camera keeps height maps, LDtk,
+  terraces, collision and physics as they are. A real sphere waits for a
+  game that must show the planet from space or change the direction of
+  gravity.
+
+## Phases
+
+Each phase ends with tests, docs, a run on the Mac and the handheld, and its
+own commit.
+
+### 1. Textured materials and paint in one pass (in progress)
+
+- `Scene3D.groundMesh` bands take a `texture` for their ground and speckle,
+  and a `cliffTexture` for their cliffs and walls. `texelsPerUnit` sets how
+  many texels cover one world unit.
+- Each facet's palette texel carries its material in its alpha, so the
+  ground adds no vertex attributes or varyings to the daylight shader. Paint
+  is sampled by position in the same shader and stays off cliffs and walls.
+- The level importer copies the textures beside the module and draws them
+  in the preview.
+- The island textures its sand, grass and rock.
+- Measure drawing the island's ground on the Mac and the handheld against
+  the paint layer it replaces.
+
+### 2. More rules
+
+- Band edges wobble with noise instead of following contour lines.
+- Distance to the water: wet sand, and a darker line at the shore.
+- Moisture and temperature noise choose between materials within a band.
+- Two materials at each facet corner with a blend amount, cut by noise
+  snapped to the texture's texels, for crisp edges finer than the facets.
+
+### 3. Paint materials in LDtk
+
+- The Ground layer's IntGrid values name materials, such as path, flower bed
+  or plaza, instead of laying tiles. The shader draws them from a small
+  index image with crisp, noise-cut edges, so a path can be one cell wide
+  and needs no corner tiles.
+- Tile layers and drawings stay as stamps. On large maps, tiles draw from an
+  index image and their tileset instead of one baked image.
+
+### 4. The look
+
+- An edge-detection pass over the depth buffer that, with fog, outlines
+  distant silhouettes.
+- A light ramp preset, stair-stepped and lifted toward each color's palette
+  value.
+
+### 5. Rivers, waterfalls and camera zones
+
+- The importer builds river and waterfall meshes from LDtk paths, fitted to
+  the terrain.
+- Camera zones placed in LDtk, which the camera blends between as the player
+  walks.
+
+### 6. Curvature
+
+- A world radius bends every Scene3D vertex shader, on both axes, down with
+  the square of the distance from the camera: ground, water, foliage, models
+  and particles. Only drawing bends. Positions, lighting, shadows, collision
+  and physics stay flat.
+- Try it on the island first.
+
+### 7. A generated small planet
+
+- A map that wraps on both axes, with heights from repeating noise,
+  terraces, the material rules, and generated paths between points of
+  interest. It is built in chunks that wrap, near the player.
+- The postmortem's level design lessons become generator rules:
+  - one main peak, so climbing is progress;
+  - cliffs as gates between regions, passable with a new ability;
+  - paths that meet at hubs, so following one leads back;
+  - caves and landmarks that draw a lost player back;
+  - several copies of a key item near the start, where taking one removes
+    the rest.
+- The curve hides distant landmarks. Choose the radius so the main landmark
+  shows over the horizon, or make the landmark tall enough.
+
+## Later, with evidence
+
+- A real sphere: a cube's faces as grids, heights from 3D noise, up pointing
+  away from the center and gravity toward it.
+- Pre-blended distant ground, if far ground costs too much on the handheld.
+- Mipmapped ground textures, if they shimmer in practice.
+
+## Open questions
+
+- Whether `texelsPerUnit` should follow the camera's usual distance or stay
+  the artist's choice.
+- How a wrapping map appears in LDtk: one level whose edges must match, or
+  neighboring levels.

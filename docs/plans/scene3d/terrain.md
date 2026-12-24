@@ -222,6 +222,9 @@ own commit.
   image, and its Ground layer paints a path to the south beach with the
   same tiles.
 
+The [ground materials plan](ground-materials.md) continues from here: it
+chooses what covers the ground by rules, and leads to a small planet.
+
 ## Later, with evidence
 
 - Copy an image-only change without rebuilding the project's code, which

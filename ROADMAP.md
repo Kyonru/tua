@@ -297,7 +297,10 @@ results rather than maintaining a second parser.
   and with assistive technology before release. Games keep control of
   drawing and interaction. General UI widgets remain deferred.
 - Shape Scene3D ground from painted height PNGs and place objects over it in
-  LDtk, following the [terrain plan](docs/plans/scene3d/terrain.md).
+  LDtk, following the [terrain plan](docs/plans/scene3d/terrain.md). Then
+  cover it with materials chosen by rules, bend the world into a small planet
+  and generate one, following the
+  [ground materials plan](docs/plans/scene3d/ground-materials.md).
 - Measure cheaper Scene3D skinning before any native backend. The
   [native acceleration records](archive/scene3d-native/README.md) found that
   packed vertex uploads cut drawing at 64 animated characters from 5.75 ms to
