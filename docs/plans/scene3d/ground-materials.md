@@ -4,8 +4,8 @@ icon: lucide/globe
 
 # Ground materials and a small planet
 
-**Status: phase 3 in progress; phases 1 and 2 wait for a run on the
-handheld.**
+**Status: phases 1 to 3 are done on the Mac and wait for a run on the
+handheld; phase 4 is next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -206,7 +206,7 @@ build in one run while other programs loaded the machine. Each corner of
 the noise is worked out once: without that, wobble alone added 8 ms.
 Drawing is unchanged, because the rules only choose facet colors.
 
-### 3. Paint materials in LDtk (in progress)
+### 3. Paint materials in LDtk
 
 - The Ground layer's IntGrid values name materials, such as path, flower bed
   or plaza, instead of laying tiles. The shader draws them from a small
@@ -265,6 +265,12 @@ On the Mac, drawing the island's ground takes the same 0.35 to 0.45 ms with
 the path material as without it, at 427 × 240 and at 1280 × 720, and
 building it the same 21 ms. The shader reads the map and the edge noise only
 on gentle facets.
+
+A level's `patches` and `materials` are typed `any` in the generated
+module: Luau never found an optional list of the module's records exactly
+equal to Scene3D's, so `level.ground` stopped passing to `groundMesh` as it
+is. Games read the two lists through their Scene3D types, and a CLI test
+holds the call.
 
 ### 4. The look
 
