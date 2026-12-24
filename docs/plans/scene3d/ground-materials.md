@@ -4,7 +4,8 @@ icon: lucide/globe
 
 # Ground materials and a small planet
 
-**Status: phase 2 in progress; phase 1 waits for a run on the handheld.**
+**Status: phase 3 in progress; phases 1 and 2 wait for a run on the
+handheld.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -148,7 +149,7 @@ takes about 17 ms with or without the textures, and drawing it takes about
 0.4 ms at 427 × 240 and at 1280 × 720, from the usual view, close up and
 facing the cliffs, with or without them.
 
-### 2. More rules (in progress)
+### 2. More rules
 
 - Band edges wobble with noise instead of following contour lines.
 - Distance to the water: wet sand, and a darker line at the shore.
@@ -205,7 +206,7 @@ build in one run while other programs loaded the machine. Each corner of
 the noise is worked out once: without that, wobble alone added 8 ms.
 Drawing is unchanged, because the rules only choose facet colors.
 
-### 3. Paint materials in LDtk
+### 3. Paint materials in LDtk (in progress)
 
 - The Ground layer's IntGrid values name materials, such as path, flower bed
   or plaza, instead of laying tiles. The shader draws them from a small
@@ -213,6 +214,46 @@ Drawing is unchanged, because the rules only choose facet colors.
   and needs no corner tiles.
 - Tile layers and drawings stay as stamps. On large maps, tiles draw from an
   index image and their tileset instead of one baked image.
+
+An index image cannot be filtered, so rounded edges would take four reads
+for each pixel. A mask image can: its red, green and blue channels say how
+much of each of up to three materials covers each cell. Read with linear
+filtering and cut at one half, a single cell becomes a round spot, a line
+of cells a path one cell wide with round ends, and a turn a round corner,
+with no corner tiles. Noise moves the cut a little at each texel of the
+ground's textures, so edges are crisp and ragged at the textures' scale.
+A game that needs more than three materials can wait for a second map.
+
+Baking tiles into one image costs memory that grows with the map. The
+island's 704 × 704 paint is small, so drawing tiles from an index image and
+their tileset waits for a map that needs it.
+
+Work list:
+
+- Runtime, in one commit:
+  - [ ] `materials`, up to three of `{ color, texture, rim }`, and
+    `materialMap` on the style. Material textures join the strip, and gentle
+    facets take the paintable code when there are materials.
+  - [ ] The daylight shader reads the map with linear filtering at the
+    center of each texel of the textures, cuts it at one half moved by
+    noise from a small repeating image, draws a rim along the inside of
+    each edge, then pixel paint over it.
+  - [ ] Runtime tests, a drawn check in the LÖVE fixture, the surfaces
+    page, records, reference and changelog.
+- Level importer, in one commit:
+  - [ ] `ground.materials` names the materials, and `ldtk.materials` an
+    IntGrid layer whose values name them. The importer writes
+    `materials.png` and the module's fields, and the preview draws
+    materials the way the shader does.
+  - [ ] The generated module's type, the CLI tests and the authoring docs.
+  - [ ] Whether `tua level new --terrain` gives its Ground layer materials
+    instead of tile rules.
+- The island, in one commit:
+  - [ ] The path from the trail to the south beach becomes a path material
+    with a rim, painted as Ground cells. The Ground layer drops its tile
+    rules, so LDtk shows the cells over the preview.
+  - [ ] Screenshots, the 600-frame replay, a run on the Mac, and a run on
+    the handheld when it is connected.
 
 ### 4. The look
 
