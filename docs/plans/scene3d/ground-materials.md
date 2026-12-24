@@ -4,7 +4,8 @@ icon: lucide/globe
 
 # Ground materials and a small planet
 
-**Status: phase 1 in progress.** This plan follows the
+**Status: phase 2 in progress; phase 1 waits for a run on the handheld.**
+This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
 so the same rules can cover a generated planet that nobody paints by hand.
@@ -89,7 +90,7 @@ many materials a world uses, and fits the handheld's budget.
 Each phase ends with tests, docs, a run on the Mac and the handheld, and its
 own commit.
 
-### 1. Textured materials and paint in one pass (in progress)
+### 1. Textured materials and paint in one pass
 
 - `Scene3D.groundMesh` bands take a `texture` for their ground and speckle,
   and a `cliffTexture` for their cliffs and walls. `texelsPerUnit` sets how
@@ -147,13 +148,49 @@ takes about 17 ms with or without the textures, and drawing it takes about
 0.4 ms at 427 × 240 and at 1280 × 720, from the usual view, close up and
 facing the cliffs, with or without them.
 
-### 2. More rules
+### 2. More rules (in progress)
 
 - Band edges wobble with noise instead of following contour lines.
 - Distance to the water: wet sand, and a darker line at the shore.
 - Moisture and temperature noise choose between materials within a band.
 - Two materials at each facet corner with a blend amount, cut by noise
   snapped to the texture's texels, for crisp edges finer than the facets.
+
+The first two rules still choose one material for each facet, so they need
+no new vertex data and no shader change. Patches come first as one noise
+pattern for each patch. Shared moisture and temperature fields wait for the
+generated planet, where temperature follows latitude and height.
+
+Smooth noise bunches its values around one half: below 0.1 lies only about
+2.5% of it. A patch therefore compares its noise with a fixed, sorted
+sample of the same noise, so a share of 0.1 covers about a tenth of the
+band, as speckle's share does.
+
+Work list:
+
+- Runtime, in one commit:
+  - [ ] `wobble = { height, size }` on the style: smooth noise moves each
+    facet's band choice, and each wall's, up or down by up to `height`, in
+    bumps about `size` units across.
+  - [ ] `patches` on a band, each `{ color, texture, share, size }`: smooth
+    noise gives a patch about `share` of the band's gentle ground in blobs
+    about `size` units across. The first patch that covers a facet colors
+    it; speckle colors the rest. A patch without a texture keeps the band's.
+  - [ ] Runtime tests, the surfaces page, records, reference and changelog.
+- Level importer, in one commit:
+  - [ ] The `ground` block takes `wobble` and `patches`, and the preview
+    gives facets the same colors the runtime does.
+  - [ ] The generated module's type, the CLI tests and the authoring docs.
+- The island, in one commit:
+  - [ ] Wobble the edges between sand and grass and between grass and rock,
+    and add patches of dry grass and of flowers.
+  - [ ] Screenshots, the 600-frame replay, a run on the Mac, and a run on
+    the handheld when it is connected.
+- Then decide from the island's screenshots:
+  - [ ] Whether the shore needs a rule beyond the lowest band, which
+    already colors the facets at the waterline.
+  - [ ] Whether edges as fine as a texel are worth a shader change, or
+    facet edges suit the low-poly look.
 
 ### 3. Paint materials in LDtk
 
