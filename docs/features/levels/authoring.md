@@ -356,8 +356,9 @@ The [island example](https://github.com/Kyonru/tua/tree/main/examples/3d/scene3d
 keeps its height map, ground colors, terraces and water in
 `maps/island.json`, and its trees, rocks, buildings and characters in
 `maps/island.ldtk`, over this preview. The same LDtk level's Terrain layer
-steps the island's west side into ramps and its east side into walls, and
-its Drawing and Ground layers [paint the trail and a path](#paint-the-grounds-texture-in-ldtk).
+steps the island's west side into ramps and its east side into walls. Its
+Drawing layer [paints the trail](#paint-the-grounds-texture-in-ldtk), and
+its Ground layer [paints a path material](#paint-ground-materials-in-ldtk).
 
 ## Paint ground materials in LDtk
 
@@ -459,8 +460,7 @@ and the middle, each stopping at the first match, so every Path cell gets
 one tile. Each tile has a rim on one side, so paint paths at least two
 cells wide. Draw over the path tiles to change their look, or give the
 layer another tileset and rules. The island example's Drawing layer stamps
-its trail, drawn in an image editor, and its Ground layer paints a path
-down to the beach with the same tiles.
+its trail, drawn in an image editor.
 
 ## Place entities and draw routes in LDtk
 

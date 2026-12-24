@@ -19,10 +19,10 @@ inputs = [
   "maps/island.ldtk",
   "maps/island-height.png",
   "maps/island-ground.png",
-  "maps/island-path.png",
   "maps/island-sand.png",
   "maps/island-grass.png",
   "maps/island-rock.png",
   "maps/island-flowers.png",
+  "maps/island-dirt.png",
 ]
 output = "src/generated/island"

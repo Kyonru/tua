@@ -27,7 +27,10 @@
     ],
     "cliffAngle": 52,
     "texelsPerUnit": 4,
-    "wobble": { "height": 0.35, "size": 5 }
+    "wobble": { "height": 0.35, "size": 5 },
+    "materials": [
+      { "name": "path", "color": "#D9BF8C", "rim": "#B89A6A", "texture": "island-dirt.png" }
+    ]
   },
   "terrace": { "step": 1.2, "hardness": 0.6, "base": 0.3 },
   "preview": {},
@@ -54,6 +57,7 @@
       "layer": "Terrain",
       "values": { "0": "slope", "1": "slope", "2": "ramp", "3": "wall" }
     },
-    "paint": { "layers": ["Drawing", "Ground"] }
+    "paint": { "layers": ["Drawing"] },
+    "materials": { "layer": "Ground", "values": { "1": "path" } }
   }
 }

@@ -174,12 +174,12 @@
     "identifier": "Ground",
     "type": "IntGrid",
     "uid": 33,
-    "doc": "The ground's texture: paint Path cells and LDtk lays path tiles from island-path.png.",
+    "doc": "The ground's materials: paint Path cells, and the game rounds them into a path with a rim.",
     "uiColor": null,
     "gridSize": 16,
     "guideGridWid": 0,
     "guideGridHei": 0,
-    "displayOpacity": 1,
+    "displayOpacity": 0.5,
     "inactiveOpacity": 1,
     "hideInList": false,
     "hideFieldsWhenInactive": true,
@@ -200,285 +200,14 @@
       "value": 1,
       "identifier": "Path",
       "color": "#C9A66B",
-      "tile": {
-       "tilesetUid": 32,
-       "x": 0,
-       "y": 0,
-       "w": 16,
-       "h": 16
-      },
+      "tile": null,
       "groupUid": 0
      }
     ],
     "intGridValuesGroups": [],
-    "autoRuleGroups": [
-     {
-      "uid": 34,
-      "name": "Path",
-      "color": null,
-      "icon": null,
-      "active": true,
-      "isOptional": false,
-      "rules": [
-       {
-        "uid": 35,
-        "active": true,
-        "size": 3,
-        "tileRectsIds": [
-         [
-          8
-         ],
-         [
-          9
-         ]
-        ],
-        "alpha": 1,
-        "chance": 1,
-        "breakOnMatch": true,
-        "pattern": [
-         0,
-         -1,
-         0,
-         -1,
-         1,
-         0,
-         0,
-         0,
-         0
-        ],
-        "flipX": true,
-        "flipY": true,
-        "xModulo": 1,
-        "yModulo": 1,
-        "xOffset": 0,
-        "yOffset": 0,
-        "tileXOffset": 0,
-        "tileYOffset": 0,
-        "tileRandomXMin": 0,
-        "tileRandomXMax": 0,
-        "tileRandomYMin": 0,
-        "tileRandomYMax": 0,
-        "checker": "None",
-        "tileMode": "Single",
-        "pivotX": 0,
-        "pivotY": 0,
-        "outOfBoundsValue": null,
-        "invalidated": false,
-        "perlinActive": false,
-        "perlinSeed": 2950,
-        "perlinScale": 0.2,
-        "perlinOctaves": 2
-       },
-       {
-        "uid": 36,
-        "active": true,
-        "size": 3,
-        "tileRectsIds": [
-         [
-          4
-         ],
-         [
-          5
-         ]
-        ],
-        "alpha": 1,
-        "chance": 1,
-        "breakOnMatch": true,
-        "pattern": [
-         0,
-         -1,
-         0,
-         0,
-         1,
-         0,
-         0,
-         0,
-         0
-        ],
-        "flipX": false,
-        "flipY": true,
-        "xModulo": 1,
-        "yModulo": 1,
-        "xOffset": 0,
-        "yOffset": 0,
-        "tileXOffset": 0,
-        "tileYOffset": 0,
-        "tileRandomXMin": 0,
-        "tileRandomXMax": 0,
-        "tileRandomYMin": 0,
-        "tileRandomYMax": 0,
-        "checker": "None",
-        "tileMode": "Single",
-        "pivotX": 0,
-        "pivotY": 0,
-        "outOfBoundsValue": null,
-        "invalidated": false,
-        "perlinActive": false,
-        "perlinSeed": 2951,
-        "perlinScale": 0.2,
-        "perlinOctaves": 2
-       },
-       {
-        "uid": 37,
-        "active": true,
-        "size": 3,
-        "tileRectsIds": [
-         [
-          6
-         ],
-         [
-          7
-         ]
-        ],
-        "alpha": 1,
-        "chance": 1,
-        "breakOnMatch": true,
-        "pattern": [
-         0,
-         0,
-         0,
-         -1,
-         1,
-         0,
-         0,
-         0,
-         0
-        ],
-        "flipX": true,
-        "flipY": false,
-        "xModulo": 1,
-        "yModulo": 1,
-        "xOffset": 0,
-        "yOffset": 0,
-        "tileXOffset": 0,
-        "tileYOffset": 0,
-        "tileRandomXMin": 0,
-        "tileRandomXMax": 0,
-        "tileRandomYMin": 0,
-        "tileRandomYMax": 0,
-        "checker": "None",
-        "tileMode": "Single",
-        "pivotX": 0,
-        "pivotY": 0,
-        "outOfBoundsValue": null,
-        "invalidated": false,
-        "perlinActive": false,
-        "perlinSeed": 2952,
-        "perlinScale": 0.2,
-        "perlinOctaves": 2
-       },
-       {
-        "uid": 38,
-        "active": true,
-        "size": 3,
-        "tileRectsIds": [
-         [
-          10
-         ],
-         [
-          11
-         ]
-        ],
-        "alpha": 1,
-        "chance": 1,
-        "breakOnMatch": true,
-        "pattern": [
-         -1,
-         1,
-         0,
-         1,
-         1,
-         0,
-         0,
-         0,
-         0
-        ],
-        "flipX": true,
-        "flipY": true,
-        "xModulo": 1,
-        "yModulo": 1,
-        "xOffset": 0,
-        "yOffset": 0,
-        "tileXOffset": 0,
-        "tileYOffset": 0,
-        "tileRandomXMin": 0,
-        "tileRandomXMax": 0,
-        "tileRandomYMin": 0,
-        "tileRandomYMax": 0,
-        "checker": "None",
-        "tileMode": "Single",
-        "pivotX": 0,
-        "pivotY": 0,
-        "outOfBoundsValue": null,
-        "invalidated": false,
-        "perlinActive": false,
-        "perlinSeed": 2953,
-        "perlinScale": 0.2,
-        "perlinOctaves": 2
-       },
-       {
-        "uid": 39,
-        "active": true,
-        "size": 3,
-        "tileRectsIds": [
-         [
-          0
-         ],
-         [
-          1
-         ],
-         [
-          2
-         ],
-         [
-          3
-         ]
-        ],
-        "alpha": 1,
-        "chance": 1,
-        "breakOnMatch": true,
-        "pattern": [
-         0,
-         0,
-         0,
-         0,
-         1,
-         0,
-         0,
-         0,
-         0
-        ],
-        "flipX": false,
-        "flipY": false,
-        "xModulo": 1,
-        "yModulo": 1,
-        "xOffset": 0,
-        "yOffset": 0,
-        "tileXOffset": 0,
-        "tileYOffset": 0,
-        "tileRandomXMin": 0,
-        "tileRandomXMax": 0,
-        "tileRandomYMin": 0,
-        "tileRandomYMax": 0,
-        "checker": "None",
-        "tileMode": "Single",
-        "pivotX": 0,
-        "pivotY": 0,
-        "outOfBoundsValue": null,
-        "invalidated": false,
-        "perlinActive": false,
-        "perlinSeed": 2954,
-        "perlinScale": 0.2,
-        "perlinOctaves": 2
-       }
-      ],
-      "usesWizard": false,
-      "requiredBiomeValues": [],
-      "biomeRequirementMode": 0
-     }
-    ],
+    "autoRuleGroups": [],
     "autoSourceLayerDefUid": null,
-    "tilesetDefUid": 32,
+    "tilesetDefUid": null,
     "tilePivotX": 0,
     "tilePivotY": 0,
     "biomeFieldUid": null
@@ -1564,24 +1293,6 @@
     "embedAtlas": null,
     "pxWid": 704,
     "pxHei": 704,
-    "tileGridSize": 16,
-    "spacing": 0,
-    "padding": 0,
-    "tags": [],
-    "tagsSourceEnumUid": null,
-    "enumTags": [],
-    "customData": [],
-    "savedSelections": []
-   },
-   {
-    "__cWid": 4,
-    "__cHei": 3,
-    "identifier": "PathTiles",
-    "uid": 32,
-    "relPath": "island-path.png",
-    "embedAtlas": null,
-    "pxWid": 64,
-    "pxHei": 48,
     "tileGridSize": 16,
     "spacing": 0,
     "padding": 0,
@@ -7187,11 +6898,11 @@
      "__cWid": 44,
      "__cHei": 44,
      "__gridSize": 16,
-     "__opacity": 1,
+     "__opacity": 0.5,
      "__pxTotalOffsetX": 0,
      "__pxTotalOffsetY": 0,
-     "__tilesetDefUid": 32,
-     "__tilesetRelPath": "island-path.png",
+     "__tilesetDefUid": null,
+     "__tilesetRelPath": null,
      "iid": "9a41d7c3-5e2b-5f60-8c1a-7b94e2d0f3a5",
      "levelId": 29,
      "layerDefUid": 33,
@@ -7245,22 +6956,7 @@
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
      ],
-     "autoLayerTiles": [
-      {"px": [336, 480], "src": [32, 32], "f": 0, "t": 10, "d": [38, 1341], "a": 1},
-      {"px": [320, 496], "src": [48, 32], "f": 0, "t": 11, "d": [38, 1384], "a": 1},
-      {"px": [336, 448], "src": [32, 16], "f": 0, "t": 6, "d": [37, 1253], "a": 1},
-      {"px": [352, 448], "src": [32, 16], "f": 1, "t": 6, "d": [37, 1254], "a": 1},
-      {"px": [336, 464], "src": [32, 16], "f": 0, "t": 6, "d": [37, 1297], "a": 1},
-      {"px": [352, 464], "src": [32, 16], "f": 1, "t": 6, "d": [37, 1298], "a": 1},
-      {"px": [336, 432], "src": [16, 32], "f": 0, "t": 9, "d": [35, 1209], "a": 1},
-      {"px": [352, 432], "src": [16, 32], "f": 1, "t": 9, "d": [35, 1210], "a": 1},
-      {"px": [320, 480], "src": [0, 32], "f": 0, "t": 8, "d": [35, 1340], "a": 1},
-      {"px": [352, 480], "src": [0, 32], "f": 3, "t": 8, "d": [35, 1342], "a": 1},
-      {"px": [304, 496], "src": [0, 32], "f": 0, "t": 8, "d": [35, 1383], "a": 1},
-      {"px": [336, 496], "src": [0, 32], "f": 3, "t": 8, "d": [35, 1385], "a": 1},
-      {"px": [304, 512], "src": [0, 32], "f": 2, "t": 8, "d": [35, 1427], "a": 1},
-      {"px": [320, 512], "src": [16, 32], "f": 3, "t": 9, "d": [35, 1428], "a": 1}
-     ],
+     "autoLayerTiles": [],
      "seed": 5183,
      "overrideTilesetUid": null,
      "gridTiles": [],

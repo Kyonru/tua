@@ -184,8 +184,9 @@ local function glassSpots(world: SceneWorld): { SeaGlass.Spot }
   return spots
 end
 
--- A band's texture from beside the level module, through the asset
--- manager, so saving it in an image editor retextures the running island.
+-- An image from beside the level module, such as a band's texture, through
+-- the asset manager, so saving it in an image editor or LDtk changes the
+-- running island.
 local function texture(path: string?): ImageData?
   if path == nil then
     return nil
@@ -225,14 +226,34 @@ local function groundBands(): { SceneGroundBand }
   return bands
 end
 
+-- The ground's materials from maps/island.json, with their textures
+-- loaded: the path, painted as Path cells on the Ground layer of
+-- maps/island.ldtk.
+local function groundMaterials(): { SceneGroundMaterial }?
+  local materials = level.ground.materials
+  if materials == nil then
+    return nil
+  end
+  local loaded: { SceneGroundMaterial } = {}
+  for index, material in ipairs(materials) do
+    loaded[index] = {
+      color = material.color,
+      rim = material.rim,
+      texture = texture(material.texture),
+    }
+  end
+  return loaded
+end
+
 -- The ground's colors by height, lowest first, from maps/island.json, with
 -- edges that wobble off the contour lines. Sand, grass and rock textures
 -- shade them, four texture pixels to a unit, and patches of dry grass and
 -- flowers break up the grass. Facets steeper than its cliff angle show
--- their band's cliff color and rock, and the paint draws the trail over the
--- gentle ground, pixel by pixel. The importer draws the paint from the
--- Drawing and Ground layers of maps/island.ldtk, and it loads through the
--- asset manager, so saving either recolors the running island.
+-- their band's cliff color and rock. The path material covers the gentle
+-- ground where the Ground layer of maps/island.ldtk paints it, rounded and
+-- with a rim, and the paint draws the trail over it, pixel by pixel, from
+-- the Drawing layer. The images load through the asset manager, so saving
+-- the level in LDtk recolors the running island.
 local GROUND: SceneGroundStyle = {
   bands = groundBands(),
   cliffAngle = level.ground.cliffAngle,
@@ -240,6 +261,8 @@ local GROUND: SceneGroundStyle = {
   paintEdges = "pixel",
   texelsPerUnit = level.ground.texelsPerUnit,
   wobble = level.ground.wobble,
+  materials = groundMaterials(),
+  materialMap = texture(level.ground.materialMap),
 }
 
 local function pine(mesh: lowpoly.Builder, base: ScenePoint, size: number, turn: number)
@@ -833,8 +856,11 @@ local function reshape(island: Island)
   local field = shape()
   local paint = assets:load("ground.png", decode)
   local bands = groundBands()
+  local materials, materialMap = groundMaterials(), texture(level.ground.materialMap)
   local previous, previousPaint, previousBands = ground, GROUND.paint, GROUND.bands
+  local previousMaterials, previousMap = GROUND.materials, GROUND.materialMap
   ground, GROUND.paint, GROUND.bands = field, paint, bands
+  GROUND.materials, GROUND.materialMap = materials, materialMap
   local fresh: GroundLayer = {
     placed = {},
     meshes = {},
@@ -843,6 +869,7 @@ local function reshape(island: Island)
   if not ok then
     clear(island.world, fresh)
     ground, GROUND.paint, GROUND.bands = previous, previousPaint, previousBands
+    GROUND.materials, GROUND.materialMap = previousMaterials, previousMap
     error(message, 0)
   end
   clear(island.world, island.layer)

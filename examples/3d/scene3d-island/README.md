@@ -138,12 +138,12 @@ for what each setting costs.
 | `src/lowpoly.tua` | Builds faceted meshes: triangles, cones, boxes, roofs and lumpy blobs colored from a palette image |
 | `src/island.tua` | Builds the island from its level: the ground from the height map and colors, the trees, rocks, cabin, dock and sea pillar where they are placed, the hiker and glider models, hidden colliders, water and the places of the sea glass. Reshapes the island when the level or its images are saved, or the terraces change |
 | `maps/island.json` | The level manifest: the height map and its range, the ground colors by height, the terraces, the water height, and which LDtk objects become which placements |
-| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start and the 5 pieces of sea glass. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing and Ground layers paint the trail and path over the ground |
+| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start and the 5 pieces of sea glass. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing layer paints the trail over the ground, and its Ground layer paints the path |
 | `maps/island-height.png` | The island's shape: a 45 × 45 16-bit grayscale height map, one pixel per grid corner, black at −2.4 and white at 10.8 |
 | `maps/island-ground.png` | The trail, painted in its own colors on a transparent 704 × 704 image, 16 pixels to a world unit. The Drawing layer uses it as a tileset |
-| `maps/island-path.png` | The Ground layer's path tiles, 16 pixels square in the trail's colors: four plain tiles, then two of each edge, outer corner and inner corner |
 | `maps/island-sand.png`, `maps/island-grass.png`, `maps/island-rock.png` | The ground's textures: 32 × 32 grays that repeat seamlessly and darken the band colors with grains, tufts of grass and layers of rock |
 | `maps/island-flowers.png` | The flower patches' texture: the grass color and tufts in full color, with small pink, white and yellow flowers |
+| `maps/island-dirt.png` | The path's texture: 32 × 32 grays of trodden earth and small pebbles |
 | `src/hiker.tua` | Moves the hiker's character capsule: walking, jumping, gliding, climbing with stamina and swimming. Poses the model on land or aboard and swaps its shadow for a disc |
 | `src/boat.tua` | Drives, steers and floats the boat, and keeps its hull off solids with two swept spheres |
 | `src/wake.tua` | Drops foam marks behind the boat and draws the wake as ribbons on the water |
@@ -165,8 +165,8 @@ images beside it and `preview.png`, the island seen from above.
 Paint over it in an image editor and keep it 16-bit grayscale.
 `Scene3D.groundMesh` colors it with the manifest's bands: wet sand, sand,
 grass speckled with meadow, and snow by height, rock and cliff colors on
-facets steeper than 52°, and the trail and path, painted pixel by pixel over
-the gentle ground. Each band's texture shades its color, four texture pixels
+facets steeper than 52°, a path of trodden earth, and the trail, painted
+pixel by pixel over the gentle ground. Each band's texture shades its color, four texture pixels
 to a world unit: sand grains on the beach, tufts on the grass, and layers of
 rock on the cliffs. Redraw a texture in an image editor, keeping them all
 the same size, and the running game reloads it. The band edges wobble off
@@ -182,17 +182,23 @@ Paint the layer's Slope, Ramp and Wall cells in LDtk; the
 [terraces guide](../../../docs/features/levels/authoring.md#step-the-ground-into-terraces)
 explains how they meet.
 
-The painted trail and path come from two more layers of `maps/island.ldtk`,
-which the manifest names in `ldtk.paint`. The Drawing layer stamps
+The path and the trail come from two more layers of `maps/island.ldtk`. The
+path is a material: the manifest's `ground.materials` gives its color, rim
+and texture, and `ldtk.materials` maps the Path cells of the Ground layer to
+it. The game rounds the cells into a path with round ends and a darker rim,
+so a path can be one cell wide and needs no corner tiles. A short path leads
+from the trail down to the south beach; paint more Path cells to extend it.
+The layer is half transparent in LDtk, so the preview shows the rounded
+path under the cells. The
+[materials guide](../../../docs/features/levels/authoring.md#paint-ground-materials-in-ldtk)
+explains the layer.
+
+The Drawing layer, which the manifest names in `ldtk.paint`, stamps
 `maps/island-ground.png`, the trail drawn in an image editor, one tile per
 cell. Redraw it in Krita or any editor that keeps transparency, and LDtk
-and the running game reload it. On the Ground layer, paint Path cells and
-LDtk lays tiles from `maps/island-path.png`, with a rim where the path meets
-the grass and rounded corners at its ends and turns. A short path leads from
-the trail down to the south beach. Paint paths at least two cells wide,
-because each tile has a rim on one side only. The
+and the running game reload it. The
 [texture guide](../../../docs/features/levels/authoring.md#paint-the-grounds-texture-in-ldtk)
-explains the layers.
+explains the layers that hold tiles.
 
 Open `maps/island.ldtk` in LDtk to move, add or remove trees, rocks and the
 other objects, or to paint terraces and paths. Its level shows `preview.png` as the

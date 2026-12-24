@@ -252,11 +252,17 @@ Work list:
   - [ ] Whether `tua level new --terrain` gives its Ground layer materials
     instead of tile rules.
 - The island, in one commit:
-  - [ ] The path from the trail to the south beach becomes a path material
+  - [x] The path from the trail to the south beach becomes a path material
     with a rim, painted as Ground cells. The Ground layer drops its tile
-    rules, so LDtk shows the cells over the preview.
-  - [ ] Screenshots, the 600-frame replay, a run on the Mac, and a run on
-    the handheld when it is connected.
+    rules, so LDtk shows the cells over the preview, at half opacity so the
+    rounded path shows through.
+  - [x] Screenshots, the 600-frame replay and a run on the Mac.
+  - [ ] A run on the handheld when it is connected.
+
+On the Mac, drawing the island's ground takes the same 0.35 to 0.45 ms with
+the path material as without it, at 427 × 240 and at 1280 × 720, and
+building it the same 21 ms. The shader reads the map and the edge noise only
+on gentle facets.
 
 ### 4. The look
 
