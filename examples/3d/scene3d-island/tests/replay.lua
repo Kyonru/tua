@@ -887,16 +887,22 @@ local function verifyReshape()
   end
   follows("slopes")
 
-  -- By pixel, the ground model draws the paint as a third part after the
-  -- ground and the props; by facet, the ground's facets take the paint.
+  -- By pixel, the ground's shader draws the paint over its facets; by
+  -- facet, the facets take the paint and the mesh keeps no paint image.
+  local function groundPaint()
+    local model = island.layer.placed[1]
+    assert(#model.parts == 2, "the ground model has the ground and the props")
+    local ground = model.parts[1].mesh.ground
+    return ground and ground.paint
+  end
   select("Paint")
   assert(Menu.current(menu).value() == "By pixel")
-  assert(#island.layer.placed[1].parts == 3, "the paint draws in its own layer")
+  assert(groundPaint(), "the ground draws the paint by pixel")
   Menu.accept(menu)
   assert(Menu.current(menu).value() == "By facet")
-  assert(#island.layer.placed[1].parts == 2, "the facets take the paint")
+  assert(not groundPaint(), "the facets take the paint")
   Menu.accept(menu)
-  assert(#island.layer.placed[1].parts == 3)
+  assert(groundPaint())
   follows("paint by pixel")
 
   -- Reproduce a disappearing floor by starting high above the deep bed.

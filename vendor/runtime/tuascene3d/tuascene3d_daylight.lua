@@ -8,6 +8,8 @@ Instance.__index = Instance
 local white = { 1, 1, 1 }
 local noRim = { 0, 0, 0, 0 }
 local noSpec = { 0, 0, 0 }
+local noTiling = { 1, 0, 0 }
+local noPaintArea = { 0, 0, 1, 1 }
 -- Shader values for the shadow filter; 0 turns shadow sampling off.
 local FILTERS = { hard = 1, soft = 2 }
 
@@ -167,19 +169,6 @@ function Sun:add(asset, pose, overrides)
       setmetatable(foliage, getmetatable(material.foliage))
     end
     model.parts[i] = { mesh = mesh, material = material, foliage = foliage }
-  end
-  -- A ground mesh's paint layer draws as one more part, cut out where the
-  -- paint is clear, casting no shadow of its own.
-  for i = 1, #parts do
-    local layer = model.parts[i].mesh.overlay
-    if layer then
-      local material = {}
-      for key, value in pairs(model.parts[i].material) do
-        material[key] = value
-      end
-      material.castShadow = false
-      model.parts[#model.parts + 1] = { mesh = layer, material = material }
-    end
   end
   model:setTransform(pose)
   self.models[#self.models + 1] = model
@@ -470,6 +459,40 @@ vec3 localLight(vec3 n) {
 extern vec3 sunColor, rimColor, specColor, spec;
 extern vec4 rim;
 extern float bias, cutoff;
+// A ground mesh's palette keeps each facet's material code in its alpha, as
+// 255 minus the code: the facet's texture tile, counted from 1 with 0 for
+// none, plus 64 where pixel paint may draw.
+extern bool groundEnabled, groundPainted;
+extern Image groundTiles, groundPaint;
+// Tile count, then tiles per world unit across and down a tile.
+extern highp vec3 groundTiling;
+// The painted area's corner on X/Z in the mesh's own units, then one over
+// its size.
+extern highp vec4 groundPaintArea;
+highp vec3 unrotated(highp vec3 v) {
+    return v + 2.0 * cross(-rotation.xyz, cross(-rotation.xyz, v) + rotation.w * v);
+}
+vec3 groundColor(vec4 texel, vec3 normal) {
+    float code = 255. - floor(texel.a * 255. + .5);
+    float tile = mod(code, 64.);
+    // The mesh's own coordinates, so the pattern moves with the model.
+    highp vec3 local = unrotated(pointWS - origin) / scale;
+    vec3 rgb = texel.rgb;
+    if (tile > .5) {
+        // Gentle ground takes its texture from above, and steep ground from
+        // the side it faces most, so a texture never stretches far.
+        vec3 facing = abs(unrotated(normal));
+        highp vec2 plane = facing.y >= max(facing.x, facing.z) ? local.xz
+            : vec2(facing.x >= facing.z ? local.z : local.x, -local.y);
+        highp vec2 cell = fract(plane * groundTiling.yz);
+        rgb *= Texel(groundTiles, vec2((tile - 1. + cell.x) / groundTiling.x, cell.y)).rgb;
+    }
+    if (groundPainted && code >= 64.) {
+        vec4 paint = Texel(groundPaint, (local.xz - groundPaintArea.xy) * groundPaintArea.zw);
+        if (paint.a >= .5) rgb = paint.rgb;
+    }
+    return rgb;
+}
 float pixelWidth(float value) {
 #if !defined(GL_ES) || __VERSION__ >= 300 || defined(GL_OES_standard_derivatives)
     return .5 * fwidth(value);
@@ -481,7 +504,8 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
     vec3 n = normalize(normalWS);
     float lit = dot(n, sun);
     vec4 albedo = Texel(base, grass ? vec2(uv.x,1.-uv.y) : uv);
-    if (albedo.a < cutoff) discard;
+    if (groundEnabled) albedo = vec4(groundColor(albedo, n), 1.);
+    else if (albedo.a < cutoff) discard;
     float visibility = sunlight(pointWS,n);
     if (grass) {
         vec3 blade = Texel(ramp, vec2(uv.y, .5)).rgb;
@@ -596,7 +620,11 @@ function Sun:prepare(primitiveMesh)
     for _, part in ipairs(model.parts) do
       if castsShadow(model, part) then
         local leaf = part.foliage
-        local mask = leaf and leaf.shape or part.mesh.buffer:getTexture()
+        local mask = leaf and leaf.shape
+        -- A ground mesh's palette alpha holds material codes, not holes.
+        if not mask and not part.mesh.palette then
+          mask = part.mesh.buffer:getTexture()
+        end
         self.caster:send("masked", mask ~= nil)
         self.caster:send("mask", mask or self.defaultRamp)
         self.caster:send("cutoff", leaf and leaf.cutoff or part.material.alphaCutoff or 0.5)
@@ -690,6 +718,15 @@ function Sun:draw(camera, target, far)
         shader:send("rimColor", m.rimColor or white)
         shader:send("spec", m.specular or noSpec)
         shader:send("specColor", m.specularColor or white)
+        local ground = part.mesh.ground
+        shader:send("groundEnabled", ground ~= nil)
+        if ground then
+          shader:send("groundTiles", ground.tiles or self.defaultRamp)
+          shader:send("groundTiling", ground.tiling or noTiling)
+          shader:send("groundPainted", ground.paint ~= nil)
+          shader:send("groundPaint", ground.paint or self.defaultRamp)
+          shader:send("groundPaintArea", ground.paintArea or noPaintArea)
+        end
         g.draw(part.mesh.buffer)
       end
     end

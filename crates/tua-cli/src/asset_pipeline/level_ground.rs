@@ -237,13 +237,13 @@ impl Checked {
         };
         module.push_str("type GroundSpeckle = { color: { number }, share: number }\n");
         module.push_str(
-            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle? }\n",
+            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, texture: any, cliffTexture: any }\n",
         );
         // The field types match Scene3D's ground style exactly, so the table
-        // passes to groundMesh. The paint path is typed `any` because plain
+        // passes to groundMesh. Image paths are typed `any` because plain
         // Lua projects have no ImageData type to name.
         module.push_str(
-            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")? } = {\n  bands = {\n",
+            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number? } = {\n  bands = {\n",
         );
         for band in &self.bands {
             module.push_str("    {");

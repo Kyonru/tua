@@ -291,7 +291,7 @@ The bands run from lowest to highest. A facet belongs to the first band whose `t
 2. **The band's `speckle` color** on about `share` of its other facets. The choice depends only on each facet's place in the grid, so every run and every platform speckles the same facets.
 3. **The band's `color`** everywhere else.
 
-The `paint` image draws over every facet that is not a cliff, pixel by pixel, in a layer just above the ground. A trail keeps the shape it was painted with instead of following the facets, and pixels with alpha below one half are clear. The layer belongs to the mesh asset: a model draws it as one more part that casts no shadow. With `paintEdges = "facet"`, a facet takes the painted pixel over its center instead, for paint as chunky as the facets.
+The `paint` image draws over every facet that is not a cliff, pixel by pixel. A trail keeps the shape it was painted with instead of following the facets, and pixels with alpha below one half are clear. The daylight shader draws the paint in the same pass as the ground, so it needs no layer of its own. With `paintEdges = "facet"`, a facet takes the painted pixel over its center instead, for paint as chunky as the facets.
 
 ![The island's ground colored by height bands, then with cliff colors and a speckle, then with a painted trail](../../assets/experimental-3d/terrain/ground-colors.png)
 
@@ -299,7 +299,37 @@ Paint trails, fields and plazas on a transparent PNG in the exact colors to draw
 
 A [level manifest](../levels/authoring.md#color-the-ground-and-preview-it-in-ldtk) can hold the same style as JSON, hand it to the game as `level.ground`, and draw it into a top-down preview to place objects over in LDtk. Its paint can also be [drawn in LDtk tile layers](../levels/authoring.md#paint-the-grounds-texture-in-ldtk), where LDtk's rules lay a path's edges and corners as you paint its cells.
 
-The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices and its paint layer 2,646, built in about 19 ms on a Mac. The mesh owns the small palette texture and the paint layer it creates, and `mesh:release()` releases them.
+#### Texture the bands
+
+A band's `texture` repeats over its gentle facets and its speckle, and its `cliffTexture` over its cliffs and terrace walls. Walls in a band without a `cliffTexture` take its `texture`. A texture's pixels multiply the facet's color, so white pixels keep the color. Draw a texture in grays to shade a band's colors, or set the band's color to white and draw the texture in full color:
+
+```tua
+local GROUND: SceneGroundStyle = {
+  bands = {
+    {
+      top = 0.55,
+      color = { 0.95, 0.86, 0.64 },
+      texture = imageData "assets/sand.png",
+    },
+    {
+      top = 7,
+      color = { 0.56, 0.79, 0.40 },
+      cliff = { 0.58, 0.52, 0.56 },
+      texture = imageData "assets/grass.png",
+      cliffTexture = imageData "assets/rock.png",
+    },
+  },
+  texelsPerUnit = 4,
+}
+```
+
+The facet's slope chooses how its texture lies. Gentle ground takes its texture from above. Cliffs and walls take it from the side they face most, so a line drawn across a rock texture stays level on every wall, like a layer of rock. `texelsPerUnit`, 8 by default, sets how many texture pixels cover one world unit. It applies to every texture, and every texture of a ground must be the same size, so their pixels line up where bands meet. Textures finer than the camera shows shimmer as it moves; the island's camera shows about four pixels to a unit from its usual distance. Paint draws over textures. `texture` and `cliffTexture` are image data or paths; the constructor reads a path and releases it.
+
+Textures and paint draw where the ground is a part of a daylight model. Drawn with `frame:mesh`, the ground keeps its band colors.
+
+#### Cost
+
+The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Each facet's palette texel tells the daylight shader its texture and whether paint may cover it, so textures and paint add no vertices, and cost at most two texture reads for each pixel of ground. The mesh owns the palette, texture and paint images it creates, and `mesh:release()` releases them.
 
 ### Reshape the ground while the game runs
 

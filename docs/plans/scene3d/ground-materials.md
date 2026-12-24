@@ -101,7 +101,10 @@ own commit.
   in the preview.
 - The island textures its sand, grass and rock.
 - Measure drawing the island's ground on the Mac and the handheld against
-  the paint layer it replaces.
+  the paint layer it replaces. On the Mac, with the island's trail drawn
+  by pixel, building the ground fell from about 42 ms to 17 ms without the
+  paint layer, and drawing the default view takes about 0.4 ms either way,
+  at 427 × 240 and at 1280 × 720.
 
 Work list:
 
@@ -111,14 +114,14 @@ Work list:
     paint layer removed.
   - [x] `tuascene3d.lua`: the palette with codes, the textures packed into
     one strip, the paint image, and releasing them.
-  - [ ] `tuascene3d_daylight.lua`: decode the code in the lit shader, sample
+  - [x] `tuascene3d_daylight.lua`: decode the code in the lit shader, sample
     the texture from above or from the side by the facet's normal, draw
     paint in the same pass, skip the alpha test for the ground, and stop
     masking the ground's shadow. Drop the paint part from `Sun:add`, and
     send the ground's images and numbers for each part in `Sun:draw`.
-  - [ ] Tests: the plain-Lua fixture checks codes, the strip and errors; the
+  - [x] Tests: the plain-Lua fixture checks codes, the strip and errors; the
     LÖVE fixture checks a texture and paint drawn in one pass.
-  - [ ] Docs: "Color the ground" in `surfaces.md`, `SceneGroundBand` and
+  - [x] Docs: "Color the ground" in `surfaces.md`, `SceneGroundBand` and
     `SceneGroundStyle` in `records/world.md`, the `groundMesh` row in
     `reference.md`, and the changelog.
 - Level importer, in one commit:

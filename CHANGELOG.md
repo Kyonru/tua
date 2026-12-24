@@ -173,6 +173,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   tileset, and LDtk and `tua dev` reload it when it changes.
   `tua level new --terrain` adds an empty Ground layer whose rules lay path
   tiles, with edges and corners, where Path cells are painted.
+- Texture a Scene3D ground's bands. A band's `texture` repeats over its
+  gentle ground and `cliffTexture` over its cliffs and walls, each seen from
+  above or from the side by the facet's slope, and their pixels multiply the
+  band's colors. `texelsPerUnit` sets their scale for the whole ground.
 - Add `pond:setTerrain(field)`, which has a water surface measure its depths,
   foam and ripples over another heightfield. Under `tua dev`, saving the
   island example's height or paint image now reshapes the running island in
@@ -198,10 +202,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   pixels are unchanged. The collider samples the terraced ground four times
   per pixel along each axis, so `field:grid()` and `field:corners` of a
   terraced field report that finer grid.
-- `Scene3D.groundMesh` draws `paint` pixel by pixel in a cutout layer over
-  the ground, so a trail keeps the shape it was painted with. A model draws
-  the layer as one more part that casts no shadow. Set
-  `paintEdges = "facet"` to color whole facets as before.
+- `Scene3D.groundMesh` draws `paint` pixel by pixel, so a trail keeps the
+  shape it was painted with. The daylight shader draws it in the same pass
+  as the ground. Set `paintEdges = "facet"` to color whole facets as before.
 - Scene3D views are right-handed, like glTF models and LDtk maps. A camera
   that looks along −Z has +X on its right, and a straight-down view keeps
   north (−Z) at the top. A new camera looks along −Z. Earlier views mirrored

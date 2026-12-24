@@ -545,7 +545,8 @@ end
 
 -- Ground styling. Each facet takes one flat color: the cliff color of the
 -- height band under its center when it is steeper than cliffAngle, else a
--- painted pixel, else the band's speckle or base color.
+-- painted pixel, else the band's speckle or base color. A band's textures
+-- shade those colors, pixel by pixel, where the ground is drawn lit.
 
 local function checkColor(color, name)
   assert(type(color) == "table", name .. " needs RGB channels in [0, 1]")
@@ -578,6 +579,16 @@ local function checkBands(bands)
     if band.cliff ~= nil then
       entry.cliff = checkColor(band.cliff, name .. ".cliff")
     end
+    for _, key in ipairs({ "texture", "cliffTexture" }) do
+      local texture = band[key]
+      assert(
+        texture == nil
+          or type(texture) == "string"
+          or isRecord(texture) and type(texture.getPixel) == "function",
+        name .. "." .. key .. " expects an image path or image data"
+      )
+      entry[key] = texture
+    end
     local speckle = band.speckle
     if speckle ~= nil then
       assert(type(speckle) == "table", name .. ".speckle needs a color and a share")
@@ -604,9 +615,6 @@ local function speckle(i, j, half)
   end
   return h / PRIME
 end
-
--- How far the paint layer floats above the facets under it.
-local PAINT_LIFT = 0.02
 
 local function lerpCorner(p, q, t, h)
   return {
@@ -768,6 +776,22 @@ local function shade(color, amount)
   return { color[1] * amount, color[2] * amount, color[3] * amount }
 end
 
+-- Image data from a path, which the caller then owns, or as given.
+local function readImage(image, name)
+  if type(image) == "string" then
+    assert(love and love.image, "groundMesh needs love.image to read " .. image)
+    return love.image.newImageData(image), true
+  end
+  return image, false
+end
+
+-- A facet's material code: its texture's tile, counted from 1 with 0 for
+-- none, plus PAINTABLE where pixel paint may draw over it. The palette
+-- keeps the code in each texel's alpha as 255 minus the code, so alpha
+-- stays above one half and no alpha test ever drops the ground.
+local PAINTABLE = 64
+local MAX_TILES = PAINTABLE - 1
+
 local function ground(field, style)
   local grid = assert(fields[field], "groundMesh expects a Scene3D heightfield")
   assert(type(style) == "table", "groundMesh expects a style with bands")
@@ -786,21 +810,76 @@ local function ground(field, style)
     edges = "pixel"
   end
   assert(edges == "pixel" or edges == "facet", 'groundMesh paintEdges must be "pixel" or "facet"')
-  local paint, owned = style.paint, false
-  if type(paint) == "string" then
-    assert(love and love.image, "groundMesh needs love.image to read " .. paint)
-    paint = love.image.newImageData(paint)
-    owned = true
+  local texels = style.texelsPerUnit
+  if texels == nil then
+    texels = 8
+  end
+  assert(finite(texels) and texels > 0, "groundMesh texelsPerUnit must be a positive number")
+  local paint = style.paint
+  assert(
+    paint == nil
+      or type(paint) == "string"
+      or isRecord(paint) and type(paint.getPixel) == "function",
+    "groundMesh paint expects an image path or image data"
+  )
+  local owned = {}
+  local function own(image, mine)
+    if mine then
+      owned[#owned + 1] = image
+    end
+    return image
+  end
+  local function fail(message)
+    for _, image in ipairs(owned) do
+      image:release()
+    end
+    error(message, 0)
   end
   local paintWidth, paintHeight
   if paint ~= nil then
-    assert(
-      isRecord(paint) and type(paint.getPixel) == "function",
-      "groundMesh paint expects an image path or image data"
-    )
+    paint = own(readImage(paint))
     paintWidth, paintHeight = paint:getDimensions()
   end
   local byPixel = paint ~= nil and edges == "pixel"
+
+  -- Each texture becomes one tile of a strip, however many bands name it.
+  -- The tiles share the first one's size, so their texels line up.
+  local tiles, tileOf, tileWidth, tileHeight = {}, {}, nil, nil
+  local function tile(texture, name)
+    if texture == nil then
+      return 0
+    end
+    local index = tileOf[texture]
+    if index then
+      return index
+    end
+    local data = own(readImage(texture))
+    local width, height = data:getDimensions()
+    if not tileWidth then
+      tileWidth, tileHeight = width, height
+    elseif width ~= tileWidth or height ~= tileHeight then
+      fail(
+        ("%s is %d x %d pixels; every ground texture must be %d x %d, the size of the first"):format(
+          name,
+          width,
+          height,
+          tileWidth,
+          tileHeight
+        )
+      )
+    end
+    if #tiles == MAX_TILES then
+      fail("groundMesh draws at most " .. MAX_TILES .. " textures")
+    end
+    index = #tiles + 1
+    tiles[index], tileOf[texture] = data, index
+    return index
+  end
+  for index, band in ipairs(bands) do
+    local name = "groundMesh bands[" .. index .. "]"
+    band.tile = tile(band.texture, name .. ".texture")
+    band.cliffTile = tile(band.cliffTexture, name .. ".cliffTexture")
+  end
 
   -- The paint stretches over the painted grid, which a terraced field keeps
   -- beside its finer collider.
@@ -818,16 +897,16 @@ local function ground(field, style)
   local spanX, spanZ = area.cellsX * area.spacingX, area.cellsZ * area.spacingZ
 
   local colors, keys = {}, {}
-  local function swatch(color)
+  local function swatch(color, code)
     local r = math.floor(color[1] * 255 + 0.5)
     local g = math.floor(color[2] * 255 + 0.5)
     local b = math.floor(color[3] * 255 + 0.5)
-    local key = r * 65536 + g * 256 + b
+    local key = ((r * 256 + g) * 256 + b) * 128 + code
     local index = keys[key]
     if not index then
       index = #colors + 1
       keys[key] = index
-      colors[index] = { r / 255, g / 255, b / 255 }
+      colors[index] = { r / 255, g / 255, b / 255, code }
     end
     return index
   end
@@ -841,11 +920,11 @@ local function ground(field, style)
     return bands[#bands]
   end
 
-  local facets, layer = {}, {}
+  local facets = {}
   local extent = { x = 0, y = 0, z = 0 }
-  local function push(color, nx, ny, nz, a, b, c)
+  local function push(color, code, nx, ny, nz, a, b, c)
     facets[#facets + 1] =
-      { swatch(color), nx, ny, nz, a[1], a[2], a[3], b[1], b[2], b[3], c[1], c[2], c[3] }
+      { swatch(color, code), nx, ny, nz, a[1], a[2], a[3], b[1], b[2], b[3], c[1], c[2], c[3] }
     for _, p in ipairs({ a, b, c }) do
       extent.x = math.max(extent.x, math.abs(p[1]))
       extent.y = math.max(extent.y, math.abs(p[2]))
@@ -853,9 +932,10 @@ local function ground(field, style)
     end
   end
 
-  -- A facet takes its band's cliff color when steep, else the paint under
-  -- its center (unless the paint draws in a layer by pixel), else its
-  -- speckle or band color.
+  -- A facet takes its band's cliff color and texture when steep, else the
+  -- paint under its center (unless the paint draws by pixel), else its
+  -- speckle or band color with the band's texture. Pixel paint may draw
+  -- over every facet that is not a cliff.
   local function facet(roll, a, b, c)
     local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
     local vx, vy, vz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -870,27 +950,25 @@ local function ground(field, style)
     nx, ny, nz = nx / length, ny / length, nz / length
     local mx, my, mz = (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3, (a[3] + b[3] + c[3]) / 3
     local band = bandAt(my)
-    local cliff = band.cliff and ny < steep
-    local color
-    if cliff then
-      color = band.cliff
+    if band.cliff and ny < steep then
+      push(band.cliff, band.cliffTile, nx, ny, nz, a, b, c)
+      return
     end
-    if not color and paint and not byPixel then
+    if paint and not byPixel then
       local u, v = (mx - ox) / spanX, (mz - oz) / spanZ
       local column = math.max(0, math.min(paintWidth - 1, math.floor(u * paintWidth)))
       local row = math.max(0, math.min(paintHeight - 1, math.floor(v * paintHeight)))
-      local r, g, b, alpha = paint:getPixel(column, row)
+      local r, g, bl, alpha = paint:getPixel(column, row)
       if alpha >= 0.5 then
-        color = { r, g, b }
+        push({ r, g, bl }, 0, nx, ny, nz, a, b, c)
+        return
       end
     end
-    if not color and band.speckle and roll < band.share then
+    local color = band.color
+    if band.speckle and roll < band.share then
       color = band.speckle
     end
-    push(color or band.color, nx, ny, nz, a, b, c)
-    if byPixel and not cliff then
-      layer[#layer + 1] = { nx, ny, nz, a, b, c }
-    end
+    push(color, band.tile + (byPixel and PAINTABLE or 0), nx, ny, nz, a, b, c)
   end
 
   -- A wall takes the cliff color of the band of the shelf above it, or a
@@ -902,8 +980,9 @@ local function ground(field, style)
     if k % 2 == 1 then
       rock = shade(rock, 0.88)
     end
-    push(rock, normal[1], normal[2], normal[3], a, b, c)
-    push(rock, normal[1], normal[2], normal[3], a, c, d)
+    local code = band.cliffTile > 0 and band.cliffTile or band.tile
+    push(rock, code, normal[1], normal[2], normal[3], a, b, c)
+    push(rock, code, normal[1], normal[2], normal[3], a, c, d)
   end
 
   if terrace then
@@ -925,60 +1004,16 @@ local function ground(field, style)
     end
   end
 
-  -- The paint layer: the gentle facets near painted pixels, again, each
-  -- corner sampling the paint where it stands.
-  local overlay
-  if byPixel then
-    local cellsX, cellsZ = area.cellsX, area.cellsZ
-    local stride = cellsX + 3
-    local covered, last = {}, -1
-    for row = 0, paintHeight - 1 do
-      local j = math.floor((row + 0.5) / paintHeight * cellsZ)
-      for column = 0, paintWidth - 1 do
-        local _, _, _, alpha = paint:getPixel(column, row)
-        if alpha >= 0.5 then
-          local cell = (j + 1) * stride + math.floor((column + 0.5) / paintWidth * cellsX) + 1
-          if cell ~= last then
-            last = cell
-            for dj = -1, 1 do
-              for di = -1, 1 do
-                covered[cell + dj * stride + di] = true
-              end
-            end
-          end
-        end
+  -- Paint by facet is in the colors now; only pixel paint is drawn.
+  if paint and not byPixel then
+    for index, image in ipairs(owned) do
+      if image == paint then
+        table.remove(owned, index)
+        paint:release()
+        break
       end
     end
-    local function near(a, b, c)
-      local i0 = math.floor((math.min(a[1], b[1], c[1]) - ox) / spanX * cellsX)
-      local i1 = math.floor((math.max(a[1], b[1], c[1]) - ox) / spanX * cellsX)
-      local j0 = math.floor((math.min(a[3], b[3], c[3]) - oz) / spanZ * cellsZ)
-      local j1 = math.floor((math.max(a[3], b[3], c[3]) - oz) / spanZ * cellsZ)
-      for j = math.max(-1, j0), math.min(cellsZ, j1) do
-        for i = math.max(-1, i0), math.min(cellsX, i1) do
-          if covered[(j + 1) * stride + i + 1] then
-            return true
-          end
-        end
-      end
-      return false
-    end
-    overlay = {}
-    for _, t in ipairs(layer) do
-      if near(t[4], t[5], t[6]) then
-        for corner = 4, 6 do
-          local p = t[corner]
-          local u, v = (p[1] - ox) / spanX, (p[3] - oz) / spanZ
-          overlay[#overlay + 1] = { p[1], p[2] + PAINT_LIFT, p[3], u, v, t[1], t[2], t[3] }
-        end
-      end
-    end
-    if #overlay == 0 then
-      overlay = nil
-    end
-  end
-  if owned and not overlay then
-    paint:release()
+    paint = nil
   end
 
   -- One texel per color, in rows of up to 256.
@@ -1000,9 +1035,13 @@ local function ground(field, style)
     width = width,
     height = height,
     extent = extent,
-    overlay = overlay,
-    paint = overlay and paint,
-    ownsPaint = owned and overlay ~= nil,
+    tiles = #tiles > 0 and tiles or nil,
+    tileWidth = tileWidth,
+    tileHeight = tileHeight,
+    texelsPerUnit = texels,
+    paint = paint,
+    paintArea = paint and { ox, oz, spanX, spanZ },
+    owned = owned,
   }
 end
 

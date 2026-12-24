@@ -123,14 +123,15 @@ The decoded image returned by `PGM.decode` or a `builtin = "pgm"` pipeline.
 
 ## SceneGroundStyle {#scenegroundstyle}
 
-The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each facet takes one color from the band under its center, and paint draws over the gentle ones.
+The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each facet takes one color from the band under its center, textures shade the colors, and paint draws over the gentle facets.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `bands` | [`{ SceneGroundBand }`](#scenegroundband) | Height bands from lowest to highest; at least one. |
 | `cliffAngle?` | `number` | Slope in radians above which a band with a cliff color uses it. Defaults to π/4. |
 | `paint?` | `string\|ImageData` | An image stretched over the map. Its opaque pixels color the gentle ground under them. |
-| `paintEdges?` | `"pixel"\|"facet"` | `"pixel"`, the default, draws the paint pixel by pixel in a layer over the ground. `"facet"` colors each facet with the pixel under its center. |
+| `paintEdges?` | `"pixel"\|"facet"` | `"pixel"`, the default, draws the paint pixel by pixel over the ground. `"facet"` colors each facet with the pixel under its center. |
+| `texelsPerUnit?` | `number` | Texture pixels along one world unit, for every band's textures. Defaults to 8. |
 
 ## SceneGroundBand {#scenegroundband}
 
@@ -140,6 +141,8 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `color` | `{ number }` | RGB in [0, 1] of the band's gentle facets. |
 | `cliff?` | `{ number }` | RGB of facets steeper than `cliffAngle`. Without it the band keeps `color` on any slope. |
 | `speckle?` | [`SceneGroundSpeckle`](#scenegroundspeckle) | A second color on a share of the gentle facets. |
+| `texture?` | `string\|ImageData` | A repeating image whose pixels multiply the colors of the band's gentle and speckled facets. Every texture of a ground has the same size. |
+| `cliffTexture?` | `string\|ImageData` | A repeating image whose pixels multiply the band's cliff and wall colors. Walls without it take `texture`. |
 
 ## SceneGroundSpeckle {#scenegroundspeckle}
 

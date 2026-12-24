@@ -374,12 +374,15 @@
 ---@field color number[] RGB in [0, 1] of gentle facets
 ---@field cliff? number[] RGB in [0, 1] of facets steeper than cliffAngle (default: no cliff color)
 ---@field speckle? SceneGroundSpeckle
+---@field texture? string|ImageData repeating image whose pixels multiply the band's gentle colors
+---@field cliffTexture? string|ImageData repeating image whose pixels multiply the band's cliff and wall colors
 
 ---@class SceneGroundStyle
 ---@field bands SceneGroundBand[] height bands from lowest to highest, chosen by each facet's center
 ---@field cliffAngle? number slope in radians above which a band uses its cliff color (default pi/4)
 ---@field paint? string|ImageData image stretched over the map; opaque pixels color the gentle ground under them
----@field paintEdges? "pixel"|"facet" "pixel" (default) draws the paint pixel by pixel in a layer over the ground; "facet" colors each facet with the pixel under its center
+---@field paintEdges? "pixel"|"facet" "pixel" (default) draws the paint pixel by pixel over the ground; "facet" colors each facet with the pixel under its center
+---@field texelsPerUnit? number texture pixels along one world unit, the same for every band's textures (default 8)
 
 ---@class SceneHeightRaster
 ---@field width number
@@ -2948,6 +2951,8 @@ end
 local function groundMesh(field, style)
   assert(love and love.graphics and love.image, "groundMesh needs love.graphics and love.image")
   local built = terrain.ground(field, style)
+  -- One texel per facet color. Its alpha keeps the facet's material code,
+  -- which the daylight shader reads back to texture and paint the facet.
   local data = love.image.newImageData(built.width, built.height)
   for index, color in ipairs(built.colors) do
     local texel = index - 1
@@ -2957,7 +2962,7 @@ local function groundMesh(field, style)
       color[1],
       color[2],
       color[3],
-      1
+      (255 - color[4]) / 255
     )
   end
   local palette = love.graphics.newImage(data)
@@ -2971,23 +2976,34 @@ local function groundMesh(field, style)
     opaque = true,
     palette = palette,
   }, MeshAsset)
-  -- Paint drawn by pixel: a cutout layer over the ground, which a model
-  -- draws as one more part.
-  if built.overlay then
-    local paint = love.graphics.newImage(built.paint)
-    paint:setFilter("nearest", "nearest")
-    local layer = love.graphics.newMesh(meshFormat, built.overlay, "triangles", "static")
-    layer:setTexture(paint)
-    local e = built.extent
-    asset.overlay = setmetatable({
-      buffer = layer,
-      extent = { x = e.x, y = e.y + 0.02, z = e.z },
-      opaque = false,
-      palette = paint,
-    }, MeshAsset)
-    if built.ownsPaint then
-      built.paint:release()
+  if built.tiles or built.paint then
+    local ground = { texelsPerUnit = built.texelsPerUnit }
+    -- The textures side by side in one strip, in tile order.
+    if built.tiles then
+      local w, h, count = built.tileWidth, built.tileHeight, #built.tiles
+      local strip = love.image.newImageData(w * count, h)
+      for index, tile in ipairs(built.tiles) do
+        for y = 0, h - 1 do
+          for x = 0, w - 1 do
+            strip:setPixel((index - 1) * w + x, y, tile:getPixel(x, y))
+          end
+        end
+      end
+      ground.tiles = love.graphics.newImage(strip)
+      ground.tiles:setFilter("nearest", "nearest")
+      strip:release()
+      ground.tiling = { count, built.texelsPerUnit / w, built.texelsPerUnit / h }
     end
+    if built.paint then
+      ground.paint = love.graphics.newImage(built.paint)
+      ground.paint:setFilter("nearest", "nearest")
+      local area = built.paintArea
+      ground.paintArea = { area[1], area[2], 1 / area[3], 1 / area[4] }
+    end
+    asset.ground = ground
+  end
+  for _, image in ipairs(built.owned) do
+    image:release()
   end
   return asset
 end
@@ -3003,15 +3019,20 @@ function MeshAsset:release()
     self.buffer:release()
     self.buffer, self.bindRows, self.uploaded = nil, nil, nil
   end
-  -- A ground mesh owns the palette it made, and its paint layer; other
-  -- meshes borrow their image.
+  -- A ground mesh owns the palette, texture strip and paint images it
+  -- made; other meshes borrow their image.
   if self.palette then
     self.palette:release()
     self.palette = nil
   end
-  if self.overlay then
-    self.overlay:release()
-    self.overlay = nil
+  local ground = self.ground
+  if ground then
+    for _, key in ipairs({ "tiles", "paint" }) do
+      if ground[key] then
+        ground[key]:release()
+      end
+    end
+    self.ground = nil
   end
 end
 

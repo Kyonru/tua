@@ -1316,8 +1316,9 @@ end
 
 -- Ground paint draws pixel by pixel: one red pixel of four over a single
 -- cell colors the cell's first quarter. By facet, the cell's two facets take
--- the clear pixels under their centers instead. The paint layer draws as
--- one more part of the model and casts no shadow of its own.
+-- the clear pixels under their centers instead. The ground's own shader
+-- draws the paint, in the same pass as the ground. A band's texture repeats
+-- every texture width over texelsPerUnit and shades the band's color.
 local function verifyGroundPaint()
   local world = scene.world({ lighting = "daylight" })
   local field = scene.heightfield({
@@ -1351,7 +1352,7 @@ local function verifyGroundPaint()
   local byPixel = scene.groundMesh(field, style)
   local red, green, model = colorAt(byPixel, -1.5)
   assert(red > green + 0.3, "the painted quarter is red")
-  assert(#model.parts == 2 and model.parts[2].material.castShadow == false)
+  assert(#model.parts == 1, "the paint needs no part of its own")
   red, green = colorAt(byPixel, 0.5)
   assert(green > red + 0.3, "the rest of the cell keeps its band color")
   style.paintEdges = "facet"
@@ -1360,6 +1361,25 @@ local function verifyGroundPaint()
   assert(green > red + 0.3, "by facet, the clear pixels under the facets' centers")
   byPixel:release()
   byFacet:release()
+  -- A white band with a two-pixel texture, one texel to a unit: red from
+  -- x = 0 to 1, green from 1 to 2, and so on in both directions.
+  local stripes = love.image.newImageData(2, 1)
+  stripes:setPixel(0, 0, 1, 0, 0, 1)
+  stripes:setPixel(1, 0, 0, 1, 0, 1)
+  local textured = scene.groundMesh(field, {
+    bands = { { color = { 1, 1, 1 }, texture = stripes } },
+    texelsPerUnit = 1,
+    paint = paint,
+  })
+  for _, probe in ipairs({ { 0.5, "red" }, { 1.5, "green" }, { -0.5, "green" } }) do
+    red, green = colorAt(textured, probe[1])
+    local expected = probe[2] == "red" and red > green + 0.3 or green > red + 0.3
+    assert(expected, ("the texture is %s at x = %g"):format(probe[2], probe[1]))
+  end
+  red, green = colorAt(textured, -1.5)
+  assert(red > green + 0.3, "paint covers the texture")
+  textured:release()
+  stripes:release()
   paint:release()
   target:release()
   world:release()

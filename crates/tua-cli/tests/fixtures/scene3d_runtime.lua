@@ -455,8 +455,8 @@ do
     image = {
       newImageData = function(width, height)
         local data = { width = width, height = height, texels = {} }
-        function data:setPixel(x, y, r, g, b)
-          self.texels[y * width + x] = { r, g, b }
+        function data:setPixel(x, y, r, g, b, a)
+          self.texels[y * width + x] = { r, g, b, a }
         end
         function data:release() end
         return data
@@ -563,32 +563,75 @@ do
   assert(same(painted[5], ROCK), "paint leaves cliffs alone")
   assert(same(painted[6], TRAIL), "paint covers bands without a cliff color")
 
-  -- By pixel, the default, the facets keep their colors and a cutout layer
-  -- covers the gentle facets near painted pixels. Its corners sample the
-  -- paint where they stand, a little above the ground.
+  -- Each palette texel's alpha keeps its facet's material code, as 255
+  -- minus the code: the facet's texture tile, counted from 1, plus 64 where
+  -- pixel paint may draw.
+  local function facetCodes(asset)
+    local rows, data = asset.buffer.rows, asset.buffer.texture.data
+    local codes = {}
+    for first = 1, #rows, 3 do
+      local u, v = rows[first][4], rows[first][5]
+      local texel =
+        data.texels[math.floor(v * data.height) * data.width + math.floor(u * data.width)]
+      codes[#codes + 1] = 255 - math.floor(texel[4] * 255 + 0.5)
+    end
+    return codes
+  end
+  assert(asset.ground == nil, "plain colors need no ground images")
+  for _, code in ipairs(facetCodes(asset)) do
+    assert(code == 0, "plain colors keep an opaque palette")
+  end
+
+  -- By pixel, the default, the facets keep their colors and the daylight
+  -- shader draws the paint over every facet but the cliff.
   local layered = scene.groundMesh(strip, { bands = bands, paint = paint })
   local under = facetColors(layered)
   assert(same(under[1], SAND) and same(under[6], SNOW), "pixel paint leaves the facets alone")
-  local layer = assert(layered.overlay, "pixel paint makes a layer")
-  assert(layer.opaque == false and layer.buffer.texture.data == paint)
-  assert(#layer.buffer.rows == 15, "every facet but the cliff")
-  for _, row in ipairs(layer.buffer.rows) do
-    assert(math.abs(row[4] - row[1] / 3) < 1e-12 and math.abs(row[5] - row[3]) < 1e-12)
-    assert(row[7] > 0, "the layer lies on gentle facets")
+  local codes = facetCodes(layered)
+  for index, code in ipairs(codes) do
+    assert(code == (index == 5 and 0 or 64), "paint may draw on facet " .. index)
   end
-  assert(math.abs(layer.buffer.rows[1][2] - 0.02) < 1e-12, "the layer floats above the ground")
-  local clear = {}
-  function clear:getDimensions()
-    return 3, 1
+  assert(layered.ground.paint.data == paint and layered.ground.tiles == nil)
+  local area = layered.ground.paintArea
+  assert(area[1] == 0 and area[2] == 0 and area[3] == 1 / 3 and area[4] == 1)
+
+  -- Textures shade the bands' colors. They pack side by side into one strip
+  -- in the order the bands name them, once each.
+  local function texture(width, height, shade)
+    local image = {}
+    function image:getDimensions()
+      return width, height
+    end
+    function image:getPixel()
+      return shade, shade, shade, 1
+    end
+    return image
   end
-  function clear:getPixel()
-    return 0, 0, 0, 0
+  local SANDY, STONY = texture(2, 1, 0.9), texture(2, 1, 0.7)
+  local textured = scene.groundMesh(strip, {
+    bands = {
+      { top = 1, color = SAND, texture = SANDY },
+      { top = 4, color = GRASS, cliff = ROCK, texture = SANDY, cliffTexture = STONY },
+      { color = SNOW },
+    },
+    texelsPerUnit = 4,
+    paint = paint,
+  })
+  codes = facetCodes(textured)
+  for index, expected in ipairs({ 65, 65, 65, 65, 2, 64 }) do
+    assert(codes[index] == expected, "facet " .. index .. " has code " .. codes[index])
   end
-  assert(scene.groundMesh(strip, { bands = bands, paint = clear }).overlay == nil)
-  local paintImage = layer.palette
-  layered:release()
-  assert(released[#released] == paintImage, "releasing the ground releases its layer's image")
-  assert(layered.overlay == nil and layer.buffer == nil, "and the layer")
+  local ground = textured.ground
+  local tiles = ground.tiles.data
+  assert(tiles.width == 4 and tiles.height == 1, "two tiles side by side")
+  assert(tiles.texels[1][1] == 0.9 and tiles.texels[2][1] == 0.7)
+  assert(ground.tiling[1] == 2 and ground.tiling[2] == 2 and ground.tiling[3] == 4)
+  local images = { textured.palette, ground.tiles, ground.paint }
+  textured:release()
+  for index, image in ipairs(images) do
+    assert(released[#released - #images + index] == image, "releasing the ground releases it all")
+  end
+  assert(textured.ground == nil and textured.buffer == nil)
 
   -- A terraced field draws its shelves along contour lines from the painted
   -- heights, with a wall on each halfway line that faces downhill.
@@ -681,6 +724,19 @@ do
   rejects(strip, { bands = bands, cliffAngle = 0 }, "cliffAngle")
   rejects(strip, { bands = bands, paint = 7 }, "paint")
   rejects(strip, { bands = bands, paintEdges = "round" }, "paintEdges")
+  rejects(strip, { bands = bands, texelsPerUnit = 0 }, "texelsPerUnit")
+  rejects(strip, { bands = { { color = SAND, texture = 7 } } }, "bands[1].texture")
+  local mixed = {
+    color = GRASS,
+    cliff = ROCK,
+    texture = SANDY,
+    cliffTexture = texture(4, 4, 1),
+  }
+  rejects(
+    strip,
+    { bands = { mixed } },
+    "bands[1].cliffTexture is 4 x 4 pixels; every ground texture must be 2 x 1"
+  )
   love = previousLove
 end
 local ground = scene.world()
