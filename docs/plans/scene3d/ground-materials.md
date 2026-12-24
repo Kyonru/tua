@@ -131,13 +131,21 @@ Work list:
   - [x] The preview draws the textures.
   - [x] The generated module's type, the CLI tests and the authoring docs.
 - The island, in one commit:
-  - [ ] Original sand, grass and rock textures, drawn by a script.
-  - [ ] Choose `texelsPerUnit` from screenshots at the usual camera
+  - [x] Original sand, grass and rock textures, drawn by a script.
+  - [x] Choose `texelsPerUnit` from screenshots at the usual camera
     distance and close up.
-  - [ ] The 600-frame replay, a run on the Mac, and a run on the handheld
-    when it is connected.
-  - [ ] Time drawing the ground before and after on the Mac, and on the
-    handheld when it is connected.
+  - [x] The 600-frame replay and a run on the Mac.
+  - [ ] A run on the handheld when it is connected.
+  - [x] Time drawing the ground before and after on the Mac.
+  - [ ] Time it on the handheld when it is connected.
+
+The island's textures are 32 × 32 grays, four texture pixels to a world
+unit, so each repeats every eight units; the scale was chosen from
+screenshots at the usual camera distance, close up and facing the cliffs.
+On the Mac, building the island's ground
+takes about 17 ms with or without the textures, and drawing it takes about
+0.4 ms at 427 × 240 and at 1280 × 720, from the usual view, close up and
+facing the cliffs, with or without them.
 
 ### 2. More rules
 

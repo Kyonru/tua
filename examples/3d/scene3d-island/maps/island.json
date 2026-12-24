@@ -5,13 +5,14 @@
   "water": 0,
   "ground": {
     "bands": [
-      { "top": 0.05, "color": "#D1BD94" },
-      { "top": 0.55, "color": "#F2DBA3" },
-      { "top": 3.5, "color": "#8FC966", "cliff": "#B8A8A3", "speckle": { "color": "#73B35C", "share": 0.35 } },
-      { "top": 7, "color": "#8FC966", "cliff": "#94858F", "speckle": { "color": "#73B35C", "share": 0.35 } },
+      { "top": 0.05, "color": "#D1BD94", "texture": "island-sand.png" },
+      { "top": 0.55, "color": "#F2DBA3", "texture": "island-sand.png" },
+      { "top": 3.5, "color": "#8FC966", "cliff": "#B8A8A3", "speckle": { "color": "#73B35C", "share": 0.35 }, "texture": "island-grass.png", "cliffTexture": "island-rock.png" },
+      { "top": 7, "color": "#8FC966", "cliff": "#94858F", "speckle": { "color": "#73B35C", "share": 0.35 }, "texture": "island-grass.png", "cliffTexture": "island-rock.png" },
       { "color": "#F7F7FF" }
     ],
-    "cliffAngle": 52
+    "cliffAngle": 52,
+    "texelsPerUnit": 4
   },
   "terrace": { "step": 1.2, "hardness": 0.6, "base": 0.3 },
   "preview": {},

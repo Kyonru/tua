@@ -184,17 +184,45 @@ local function glassSpots(world: SceneWorld): { SeaGlass.Spot }
   return spots
 end
 
--- The ground's colors by height, lowest first, from maps/island.json. Facets
--- steeper than its cliff angle show their band's cliff color, and the paint
--- draws the trail over the gentle ground, pixel by pixel. The importer draws
--- the paint from the Drawing and Ground layers of maps/island.ldtk, and it
--- loads through the asset manager, so saving either recolors the running
--- island.
+-- A band's texture from beside the level module, through the asset
+-- manager, so saving it in an image editor retextures the running island.
+local function texture(path: string?): ImageData?
+  if path == nil then
+    return nil
+  end
+  local name = string.match(path, "[^/]+$") or path
+  return assets:load(name, decode)
+end
+
+-- The ground's bands from maps/island.json, with their textures loaded.
+local function groundBands(): { SceneGroundBand }
+  local bands: { SceneGroundBand } = {}
+  for index, band in ipairs(level.ground.bands) do
+    bands[index] = {
+      top = band.top,
+      color = band.color,
+      cliff = band.cliff,
+      speckle = band.speckle,
+      texture = texture(band.texture),
+      cliffTexture = texture(band.cliffTexture),
+    }
+  end
+  return bands
+end
+
+-- The ground's colors by height, lowest first, from maps/island.json. Sand,
+-- grass and rock textures shade them, four texture pixels to a unit. Facets
+-- steeper than its cliff angle show their band's cliff color and rock, and
+-- the paint draws the trail over the gentle ground, pixel by pixel. The
+-- importer draws the paint from the Drawing and Ground layers of
+-- maps/island.ldtk, and it loads through the asset manager, so saving
+-- either recolors the running island.
 local GROUND: SceneGroundStyle = {
-  bands = level.ground.bands,
+  bands = groundBands(),
   cliffAngle = level.ground.cliffAngle,
   paint = assets:load("ground.png", decode),
   paintEdges = "pixel",
+  texelsPerUnit = level.ground.texelsPerUnit,
 }
 
 local function pine(mesh: lowpoly.Builder, base: ScenePoint, size: number, turn: number)
@@ -780,15 +808,16 @@ local function create(): Island
   }
 end
 
--- Read the height and paint images again with the current terraces and
--- stand everything on the new ground. The new ground is placed before the
--- old one is removed, so a failure leaves the island as it was. The game
--- then settles the hiker and the sea glass.
+-- Read the height, paint and texture images again with the current terraces
+-- and stand everything on the new ground. The new ground is placed before
+-- the old one is removed, so a failure leaves the island as it was. The
+-- game then settles the hiker and the sea glass.
 local function reshape(island: Island)
   local field = shape()
   local paint = assets:load("ground.png", decode)
-  local previous, previousPaint = ground, GROUND.paint
-  ground, GROUND.paint = field, paint
+  local bands = groundBands()
+  local previous, previousPaint, previousBands = ground, GROUND.paint, GROUND.bands
+  ground, GROUND.paint, GROUND.bands = field, paint, bands
   local fresh: GroundLayer = {
     placed = {},
     meshes = {},
@@ -796,7 +825,7 @@ local function reshape(island: Island)
   local ok, message = pcall(placeGround, island.world, island.colors, island.material, fresh)
   if not ok then
     clear(island.world, fresh)
-    ground, GROUND.paint = previous, previousPaint
+    ground, GROUND.paint, GROUND.bands = previous, previousPaint, previousBands
     error(message, 0)
   end
   clear(island.world, island.layer)
