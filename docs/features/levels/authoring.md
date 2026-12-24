@@ -359,6 +359,47 @@ keeps its height map, ground colors, terraces and water in
 steps the island's west side into ramps and its east side into walls, and
 its Drawing and Ground layers [paint the trail and a path](#paint-the-grounds-texture-in-ldtk).
 
+## Paint ground materials in LDtk
+
+A path, a flower bed or a plaza is a material: a color, with an optional
+texture and rim, that the game draws over the bands where you paint it, as
+in [Paint materials](../experimental-3d/surfaces.md#paint-materials). Name
+up to three in the `ground` block, and map the values of an LDtk IntGrid
+layer to their names:
+
+```json
+"ground": {
+  "bands": [{ "color": "#8FC966" }],
+  "materials": [
+    { "name": "path", "color": "#D9BE8C", "rim": "#A88458", "texture": "dirt.png" },
+    { "name": "plaza", "color": "#C0C0C8" }
+  ]
+},
+"ldtk": {
+  "source": "island.ldtk",
+  "level": "Island",
+  "materials": { "layer": "Ground", "values": { "1": "path", "2": "plaza" } }
+}
+```
+
+Paint the layer's cells with left click and erase with right click. Each
+cell becomes one pixel of `materials.png`, which the importer writes beside
+the module for `level.ground.materialMap`; its red, green and blue are
+materials 1, 2 and 3. The game rounds the cells into shapes: one cell is a
+round spot, and a line of cells is a path one cell wide with round ends, so
+paths need no edge or corner tiles. The layer needs no tileset or rules.
+LDtk shows each painted cell in its value's color, and the preview draws
+the materials as the game does, so lower the layer's opacity in LDtk to see
+the shapes under the cells.
+
+The layer must have the level's cells and must not be offset. Value 0 is
+unpainted ground, and every painted value must name a material. Instead of
+a layer, `ground.materialMap` can name a mask painted in an image editor,
+stretched over the map like `ground.paint`, which the importer copies as
+`materials.png`. A material's `texture` ships like a band's. Paint from
+`ground.paint` or `ldtk.paint` draws over materials, and `level-info.txt`
+counts the painted cells.
+
 ## Paint the ground's texture in LDtk
 
 The height map and the terraces give the ground its shape. Its texture is
@@ -450,6 +491,10 @@ when they do not, the importer names the level size to set in LDtk.
 - **Ground texture.** `ldtk.paint` reads the tiles of Tiles, IntGrid and
   Auto layers; see [Paint the ground's texture in LDtk](#paint-the-grounds-texture-in-ldtk).
   Its layers may be offset and may use any grid size.
+- **Ground materials.** `ldtk.materials` reads an IntGrid layer whose
+  values name the ground's materials; see
+  [Paint ground materials in LDtk](#paint-ground-materials-in-ldtk). Its
+  layer must not be offset, and every painted value must be mapped.
 - **Ownership.** Choose painted props or inline markers. Either may coexist
   with LDtk entities when their prop prefab keys are disjoint. Choose one
   cover source and one height source per level. Every placement ID must be

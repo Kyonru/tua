@@ -18,6 +18,7 @@ pub(super) struct Source {
     paths: Option<Paths>,
     terrace: Option<Terrain>,
     paint: Option<Painted>,
+    materials: Option<Materials>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +69,14 @@ struct Terrain {
 #[serde(deny_unknown_fields)]
 struct Painted {
     layers: Vec<String>,
+}
+/// An IntGrid layer whose values name the ground's materials, such as a
+/// path. Unpainted cells, value 0, show the bands.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Materials {
+    layer: String,
+    values: BTreeMap<u32, String>,
 }
 
 #[derive(Deserialize)]
@@ -316,6 +325,7 @@ impl Source {
             ("cover", self.cover.as_ref().map(|v| &v.layer)),
             ("paths", self.paths.as_ref().map(|v| &v.layer)),
             ("terrace layer", self.terrace.as_ref().map(|v| &v.layer)),
+            ("materials", self.materials.as_ref().map(|v| &v.layer)),
         ] {
             if let Some(layer) = layer {
                 report.push_str(&format!(
@@ -339,8 +349,11 @@ impl Source {
             && self.paths.is_none()
             && self.terrace.is_none()
             && self.paint.is_none()
+            && self.materials.is_none()
         {
-            return Err("ldtk needs an entities, cover, paths, terrace or paint mapping".into());
+            return Err(
+                "ldtk needs an entities, cover, paths, terrace, paint or materials mapping".into(),
+            );
         }
         if self.cover.is_some() && level.cover.is_some() {
             return Err("choose a single owner for the cover layer".into());
@@ -588,6 +601,29 @@ impl Source {
             level.terrain = Some(terrace::Painted {
                 cells: painted,
                 count,
+                source: format!("{} [{}] {}", self.source, self.level, config.layer),
+            });
+        }
+        if let Some(config) = self.materials {
+            // One map pixel to a cell, stretched over the grid like the
+            // ground's paint.
+            let err = |msg: String| context(format!("{}: {msg}", config.layer));
+            let l = layer(&layers, &config.layer, "IntGrid").map_err(&err)?;
+            let g = grid(l, pixels, level).map_err(&err)?;
+            if g.dx != 0 || g.dy != 0 {
+                return Err(err(
+                    "the materials layer must not be offset from the level".into()
+                ));
+            }
+            let cells: Vec<u32> =
+                Vec::deserialize(&l["intGridCsv"]).map_err(|e| err(e.to_string()))?;
+            if cells.len() as u64 != u64::from(g.width) * u64::from(g.height) {
+                return Err(err("invalid intGridCsv length".into()));
+            }
+            level.material_cells = Some(ground::MaterialCells {
+                width: g.width as usize,
+                cells,
+                values: config.values,
                 source: format!("{} [{}] {}", self.source, self.level, config.layer),
             });
         }

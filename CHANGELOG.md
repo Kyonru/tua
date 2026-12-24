@@ -184,7 +184,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   blue say how much of each covers every pixel. The daylight shader rounds
   the map's pixels into crisp shapes cut at the textures' texels, with
   edges that wander a little and an optional rim, so a path needs no
-  corner or edge tiles.
+  corner or edge tiles. A level manifest's `ground` block names the
+  materials, and `ldtk.materials` maps an LDtk IntGrid layer's values to
+  them; the importer writes the layer's cells as `materials.png` and its
+  preview draws them as the game does.
 - Wobble the edges between a Scene3D ground's bands and cover parts of a
   band with patches. `wobble` moves the height that chooses each facet's
   band by up to its `height`, in smooth bumps, and a band's `patches` color

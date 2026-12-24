@@ -11387,6 +11387,151 @@ fn ldtk_tile_layers_paint_the_ground() {
     }
 }
 
+// An LDtk IntGrid layer whose values name ground materials bakes into a
+// mask beside the module, one pixel a cell with each material in its own
+// channel, and the module lists the materials for `groundMesh`. A painted
+// mask file is copied instead.
+#[test]
+fn ldtk_materials_paint_the_ground() {
+    let dir = TempDir::new("ldtk-ground-materials");
+    let root = dir.path();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("maps")).unwrap();
+    fs::write(root.join(CONFIG_FILE), diagnostic_project_config("source='src'\nout='build'\nmain='main.tua'\n[[asset_pipelines]]\nname='isle'\nbuiltin='level'\ninputs=['maps/*']\noutput='src/generated/isle'\n")).unwrap();
+    let materials = r##""materials":[
+          {"name":"path","color":"#D9BE8C","rim":"#A88458","texture":"dirt.png"},
+          {"name":"plaza","color":"#C0C0C8"}]"##;
+    let manifest = |ground: &str, ldtk: &str| {
+        format!(
+            r##"{{"version":1,"unitsPerCell":1,"heightMap":{{"source":"height.png","min":-2,"max":6}},
+            "preview":{{}},"ground":{{"bands":[{{"color":"#88CC66"}}]{ground}}}{ldtk}}}"##
+        )
+    };
+    let mapped = r#","ldtk":{"source":"isle.ldtk","level":"Isle","materials":{"layer":"Ground","values":{"1":"path","2":"plaza"}}}"#;
+    fs::write(
+        root.join("maps/isle.json"),
+        manifest(&format!(",{materials}"), mapped),
+    )
+    .unwrap();
+    let png = |name: &str, width: u32, height: u32, rgba: &[u8]| {
+        let file = fs::File::create(root.join("maps").join(name)).unwrap();
+        let mut encoder = png::Encoder::new(file, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(rgba)
+            .unwrap();
+    };
+    let file = fs::File::create(root.join("maps/height.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, 5, 3);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Sixteen);
+    let samples: Vec<u8> = (0..15u16).flat_map(|i| (i * 4369).to_be_bytes()).collect();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&samples)
+        .unwrap();
+    png("dirt.png", 2, 2, &[200; 16]);
+    let ldtk = |cells: &str| {
+        format!(
+            r#"{{"jsonVersion":"1.5.3","levels":[{{"identifier":"Isle","iid":"level","pxWid":64,"pxHei":32,
+              "layerInstances":[{{"__identifier":"Ground","__type":"IntGrid","__gridSize":16,
+                "__cWid":4,"__cHei":2,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,
+                "intGridCsv":[{cells}]}}]}}]}}"#
+        )
+    };
+    fs::write(root.join("maps/isle.ldtk"), ldtk("0,1,1,0,0,1,2,0")).unwrap();
+    fs::write(
+        root.join("src/main.tua"),
+        "local isle = require('generated.isle.level')\nlocal ground = isle.ground\nassert(ground.materialMap == 'generated/isle/materials.png', ground.materialMap)\nlocal materials = assert(ground.materials)\nassert(#materials == 2 and materials[1].texture == 'generated/isle/dirt.png')\nassert(assert(materials[1].rim)[1] == 168 / 255 and materials[2].rim == nil)\nprint('ground materials ok')\n",
+    )
+    .unwrap();
+
+    let result = tua().arg("build").current_dir(root).output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let mut reader =
+        png::Decoder::new(fs::File::open(root.join("build/generated/isle/materials.png")).unwrap())
+            .read_info()
+            .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (4, 2));
+    const NONE: [u8; 4] = [0, 0, 0, 255];
+    const PATH: [u8; 4] = [255, 0, 0, 255];
+    const PLAZA: [u8; 4] = [0, 255, 0, 255];
+    let rows = [[NONE, PATH, PATH, NONE], [NONE, PATH, PLAZA, NONE]];
+    assert_eq!(pixels, rows.concat().concat());
+    let report = fs::read_to_string(root.join("src/generated/isle/level-info.txt")).unwrap();
+    assert!(
+        report.contains("materials: isle.ldtk [Isle] Ground")
+            && report.contains("ground materials: isle.ldtk [Isle] Ground, 4 of 8 cells painted"),
+        "{report}"
+    );
+    if let Some(lua) = working_lua_runtime() {
+        let run = Command::new(lua)
+            .arg("main.lua")
+            .current_dir(root.join("build"))
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        assert!(String::from_utf8_lossy(&run.stdout).contains("ground materials ok"));
+    }
+
+    // A mask painted in another program is copied as it is.
+    png("mask.png", 2, 1, &[PATH, PLAZA].concat());
+    fs::write(
+        root.join("maps/isle.json"),
+        manifest(&format!(",{materials},\"materialMap\":\"mask.png\""), ""),
+    )
+    .unwrap();
+    let result = tua().arg("build").current_dir(root).output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        fs::read(root.join("build/generated/isle/materials.png")).unwrap(),
+        fs::read(root.join("maps/mask.png")).unwrap()
+    );
+    let report = fs::read_to_string(root.join("src/generated/isle/level-info.txt")).unwrap();
+    assert!(
+        report.contains("ground materials: mask.png, 2 x 1 pixels"),
+        "{report}"
+    );
+
+    for (manifest_text, cells, message) in [
+        (
+            manifest("", mapped),
+            "0,1,1,0,0,1,2,0",
+            "ldtk.materials needs ground.materials to name the materials its values paint",
+        ),
+        (
+            manifest(&format!(",{materials}"), mapped),
+            "0,1,1,0,0,1,3,0",
+            "the cell at column 2, row 1 has IntGrid value 3, which ldtk.materials.values does not map",
+        ),
+        (
+            manifest(&format!(",{materials},\"materialMap\":\"mask.png\""), mapped),
+            "0,1,1,0,0,1,2,0",
+            "choose one source of ground materials",
+        ),
+        (
+            manifest(&format!(",{materials}"), ""),
+            "0,1,1,0,0,1,2,0",
+            "ground.materials needs a materialMap image or an ldtk.materials layer",
+        ),
+    ] {
+        fs::write(root.join("maps/isle.json"), manifest_text).unwrap();
+        fs::write(root.join("maps/isle.ldtk"), ldtk(cells)).unwrap();
+        let result = tua().arg("build").current_dir(root).output().unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success() && stderr.contains(message), "{stderr}");
+    }
+}
+
 // Each prefab key the manifest maps to is a field of `level.placed`, placed or
 // not, so a misspelled key fails the type check and names the closest key.
 // `placements` still takes keys known only at run time.

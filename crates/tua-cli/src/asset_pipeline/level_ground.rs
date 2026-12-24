@@ -2,7 +2,7 @@
 //!
 //! A manifest's `ground` style follows `Scene3D.groundMesh`: height bands
 //! with wobbling edges, cliff colors on steep facets, textures, a painted
-//! image, patches and a speckle.
+//! image, patches, a speckle and painted materials.
 //! The bake writes it into the generated module for the game, and draws the
 //! preview with the same rules, so the preview colors each facet as the
 //! game does, terraces and their walls included.
@@ -10,6 +10,7 @@ use super::paint::resolve;
 use super::terrace::{contour, Shape, Wall};
 use super::tiles::{Canvas, Image};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,19 @@ pub(super) struct Style {
     paint_edges: Option<String>,
     texels_per_unit: Option<f64>,
     wobble: Option<Wobble>,
+    materials: Option<Vec<Material>>,
+    material_map: Option<String>,
+}
+
+/// A material that a mask image or an LDtk layer paints over the ground.
+/// Its name is how `ldtk.materials` refers to it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Material {
+    name: String,
+    color: String,
+    texture: Option<String>,
+    rim: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -94,16 +108,40 @@ struct CheckedPatch {
     layer: i64,
 }
 
+struct CheckedMaterial {
+    name: String,
+    color: Rgb,
+    texture: Option<usize>,
+    rim: Option<Rgb>,
+}
+
+/// The image whose red, green and blue say how much of each material
+/// covers the ground, from a file or from an LDtk layer.
+struct MaterialMap {
+    path: Option<PathBuf>,
+    image: Image,
+}
+
+/// An LDtk IntGrid layer's cells, whose values name ground materials.
+pub(super) struct MaterialCells {
+    pub(super) width: usize,
+    pub(super) cells: Vec<u32>,
+    pub(super) values: BTreeMap<u32, String>,
+    /// The file, level and layer, for the report.
+    pub(super) source: String,
+}
+
 /// `Scene3D.groundMesh`'s texture scale when the style sets none.
 const DEFAULT_TEXELS: f64 = 8.0;
 /// `Scene3D.groundMesh` keeps up to this many textures in a ground.
 const MAX_TEXTURES: usize = 63;
 /// Files the level writes beside its module, which a texture must not
 /// replace.
-const LEVEL_FILES: [&str; 7] = [
+const LEVEL_FILES: [&str; 8] = [
     "height.png",
     "hardness.png",
     "ground.png",
+    "materials.png",
     "preview.png",
     "level.tua",
     "level-info.txt",
@@ -140,6 +178,8 @@ pub(super) struct Checked {
     texels: Option<f64>,
     /// How far band edges move, and how wide their bumps are.
     wobble: Option<(f64, f64)>,
+    materials: Vec<CheckedMaterial>,
+    material_map: Option<MaterialMap>,
 }
 
 /// A band's or patch's speckle color and share, checked.
@@ -331,18 +371,74 @@ impl Style {
                 return Err("ground.wobble.size must be a positive number".into());
             }
         }
-        let paint = match self.paint {
+        let read_image = |source: String| -> Result<(PathBuf, Image), String> {
+            let path = resolve(root, &source, inputs)?;
+            let (width, height, rgba) =
+                decode_paint(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            Ok((
+                path,
+                Image {
+                    width,
+                    height,
+                    rgba,
+                },
+            ))
+        };
+        let paint = self
+            .paint
+            .map(read_image)
+            .transpose()?
+            .map(|(path, image)| Paint {
+                path: Some(path),
+                image,
+            });
+        let list = self.materials.unwrap_or_default();
+        if list.len() > 3 {
+            return Err("ground.materials lists at most three materials".into());
+        }
+        let mut materials: Vec<CheckedMaterial> = Vec::with_capacity(list.len());
+        for (index, material) in list.into_iter().enumerate() {
+            let name = format!("ground.materials[{}]", index + 1);
+            if !super::key(&material.name) {
+                return Err(format!(
+                    "{name}.name must be a name like \"path\", got {:?}",
+                    material.name
+                ));
+            }
+            if materials.iter().any(|m| m.name == material.name) {
+                return Err(format!(
+                    "{name}.name: another material is also named {:?}",
+                    material.name
+                ));
+            }
+            let texture = material
+                .texture
+                .map(|source| {
+                    let field = format!("{name}.texture");
+                    texture(&mut textures, root, inputs, &source, &field)
+                })
+                .transpose()?;
+            materials.push(CheckedMaterial {
+                color: rgb(&material.color, &format!("{name}.color"))?,
+                rim: material
+                    .rim
+                    .map(|c| rgb(&c, &format!("{name}.rim")))
+                    .transpose()?,
+                name: material.name,
+                texture,
+            });
+        }
+        let material_map = match self.material_map {
+            Some(_) if materials.is_empty() => {
+                return Err(
+                    "ground.materialMap needs ground.materials to name its materials".into(),
+                )
+            }
             Some(source) => {
-                let path = resolve(root, &source, inputs)?;
-                let (width, height, rgba) =
-                    decode_paint(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                Some(Paint {
+                let (path, image) = read_image(source)?;
+                Some(MaterialMap {
                     path: Some(path),
-                    image: Image {
-                        width,
-                        height,
-                        rgba,
-                    },
+                    image,
                 })
             }
             None => None,
@@ -355,6 +451,8 @@ impl Style {
             textures,
             texels: self.texels_per_unit,
             wobble: self.wobble.map(|w| (w.height, w.size)),
+            materials,
+            material_map,
         })
     }
 }
@@ -390,6 +488,8 @@ impl Checked {
             textures: Vec::new(),
             texels: None,
             wobble: None,
+            materials: Vec::new(),
+            material_map: None,
         }
     }
 
@@ -427,6 +527,84 @@ impl Checked {
         self.paint = Some(paint);
     }
 
+    /// Draw the material map from an LDtk layer's cells, one pixel a cell,
+    /// each material at full cover in its channel, and return a line for
+    /// the level report.
+    pub(super) fn paint_materials(&mut self, cells: MaterialCells) -> Result<String, String> {
+        if self.materials.is_empty() {
+            return Err(
+                "ldtk.materials needs ground.materials to name the materials its values paint"
+                    .into(),
+            );
+        }
+        if self.material_map.is_some() {
+            return Err(
+                "choose one source of ground materials: ground.materialMap or ldtk.materials"
+                    .into(),
+            );
+        }
+        let mut channels = BTreeMap::new();
+        for (&value, name) in &cells.values {
+            if value == 0 {
+                return Err("ldtk.materials.values start at 1; 0 is unpainted ground".into());
+            }
+            let channel = self
+                .materials
+                .iter()
+                .position(|m| m.name == *name)
+                .ok_or_else(|| {
+                    format!(
+                        "ldtk.materials.values maps {value} to {name:?}, which ground.materials does not name"
+                    )
+                })?;
+            channels.insert(value, channel);
+        }
+        let mut rgba = Vec::with_capacity(cells.cells.len() * 4);
+        for (i, &value) in cells.cells.iter().enumerate() {
+            let mut pixel = [0, 0, 0, 255];
+            if value != 0 {
+                let channel = channels.get(&value).ok_or_else(|| {
+                    format!(
+                        "the cell at column {}, row {} has IntGrid value {value}, which ldtk.materials.values does not map",
+                        i % cells.width,
+                        i / cells.width
+                    )
+                })?;
+                pixel[*channel] = 255;
+            }
+            rgba.extend(pixel);
+        }
+        let painted = cells.cells.iter().filter(|&&value| value != 0).count();
+        let line = format!(
+            "ground materials: {}, {painted} of {} cells painted",
+            cells.source,
+            cells.cells.len()
+        );
+        self.material_map = Some(MaterialMap {
+            path: None,
+            image: Image {
+                width: cells.width,
+                height: cells.cells.len() / cells.width.max(1),
+                rgba,
+            },
+        });
+        Ok(line)
+    }
+
+    /// The material map the bake writes beside the module as
+    /// `materials.png`: a file to copy, or an image to write. Materials
+    /// without a map are an error.
+    pub(super) fn material_map(&self) -> Result<Option<(Option<&Path>, &Image)>, String> {
+        match &self.material_map {
+            Some(map) => Ok(Some((map.path.as_deref(), &map.image))),
+            None if self.materials.is_empty() => Ok(None),
+            None => Err(
+                "ground.materials needs a materialMap image or an ldtk.materials layer to paint them"
+                    .into(),
+            ),
+        }
+    }
+
     /// The style as a Lua table that `Scene3D.groundMesh` accepts.
     pub(super) fn write_module(&self, module: &mut String) {
         let color = |c: &Rgb| {
@@ -449,13 +627,16 @@ impl Checked {
         );
         module.push_str("type GroundWobble = { height: number, size: number }\n");
         module.push_str(
+            "type GroundMaterial = { color: { number }, texture: any, rim: { number }? }\n",
+        );
+        module.push_str(
             "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, patches: { GroundPatch }?, texture: any, cliffTexture: any }\n",
         );
         // The field types match Scene3D's ground style exactly, so the table
         // passes to groundMesh. Image paths are typed `any` because plain
         // Lua projects have no ImageData type to name.
         module.push_str(
-            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number?, wobble: GroundWobble? } = {\n  bands = {\n",
+            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number?, wobble: GroundWobble?, materials: { GroundMaterial }?, materialMap: any } = {\n  bands = {\n",
         );
         for band in &self.bands {
             module.push_str("    {");
@@ -520,6 +701,21 @@ impl Checked {
         if let Some((height, size)) = self.wobble {
             writeln!(module, "  wobble = {{ height = {height}, size = {size} }},").unwrap();
         }
+        if self.material_map.is_some() {
+            module.push_str("  materials = {\n");
+            for material in &self.materials {
+                write!(module, "    {{ color = {},", color(&material.color)).unwrap();
+                if let Some(rim) = &material.rim {
+                    write!(module, " rim = {},", color(rim)).unwrap();
+                }
+                if let Some(index) = material.texture {
+                    let name = &self.textures[index].name;
+                    write!(module, " texture = here .. \"/{name}\",").unwrap();
+                }
+                module.push_str(" },\n");
+            }
+            module.push_str("  },\n  materialMap = here .. \"/materials.png\",\n");
+        }
         module.push_str("}\n");
     }
 }
@@ -554,6 +750,63 @@ fn speckle(i: usize, j: usize, half: i64) -> f64 {
 const WOBBLE_LAYER: i64 = -1;
 const SAMPLE_LAYER: i64 = -2;
 const PATCH_LAYER: i64 = -5;
+
+// The noise that moves material edges in the daylight shader: a repeating
+// image of this many pixels a side, of the hash on its own layer, read with
+// linear filtering at one pixel to two map pixels. It moves the cut by up to
+// half of EDGE_AMOUNT either way, and a rim is RIM_TEXELS texels wide.
+const EDGE_SIZE: usize = 32;
+const EDGE_LAYER: i64 = -100000;
+const EDGE_AMOUNT: f64 = 0.6;
+const RIM_TEXELS: f64 = 1.25;
+
+/// An image read as the GPU reads it with linear filtering at `uv`, its
+/// edges clamped or repeated. `pixel` gives a pixel's channels.
+fn filtered(
+    size: [usize; 2],
+    uv: [f64; 2],
+    repeat: bool,
+    pixel: impl Fn(usize, usize) -> [f64; 3],
+) -> [f64; 3] {
+    let axis = |t: f64, n: usize| {
+        let at = t * n as f64 - 0.5;
+        let low = at.floor();
+        let index = |i: f64| {
+            if repeat {
+                (i as i64).rem_euclid(n as i64) as usize
+            } else {
+                i.clamp(0.0, n as f64 - 1.0) as usize
+            }
+        };
+        (index(low), index(low + 1.0), at - low)
+    };
+    let (x0, x1, fx) = axis(uv[0], size[0]);
+    let (y0, y1, fy) = axis(uv[1], size[1]);
+    let (a, b, c, d) = (pixel(x0, y0), pixel(x1, y0), pixel(x0, y1), pixel(x1, y1));
+    std::array::from_fn(|k| {
+        let near = a[k] + (b[k] - a[k]) * fx;
+        let far = c[k] + (d[k] - c[k]) * fx;
+        near + (far - near) * fy
+    })
+}
+
+/// The edge noise at a world point, as the shader reads it.
+fn edge_noise(uv: [f64; 2]) -> f64 {
+    static NOISE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let noise = NOISE.get_or_init(|| {
+        let mut values = Vec::with_capacity(EDGE_SIZE * EDGE_SIZE);
+        for j in 0..EDGE_SIZE {
+            for i in 0..EDGE_SIZE {
+                let byte = (hash(i as i64, j as i64, EDGE_LAYER) * 256.0).floor();
+                values.push(byte / 255.0);
+            }
+        }
+        values
+    });
+    filtered([EDGE_SIZE, EDGE_SIZE], uv, true, |i, j| {
+        [noise[j * EDGE_SIZE + i]; 3]
+    })[0]
+}
 
 /// `groundMesh`'s smooth noise in [0, 1], with its arithmetic in the same
 /// order, so both pick the same facets.
@@ -616,15 +869,20 @@ impl Checked {
     }
 
     /// A piece's color at a world point, with its texture's pixel there
-    /// multiplied in. The texture lies as the daylight shader lays it: seen
-    /// from above on gentle ground, and from the side a steep piece faces
-    /// most.
+    /// multiplied in.
     fn textured(&self, piece: &Piece, p: [f64; 3]) -> Rgb {
-        let Some(image) = piece.texture.map(|index| &self.textures[index].image) else {
-            return piece.color;
+        self.multiply(piece.color, piece.texture, piece.normal, p)
+    }
+
+    /// A color with a texture's pixel at a world point multiplied in. The
+    /// texture lies as the daylight shader lays it: seen from above on
+    /// gentle ground, and from the side a steep piece faces most.
+    fn multiply(&self, color: Rgb, texture: Option<usize>, normal: [f64; 3], p: [f64; 3]) -> Rgb {
+        let Some(image) = texture.map(|index| &self.textures[index].image) else {
+            return color;
         };
         let texels = self.texels.unwrap_or(DEFAULT_TEXELS);
-        let f = piece.normal.map(f64::abs);
+        let f = normal.map(f64::abs);
         let plane = if f[1] >= f[0].max(f[2]) {
             [p[0], p[2]]
         } else if f[0] >= f[2] {
@@ -637,9 +895,53 @@ impl Checked {
         };
         let (column, row) = (at(plane[0], image.width), at(plane[1], image.height));
         let texel = &image.rgba[(row * image.width + column) * 4..][..3];
-        std::array::from_fn(|k| {
-            ((u32::from(piece.color[k]) * u32::from(texel[k]) + 127) / 255) as u8
-        })
+        std::array::from_fn(|k| ((u32::from(color[k]) * u32::from(texel[k]) + 127) / 255) as u8)
+    }
+
+    /// The material over a world point, as the daylight shader draws it:
+    /// the map read with linear filtering at the center of the textures'
+    /// texel there, cut at one half moved by the edge noise, with the
+    /// material that covers most, its rim inside the edge, and its texture.
+    fn material(&self, grid: &Grid, piece: &Piece, p: [f64; 3]) -> Option<Rgb> {
+        let map = &self.material_map.as_ref()?.image;
+        let texels = self.texels.unwrap_or(DEFAULT_TEXELS);
+        let center = [p[0], p[2]].map(|v| ((v * texels).floor() + 0.5) / texels);
+        let span = [
+            grid.cells[0] as f64 * grid.spacing,
+            grid.cells[1] as f64 * grid.spacing,
+        ];
+        let uv = [
+            (center[0] - grid.origin[0]) / span[0],
+            (center[1] - grid.origin[1]) / span[1],
+        ];
+        let cover = filtered([map.width, map.height], uv, false, |i, j| {
+            let at = (j * map.width + i) * 4;
+            std::array::from_fn(|k| f64::from(map.rgba[at + k]) / 255.0)
+        });
+        let total = cover[0] + cover[1] + cover[2];
+        let pixel = (span[0] / map.width as f64).min(span[1] / map.height as f64);
+        let scale = 1.0 / (EDGE_SIZE as f64 * 2.0 * pixel);
+        let noise = edge_noise([center[0] * scale, center[1] * scale]);
+        let cut = 0.5 + (noise - 0.5) * EDGE_AMOUNT;
+        if total <= cut {
+            return None;
+        }
+        let [r, g, b] = cover;
+        let channel = if g > r && g >= b {
+            1
+        } else if b > r && b > g {
+            2
+        } else {
+            0
+        };
+        // The runtime fills unused channels with the first material.
+        let material = self.materials.get(channel).unwrap_or(&self.materials[0]);
+        let rim_width = RIM_TEXELS / (pixel * texels);
+        let color = match material.rim {
+            Some(rim) if total < cut + rim_width => rim,
+            _ => material.color,
+        };
+        Some(self.multiply(color, material.texture, piece.normal, p))
     }
 }
 
@@ -660,7 +962,8 @@ fn painted(paint: &Paint, grid: &Grid, x: f64, z: f64) -> Option<Rgb> {
 }
 
 /// A flat triangle of the drawn ground: its corners, color, texture and
-/// upward unit normal, and whether paint drawn by pixel covers it.
+/// upward unit normal, and whether materials and paint drawn by pixel cover
+/// it.
 struct Piece {
     corners: [[f64; 3]; 3],
     color: Rgb,
@@ -713,9 +1016,10 @@ fn facet(
     if let Some(cliff) = band.cliff.filter(|_| normal[1] < steep) {
         return Some(piece(cliff, band.cliff_texture, false));
     }
+    // Paint by facet keeps materials and pixel paint off its facets.
     let facet_paint = style.paint.as_ref().filter(|_| !style.by_pixel());
     if let Some(color) = facet_paint.and_then(|paint| painted(paint, grid, mx, mz)) {
-        return Some(piece(color, None, true));
+        return Some(piece(color, None, false));
     }
     let patch = band
         .patches
@@ -900,10 +1204,17 @@ pub(super) fn preview(
             let piece = &pieces[owner[k]];
             let x = grid.origin[0] + (px as f64 + 0.5) / scale;
             let z = grid.origin[1] + (py as f64 + 0.5) / scale;
+            let point = [x, heights[k], z];
             let color = paint
                 .filter(|_| piece.paintable)
                 .and_then(|paint| painted(paint, grid, x, z))
-                .unwrap_or_else(|| style.textured(piece, [x, heights[k], z]));
+                .or_else(|| {
+                    piece
+                        .paintable
+                        .then(|| style.material(grid, piece, point))
+                        .flatten()
+                })
+                .unwrap_or_else(|| style.textured(piece, point));
             colors.push(finish(color, piece.normal, heights[k]));
         }
     }
@@ -1013,6 +1324,8 @@ mod tests {
             textures: Vec::new(),
             texels: None,
             wobble: None,
+            materials: Vec::new(),
+            material_map: None,
         }
     }
 
@@ -1308,6 +1621,170 @@ mod tests {
     // A texture multiplies a piece's color, repeating every texture width
     // over texelsPerUnit. Gentle pieces take it from above; steep ones from
     // the side they face most, with the texture's top row at the top.
+    /// A 5 x 3 grid of flat unit cells with a path down the middle column
+    /// and a plaza cell beside it, painted as LDtk cells.
+    fn path_and_plaza() -> Checked {
+        let mut ground = style(45.0, None);
+        ground.materials = vec![
+            CheckedMaterial {
+                name: "path".into(),
+                color: TRAIL,
+                texture: None,
+                rim: Some(ROCK),
+            },
+            CheckedMaterial {
+                name: "plaza".into(),
+                color: SNOW,
+                texture: None,
+                rim: None,
+            },
+        ];
+        let line = ground
+            .paint_materials(MaterialCells {
+                width: 5,
+                cells: vec![0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 0],
+                values: BTreeMap::from([(1, "path".to_string()), (2, "plaza".to_string())]),
+                source: "isle.ldtk [Isle] Ground".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            line,
+            "ground materials: isle.ldtk [Isle] Ground, 4 of 15 cells painted"
+        );
+        ground
+    }
+
+    #[test]
+    fn materials_cut_the_map_as_the_daylight_shader_does() {
+        let ground = path_and_plaza();
+        let image = ground.material_map().unwrap().unwrap().1;
+        assert_eq!((image.width, image.height), (5, 3));
+        assert_eq!(&image.rgba[2 * 4..][..4], [255, 0, 0, 255], "path in red");
+        assert_eq!(
+            &image.rgba[8 * 4..][..4],
+            [0, 255, 0, 255],
+            "plaza in green"
+        );
+        assert_eq!(&image.rgba[0..4], [0, 0, 0, 255], "nothing elsewhere");
+        let rows = vec![vec![0.0; 6]; 4];
+        let grid = Grid {
+            cells: [5, 3],
+            origin: [0.0, 0.0],
+            spacing: 1.0,
+            rows: &rows,
+        };
+        let flat = Piece {
+            corners: [[0.0; 3]; 3],
+            color: GRASS,
+            texture: None,
+            normal: [0.0, 1.0, 0.0],
+            paintable: true,
+        };
+        let at = |x: f64, z: f64| ground.material(&grid, &flat, [x, 0.0, z]);
+        assert_eq!(at(2.5, 0.5), Some(TRAIL), "the middle of the path");
+        assert_eq!(at(0.5, 1.5), None, "the bands away from it");
+        assert_eq!(at(3.5, 1.5), Some(SNOW), "the plaza");
+        // Where materials meet, the one that covers more wins: no gap, no
+        // rim.
+        assert_eq!(at(2.95, 1.5), Some(TRAIL));
+        assert_eq!(at(3.05, 1.5), Some(SNOW));
+        // Into the path from the bands: the rim, one or two texels of
+        // eight to a unit, then the path.
+        let across: Vec<_> = (0..64).map(|k| at(1.5 + k as f64 / 64.0, 0.5)).collect();
+        let first = across.iter().position(Option::is_some).unwrap();
+        let rim = across.iter().filter(|c| **c == Some(ROCK)).count();
+        assert!((8..=16).contains(&rim), "{rim} samples of rim");
+        assert!(across[first..first + rim].iter().all(|c| *c == Some(ROCK)));
+        assert!(across[first + rim..].iter().all(|c| *c == Some(TRAIL)));
+        assert!(across[..first].iter().all(Option::is_none));
+        // The plaza has no rim.
+        let plaza: Vec<_> = (0..64).map(|k| at(4.5 - k as f64 / 64.0, 1.5)).collect();
+        assert!(plaza.iter().all(|c| c.is_none() || *c == Some(SNOW)));
+    }
+
+    #[test]
+    fn materials_are_checked() {
+        let mut ground = path_and_plaza();
+        let cells = |values: &[(u32, &str)], cells: Vec<u32>| MaterialCells {
+            width: 2,
+            cells,
+            values: values.iter().map(|(v, n)| (*v, n.to_string())).collect(),
+            source: "isle.ldtk [Isle] Ground".into(),
+        };
+        let err = ground
+            .paint_materials(cells(&[(1, "path")], vec![0, 1]))
+            .err()
+            .unwrap();
+        assert!(
+            err.contains("choose one source of ground materials"),
+            "{err}"
+        );
+        ground.material_map = None;
+        for (values, painted, message) in [
+            (
+                &[(1, "road")][..],
+                vec![0, 1],
+                "ldtk.materials.values maps 1 to \"road\", which ground.materials does not name",
+            ),
+            (
+                &[(0, "path")][..],
+                vec![0, 1],
+                "ldtk.materials.values start at 1",
+            ),
+            (
+                &[(1, "path")][..],
+                vec![0, 1, 3, 1],
+                "the cell at column 0, row 1 has IntGrid value 3, which ldtk.materials.values does not map",
+            ),
+        ] {
+            let err = ground
+                .paint_materials(cells(values, painted))
+                .err()
+                .unwrap();
+            assert!(err.contains(message), "{err}");
+        }
+        let err = ground.material_map().err().unwrap();
+        assert!(
+            err.contains("ground.materials needs a materialMap image or an ldtk.materials layer")
+        );
+        let mut plain = style(45.0, None);
+        let err = plain
+            .paint_materials(cells(&[(1, "path")], vec![0, 1]))
+            .err()
+            .unwrap();
+        assert!(
+            err.contains("ldtk.materials needs ground.materials"),
+            "{err}"
+        );
+        let path = serde_json::json!({"name": "path", "color": "#FFFFFF"});
+        for (ground, message) in [
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "materials": [path, path, path, path]}),
+                "ground.materials lists at most three materials",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "materials": [path, path]}),
+                "ground.materials[2].name: another material is also named \"path\"",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "materials": [{"name": "a path", "color": "#FFFFFF"}]}),
+                "ground.materials[1].name must be a name like",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "materials": [{"name": "path", "color": "#FFFFFF", "rim": "brown"}]}),
+                "ground.materials[1].rim",
+            ),
+            (
+                serde_json::json!({"bands": [{"color": "#00FF00"}], "materialMap": "materials.png"}),
+                "ground.materialMap needs ground.materials",
+            ),
+        ] {
+            let style: Style = serde_json::from_value(ground).unwrap();
+            let err = style.check(Path::new("."), &[]).err().unwrap();
+            assert!(err.contains(message), "{err}");
+        }
+    }
+
     #[test]
     fn textures_lie_as_the_daylight_shader_lays_them() {
         // Two by two: white, half gray on the top row; black, white below.

@@ -65,6 +65,9 @@ struct Level {
     /// The ground's texture drawn in LDtk layers that hold tiles.
     #[serde(skip)]
     ground_layers: Option<tiles::Canvas>,
+    /// Ground materials painted in an LDtk IntGrid layer.
+    #[serde(skip)]
+    material_cells: Option<ground::MaterialCells>,
 }
 
 /// A file the bake writes beside the generated module.
@@ -249,6 +252,17 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
         .take()
         .map(|style| style.check(root, inputs))
         .transpose()?;
+    // An LDtk layer paints the ground's materials.
+    match (&mut style, level.material_cells.take()) {
+        (Some(style), Some(cells)) => {
+            let line = style.paint_materials(cells)?;
+            writeln!(report, "{line}").unwrap();
+        }
+        (None, Some(_)) => {
+            return Err("ldtk.materials needs a ground block with bands and materials".into())
+        }
+        (_, None) => {}
+    }
     // LDtk's ground layers draw over the base paint for the game.
     let layered = match (&style, level.ground_layers.take()) {
         (Some(style), Some(canvas)) => Some(style.layered(&canvas)?),
@@ -296,6 +310,22 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
         (None, None) => {}
     }
     if let Some(style) = &style {
+        match style.material_map()? {
+            Some((Some(path), image)) => {
+                extras.push(("materials.png".to_string(), Extra::Copy(path.to_path_buf())));
+                let name = path.file_name().unwrap().to_string_lossy();
+                writeln!(
+                    report,
+                    "ground materials: {name}, {} x {} pixels",
+                    image.width, image.height
+                )
+                .unwrap();
+            }
+            Some((None, image)) => {
+                extras.push(("materials.png".to_string(), Extra::Bytes(image.png()?)));
+            }
+            None => {}
+        }
         for texture in style.textures() {
             extras.push((texture.name.clone(), Extra::Copy(texture.path.clone())));
         }

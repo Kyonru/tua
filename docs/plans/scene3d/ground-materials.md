@@ -243,11 +243,12 @@ Work list:
   - [x] Runtime tests, a drawn check in the LÖVE fixture, the surfaces
     page, records, reference and changelog.
 - Level importer, in one commit:
-  - [ ] `ground.materials` names the materials, and `ldtk.materials` an
+  - [x] `ground.materials` names the materials, and `ldtk.materials` an
     IntGrid layer whose values name them. The importer writes
     `materials.png` and the module's fields, and the preview draws
-    materials the way the shader does.
-  - [ ] The generated module's type, the CLI tests and the authoring docs.
+    materials the way the shader does. `ground.materialMap` takes a mask
+    painted elsewhere instead.
+  - [x] The generated module's type, the CLI tests and the authoring docs.
   - [ ] Whether `tua level new --terrain` gives its Ground layer materials
     instead of tile rules.
 - The island, in one commit:
