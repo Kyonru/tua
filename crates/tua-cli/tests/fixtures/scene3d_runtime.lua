@@ -448,6 +448,248 @@ do
   end
 end
 do
+  -- Rivers on a heightmap. The valley slopes down toward +X, half a unit
+  -- per cell, and rises a quarter unit per cell to either side of z = 0.
+  local valley = { width = 13, height = 9, maxValue = 1 }
+  function valley:get(column, row)
+    return ((12 - column) * 0.5 + math.abs(row - 4) * 0.25) / 7
+  end
+  local function close(a, b, text)
+    assert(math.abs(a - b) < 1e-9, ("%s: %s is not %s"):format(text, tostring(a), tostring(b)))
+  end
+  local stream = {
+    points = {
+      { x = -5, z = 0 },
+      { x = 5, z = 0 },
+    },
+    width = 2,
+    depth = 0.5,
+    bank = 1,
+  }
+  local field = scene.heightmap(valley, {
+    low = 0,
+    high = 7,
+    rivers = {
+      stream = stream,
+    },
+  })
+  local river = field:river("stream")
+  assert(river.width == 2 and river.depth == 0.5 and river.bank == 1 and river.mouth == false)
+  -- The water runs downhill at the lowest ground across the river: down
+  -- the valley's middle. The rounded end at x = 5 holds water too, so the
+  -- last stations come down to the ground beyond it.
+  local points = river.points
+  assert(#points == 41, "a station every quarter cell")
+  close(points[1].x, -5, "the river starts at its first point")
+  close(points[#points].x, 5, "and ends at its last")
+  for k, p in ipairs(points) do
+    assert(p.z == 0, "a straight path stays straight")
+    if k > 1 then
+      assert(p.y <= points[k - 1].y, "the water only runs downhill")
+    end
+    if p.x <= 3 then
+      close(p.y, 0.5 * (6 - p.x), "the water stands at the valley's floor")
+    end
+  end
+  river.points[1].y = 99
+  assert(field:river("stream").points[1].y ~= 99, "river returns a copy")
+
+  -- The channel: a rounded bed below the water, banks that ease back up,
+  -- and the ground beyond them untouched.
+  close(field:surface(0, 0), 2.5, "the bed lies depth below the water in the middle")
+  close(field:surface(0, 1), 3, "the bank meets the water at its edge")
+  close(field:surface(0, 2), 3.5, "beyond the bank the ground is as painted")
+  close(field:surface(0, -4), 4, "far from the river the ground is as painted")
+  -- Behind the source the channel ends in a rounded basin.
+  close(field:surface(-6, 0), 5.5, "the source's basin")
+  local e = math.sqrt(2) - 1
+  close(field:surface(-6, 1), 5.5 + 0.75 * e * e * (3 - 2 * e), "the basin's bank eases back up")
+  assert(not pcall(field.river, field, "missing"), "a river must exist to be read")
+
+  -- A river into the sea ends where its water comes down to the sea's level.
+  local mouthed = scene.heightmap(valley, {
+    low = 0,
+    high = 7,
+    rivers = {
+      stream = {
+        points = stream.points,
+        width = 2,
+        depth = 0.5,
+        bank = 1,
+        outlet = 2,
+      },
+    },
+  })
+  local outlet = mouthed:river("stream")
+  local last = outlet.points[#outlet.points]
+  assert(outlet.mouth == true and last.y == 2, "the river ends at its outlet")
+  assert(last.x >= 2 and last.x < 2.25, "where the valley comes down to it")
+  close(mouthed:surface(3, 0), 1.5, "carving never raises the ground")
+  close(mouthed:surface(4, 0), 1, "the ground past the mouth is as painted")
+
+  -- On terraces, the channel keeps one slope between corners, while walls
+  -- stand beside it.
+  local terraced = scene.heightmap(valley, {
+    low = 0,
+    high = 7,
+    terrace = {
+      step = 1,
+      hardness = 1,
+    },
+    rivers = {
+      stream = stream,
+    },
+  })
+  assert(terraced:grid().cellsX == 48, "the walls beside the river keep the fine collider")
+  local a, b = terraced:surface(1, 0), terraced:surface(2, 0)
+  for step = 1, 3 do
+    local x = 1 + step / 4
+    close(terraced:surface(x, 0), a + (b - a) * step / 4, "a smooth channel between corners")
+  end
+  -- Past its banks the terraces stand as before: 3.75 and 3.25 round to
+  -- different shelves on either side of a wall.
+  local unchanged = scene.heightmap(valley, {
+    low = 0,
+    high = 7,
+    terrace = {
+      step = 1,
+      hardness = 1,
+    },
+  })
+  assert(terraced:surface(0.25, -3) == 4 and terraced:surface(0.75, -3) == 3, "a wall beside it")
+  for step = 0, 48 do
+    local x = -6 + step / 4
+    assert(terraced:surface(x, -3) == unchanged:surface(x, -3), "the terraces past the banks")
+  end
+  local terracedRiver = terraced:river("stream")
+  for k = 2, #terracedRiver.points do
+    assert(terracedRiver.points[k].y <= terracedRiver.points[k - 1].y)
+  end
+
+  local function rejects(rivers, text)
+    local ok, message = pcall(scene.heightmap, valley, { low = 0, high = 7, rivers = rivers })
+    assert(not ok and tostring(message):find(text, 1, true), tostring(message))
+  end
+  rejects(4, "rivers must be a table")
+  rejects({ stream = { points = { { x = 0, z = 0 } }, width = 1 } }, "two points")
+  rejects({ stream = { points = { { x = 0, z = 0 }, { x = 0, z = 0 } }, width = 1 } }, "distinct")
+  rejects({ stream = { points = stream.points, width = 0 } }, "width")
+  rejects({ stream = { points = stream.points, width = 1, depth = 0 } }, "depth")
+  rejects({ stream = { points = stream.points, width = 1, bank = -1 } }, "bank")
+  rejects({ stream = { points = stream.points, width = 1, outlet = 9 } }, "starts at or below")
+  rejects({ stream = { points = { { x = 0 }, { x = 1, z = 0 } }, width = 1 } }, "point 1")
+
+  -- A river surface: a ribbon over the water and its banks, closed at the
+  -- source and at an end that does not reach an outlet.
+  local previousLove = love
+  local sent, releases = {}, 0
+  love = {
+    math = {
+      noise = function()
+        return 0.5
+      end,
+    },
+    image = {
+      newImageData = function(width, height)
+        local data = { width = width, height = height }
+        function data:setPixel(_, _, r, g, b, a)
+          self.pixel = { r, g, b, a }
+        end
+        function data:mapPixel() end
+        function data:release() end
+        return data
+      end,
+    },
+    graphics = {
+      newImage = function(data)
+        local image = { data = data }
+        function image:typeOf(kind)
+          return kind == "Image"
+        end
+        function image:setWrap() end
+        function image:setFilter() end
+        function image:release()
+          releases = releases + 1
+        end
+        return image
+      end,
+      newMesh = function(_, rows)
+        local mesh = { rows = rows }
+        function mesh:setVertexMap(map)
+          self.map = map
+        end
+        function mesh:setTexture(image)
+          self.texture = image
+        end
+        function mesh:release()
+          releases = releases + 1
+        end
+        return mesh
+      end,
+    },
+  }
+  local water = scene.riverSurface(river, { speed = 2, color = { 0.1, 0.2, 0.3 } })
+  local captured
+  local frame = {
+    mesh = function(_, asset)
+      captured = asset
+    end,
+    _shore = function(_, surface)
+      assert(surface == water)
+    end,
+  }
+  water:_draw(frame, 0.5)
+  local rows = captured.buffer.rows
+  assert(#rows == 2 * #points + 20, "two vertices a station and two half discs")
+  assert(#captured.buffer.map == 6 * (#points - 1) + 2 * 3 * 8)
+  -- The first station's banks, two units to either side, with the distance
+  -- across and along the river as texture coordinates.
+  local left, right = rows[1], rows[2]
+  assert(left[1] == -5 and left[3] == 2 and left[4] == 2 and left[5] == 0)
+  assert(right[1] == -5 and right[3] == -2 and right[4] == -2 and right[5] == 0)
+  close(left[2], points[1].y, "the ribbon stands at the water")
+  local tip = rows[2 * #points + 6]
+  close(tip[1], -7, "the source's half disc reaches back behind it")
+  close(tip[5], -2, "its texture coordinates continue back")
+  local color = captured.buffer.texture.data.pixel
+  assert(color[1] == 0.1 and color[3] == 0.3, "the water's deep color")
+
+  close(water:level(0, 0), 3, "the water's height in the river")
+  close(water:level(0, 0.9), 3, "within its width")
+  assert(water:level(0, 1.5) == nil, "and nothing beyond it")
+
+  -- Waves run down the river at its speed through the shore pass.
+  water:update(0.5)
+  local target = {
+    send = function(_, name, ...)
+      sent[name] = { ... }
+    end,
+  }
+  water:_bindShore(target)
+  assert(sent.flowCoordinates[1] == true, "the waves follow the river")
+  close(sent.waveFlow[1][3], 0.5 * 2 * 0.075, "the crests scroll at the river's speed")
+  assert(sent.shoreFoam[1][3] == 0.5, "the daylight passed to the frame lights the foam")
+  for i = 1, 5 do
+    assert(sent.swellLiftPhase[i][1] == 0, "a river has no swells")
+  end
+  water:release()
+  water:release()
+  assert(releases == 2, "release frees the ribbon and its color once")
+  assert(not pcall(water.level, water, 0, 0), "a released river is gone")
+
+  for _, case in ipairs({
+    { {}, "expects a river" },
+    { river, "speed", { speed = -1 } },
+    { river, "foam", { foam = 0 } },
+    { river, "river color", { color = { 2, 0, 0 } } },
+    { river, "settings table", 4 },
+  }) do
+    local ok, message = pcall(scene.riverSurface, case[1], case[3])
+    assert(not ok and tostring(message):find(case[2], 1, true), tostring(message))
+  end
+  love = previousLove
+end
+do
   -- Stand-ins record the palette texels and mesh rows a ground mesh uploads.
   local previousLove = love
   local released = {}

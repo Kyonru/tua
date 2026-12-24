@@ -99,6 +99,47 @@ Each image pixel is one grid corner. The grid size comes from the image.
 | `originX?` | `number` | World X of the top-left pixel; defaults to centering the map. |
 | `originZ?` | `number` | World Z of the top-left pixel; defaults to centering the map. |
 | `terrace?` | [`SceneTerrace`](#sceneterrace) | Shelves along contour lines, for drawing and collision. |
+| `rivers?` | `{ [string]:` [`SceneRiverSpec`](#sceneriverspec) `}` | Rivers by name, fitted to the ground and carved into it. |
+
+## SceneRiverPoint {#sceneriverpoint}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `x` | `number` | World X. |
+| `z` | `number` | World Z. |
+
+## SceneRiverSpec {#sceneriverspec}
+
+One river in a heightmap's `rivers`. See [Carve rivers and waterfalls](../surfaces.md#carve-rivers-and-waterfalls).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `points` | `{` [`SceneRiverPoint`](#sceneriverpoint) `}` | The river's path on X and Z, from its source to its end. |
+| `width` | `number` | Width of the water in world units. |
+| `depth?` | `number` | Depth of the channel's bed below the water. Defaults to `width / 4`. |
+| `bank?` | `number` | Distance beyond the water's edge over which the bank eases back to the ground. Defaults to `width / 2`. |
+| `outlet?` | `number` | Height of the water the river runs into, such as the sea's. The river ends where it comes down to it. |
+
+## SceneRiver {#sceneriver}
+
+A river as the heightmap fitted it, from `field:river(name)`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `points` | `{ ScenePoint }` | The middle of the river every quarter cell or less, at the height of its water. |
+| `width` | `number` | Width of the water, at least one and a half cells. |
+| `depth` | `number` | Depth of the bed below the water. |
+| `bank` | `number` | Width of each bank. |
+| `mouth` | `boolean` | True when the river ends at its outlet. |
+
+## SceneRiverSettings {#sceneriversettings}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `speed?` | `number` | How fast the waves run down the river, in world units per second. Defaults to 1.5. |
+| `color?` | `{ number }` | RGB of deep water in [0, 1]. Defaults to a dark teal. |
+| `foam?` | `number` | Water thickness along the view over which foam builds up, in world units. Defaults to 0.06. |
+| `clarity?` | `number` | Water thickness along the view at which the water reaches its deep color, in world units. Defaults to 0.5. |
 
 ## SceneTerrace {#sceneterrace}
 

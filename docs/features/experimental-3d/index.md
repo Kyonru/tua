@@ -83,6 +83,7 @@ See the [build and run instructions](../../getting-started/examples.md#examplesf
 | An overhead view and a perspective view that pick the same object | [Cameras, picking and screen effects](cameras.md) |
 | A chunky pixel-art view, a miniature tilt-shift look, a camera focus on the player or outlined distant silhouettes | [Pixel view, tilt-shift, depth of field and outlines](lens.md) |
 | A bridge over a walkable slope or a pond with walking wakes | [Placement, terrain and water](surfaces.md) |
+| A river or waterfall carved into a heightmap | [Carve rivers and waterfalls](surfaces.md#carve-rivers-and-waterfalls) |
 | A character that rides a lift, detects a trigger or lands on a platform | [Movement, collisions and sensors](movement.md) |
 | An actor that faces the camera or a field of plants that bends in the wind | [Billboards, sprite stacks and batches](sprites.md) |
 | Textured triangles or an imported actor that triggers an event during a clip | [Meshes and animated models](models.md) |

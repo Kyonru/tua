@@ -692,6 +692,105 @@ Adding or removing `waves` rebuilds the surface between a flat disc and the wave
 can changing the swell `length`; other settings change in place. Invalid settings raise
 an error and leave the water as it was. Water created without `shore` has none to change.
 
+## Carve rivers and waterfalls
+
+A heightmap's `rivers` setting runs rivers down the ground. Each river follows a path
+of X/Z points from its source to its end. The heightmap fits the river's water to the
+ground, carves a channel for it, and keeps the fitted river for
+`Scene3D.riverSurface`, which draws its water.
+
+```tua
+local ground = Scene3D.heightmap("maps/height.png", {
+  low = -2,
+  high = 10,
+  terrace = {
+    step = 1.2,
+    hardness = 1,
+  },
+  rivers = {
+    stream = {
+      points = {
+        { x = 5, z = -3 },
+        { x = 8, z = -3 },
+        { x = 13, z = -2.4 },
+      },
+      width = 1.4,
+      depth = 0.35,
+      bank = 0.8,
+      outlet = 0, -- the sea's level
+    },
+  },
+})
+local stream = Scene3D.riverSurface(ground:river("stream"), { speed = 1.5 })
+
+function love.update(dt)
+  stream:update(dt)
+end
+
+function love.draw()
+  world:draw(camera, "solid", function(frame)
+    frame:water(sea, 1)
+    frame:water(stream, 1)
+  end)
+end
+```
+
+The heightmap smooths the path, then walks it from the source. The water at each point
+stands at the lowest ground across the river and its banks seen so far, so it only runs
+downhill and never stands above a bank. A river with an `outlet` ends where its water
+comes down to that height, such as the sea's level. Draw the path from the source: a
+path drawn uphill keeps its water at the source's height and cuts a deep channel.
+
+The channel has a flat bed `depth` below the water, and its banks ease back up to the
+ground over `bank` units beyond the water's edge. Carving only lowers the ground, for
+drawing and for collision. The bed reaches at least three quarters of a cell from the
+river's middle, so a river narrower than one and a half cells is widened to that and its
+channel stays connected along a diagonal. On terraces, the channel and its banks keep one
+slope between corners instead of shelves and walls, so where a river crosses a wall its
+water falls down a notch in the cliff.
+
+`riverSurface` draws the water as a ribbon over the river and its banks; the banks hide
+its edges. It shades and foams like a shore, from the depth of the ground under it, and
+its waves run down the river at `speed` instead of downwind. Where the water drops
+steeply, as down a wall, it foams white in streaks that run down the fall.
+`stream:level(x, z)` returns the height of the water within the river's width, or nil,
+for wading or splashes.
+
+| [SceneRiverSpec](records/world.md#sceneriverspec) field | Default | Meaning |
+| --- | --- | --- |
+| `points` | required | The path on X and Z, at least two points, from the source to the end. |
+| `width` | required | Width of the water in world units. |
+| `depth` | `width / 4` | Depth of the bed below the water. |
+| `bank` | `width / 2` | Distance beyond the water's edge over which the bank eases back to the ground. |
+| `outlet` | none | Height of the water the river runs into. The river ends where it comes down to it. |
+
+| [SceneRiverSettings](records/world.md#sceneriversettings) field | Default | Meaning |
+| --- | --- | --- |
+| `speed` | 1.5 | How fast the waves run down the river, in world units per second. |
+| `color` | dark teal | RGB of deep water. |
+| `foam` | 0.06 | Water thickness along the view over which foam builds up toward the banks. |
+| `clarity` | 0.5 | Water thickness along the view at which the water reaches its deep color. |
+
+### Rivers and other water
+
+Rivers draw before other water. When a river shares the frame with a pond or sea, the
+water pass keeps the rivers' depth in a buffer of its own, the size of the view, and
+tests the other water against it. A sea that reaches under a river's mouth stays hidden
+below the river, while its shore still reads the ground. Where the sea's wash rises above
+the river's end, the sea draws over it.
+
+After [reshaping the ground](#reshape-the-ground-while-the-game-runs), build the river
+surface again from the new field and release the old one.
+
+### Limits
+
+- Rivers belong to `Scene3D.heightmap`. A `Scene3D.heightfield` has none.
+- A bend tighter than the river's half width plus its bank folds the ribbon over itself.
+- On a coarse grid, the channel's edges follow the grid's triangles. Make rivers at least
+  a cell or two wide.
+- The water is level across the river. A river across a slope sits at the slope's lower
+  side, and its channel cuts into the higher side.
+
 ## Draw foliage with a cutout material
 
 Create the material once and share it across plants. A horizontal ramp selects the

@@ -40,7 +40,7 @@ uses the same world contract as inference.
 | Call | Result | Use |
 | --- | --- | --- |
 | `Scene3D.heightfield(grid: SceneHeightGrid, heights: { number }\|SceneHeightSampler)` | [`SceneHeightfield`](#sceneheightfield) | Copy the corner heights or sample the callback at construction; X advances first. |
-| `Scene3D.heightmap(image: string\|ImageData\|SceneHeightRaster, settings: SceneHeightmapSettings)` | [`SceneHeightfield`](#sceneheightfield) | Read a grayscale height image, one corner per pixel, with optional terraces. |
+| `Scene3D.heightmap(image: string\|ImageData\|SceneHeightRaster, settings: SceneHeightmapSettings)` | [`SceneHeightfield`](#sceneheightfield) | Read a grayscale height image, one corner per pixel, with optional terraces and rivers. |
 | `Scene3D.groundMesh(field: SceneHeightfield, style: SceneGroundStyle)` | [`SceneMeshAsset`](#scenemeshasset) | Draw a heightfield as flat-colored facets by height band, slope, painted image, patches and speckle, shaded by optional repeating textures, with painted materials over them. The mesh owns its palette, texture, paint and material map images. |
 | `Scene3D.lightRamp(settings: SceneLightRamp?)` | `Image` | Build a stair-stepped daylight ramp from a lifted shade up to white for a material's `ramp`. The caller owns the image. |
 | `Scene3D.world(options: SceneWorldOptions?)` | [`SceneWorld`](#sceneworld) | Owns placements, queries and rendering. Enable daylight for retained models and CPU emitters. |
@@ -49,6 +49,7 @@ uses the same world contract as inference.
 | `Scene3D.adoptMesh(buffer: Mesh, extent: ScenePoint, sway: SceneMeshSway?)` | [`SceneMeshAsset`](#scenemeshasset) | Transfer a triangle mesh with float position (3), UV (2) and normal (3). Include the full range of [optional vertex sway](#scenemeshsway) in the maximum absolute local coordinate on each axis. |
 | `Scene3D.foliageMaterial(spec: SceneFoliageSpec)` | [`SceneFoliageMaterial`](records/index.md#opaque-handles) | Borrow the mask and lighting ramp for wind-displaced cutout vegetation. |
 | `Scene3D.waterSurface(spec: SceneWaterSpec)` | [`SceneWaterSurface`](#scenewatersurface) | Create an elliptical pond; center.y is water level. Optionally sample a terrain bed and wash the water up its shore. |
+| `Scene3D.riverSurface(river: SceneRiver, settings: SceneRiverSettings?)` | [`SceneRiverSurface`](#sceneriversurface) | Draw a river a heightmap fitted, as water whose waves run down it. [Guide](surfaces.md#carve-rivers-and-waterfalls) |
 | `Scene3D.billboardBatch(image: Image, placements: { SceneBillboardPlacement }, cellSize: number?)` | [`SceneBillboardBatch`](#scenebillboardbatch) | Omit cellSize for one patch; supply a positive size to cull smaller X/Z patches. |
 | `Scene3D.lineBatch(style: SceneLineStyle)` | [`SceneLineBatch`](#scenelinebatch) | Create a refillable batch of ribbons sharing a width and tint. |
 | `Scene3D.spriteStack(image: Image, layout: SceneStackLayout)` | [`SceneStackAsset`](records/index.md#opaque-handles) | Read an atlas as horizontal slices, bottom first. |
@@ -142,7 +143,7 @@ Set the viewport before picking. A frame is valid only inside the solid draw cal
 
 | Member | Returns | Behavior |
 | --- | --- | --- |
-| `water(surface: SceneWaterSurface, daylight: number?)` | — | Submit the current water surface. |
+| `water(surface: SceneWaterSurface\|SceneRiverSurface, daylight: number?)` | — | Submit the current water surface. Rivers draw first and hide water below them. |
 | `background(draw: fun())` | — | Draw once behind opaque geometry; see the background callback recipe. |
 | `lineBatch(batch: SceneLineBatch)` | — | Submit the filled batch. |
 | `billboardBatch(batch: SceneBillboardBatch, maxDepth: number?, sway: SceneBillboardSway?)` | — | Submit visible patches with optional sway. |
@@ -200,6 +201,7 @@ Cell indices start at zero; each cell spans four grid corners. Water disturbance
 | `corners(i: number, j: number)` | `number, number, number, number` | Heights at low/low, high/low, low/high, high/high X/Z. |
 | `footprintRange(x0: number, z0: number, x1: number, z1: number)` | `number?, number?` | Lowest and highest elevation over the rectangle; nil for invalid coverage. |
 | `rayDepth(x: number, y: number, z: number, dx: number, dy: number, dz: number)` | `number` | Parameter along the supplied direction; infinity on miss. |
+| `river(name: string)` | [`SceneRiver`](records/index.md#sceneriver) | A copy of a river the heightmap fitted and carved. Errors for an unknown name. |
 
 ### SceneWaterSurface
 
@@ -216,6 +218,14 @@ Cell indices start at zero; each cell spans four grid corners. Water disturbance
 | `getShore()` | `SceneWaterShore?` | A copy of the shore settings with defaults filled in; nil without a shore. |
 | `setTerrain(field: SceneHeightfield?)` | — | Measure depths over another heightfield, for example after [reshaping the ground](surfaces.md#reshape-the-ground-while-the-game-runs); omit for flat ground one unit down. |
 | `release()` | — | Dispose of surface resources. |
+
+### SceneRiverSurface
+
+| Member | Returns | Behavior |
+| --- | --- | --- |
+| `update(dt: number)` | — | Run the waves down the river. |
+| `level(x: number, z: number)` | `number?` | Height of the water within the river's width; nil beyond it. |
+| `release()` | — | Dispose of the ribbon and its color. |
 
 ### SceneWakeEmitter
 

@@ -1025,7 +1025,9 @@ fn scene3d_box_example_is_typed_and_only_bundled_on_use() {
     assert!(!particles.exists());
     assert!(!daylight_file.exists());
     assert!(!water_file.exists());
-    fs::write(&main, "local pond = Scene3D.waterSurface({ center = {x=0, y=0, z=0}, size = {x=4, z=4} })\nlocal wake = pond:wakeEmitter()\nwake:move(0, -0.1, 0, 0.05)\npond:update(0.05)\n").unwrap();
+    let river_file = temp.path().join("build/tuascene3d_river.lua");
+    assert!(!river_file.exists());
+    fs::write(&main, "local pond = Scene3D.waterSurface({ center = {x=0, y=0, z=0}, size = {x=4, z=4} })\nlocal wake = pond:wakeEmitter()\nwake:move(0, -0.1, 0, 0.05)\npond:update(0.05)\nlocal makeRiver = Scene3D.riverSurface\n").unwrap();
     let wet = build();
     assert!(
         wet.status.success(),
@@ -1033,6 +1035,7 @@ fn scene3d_box_example_is_typed_and_only_bundled_on_use() {
         String::from_utf8_lossy(&wet.stderr)
     );
     assert!(water_file.is_file());
+    assert!(river_file.is_file());
     assert!(!foliage_file.exists());
     let lens_file = temp.path().join("build/tuascene3d_lens.lua");
     assert!(!lens_file.exists());
@@ -1052,7 +1055,7 @@ fn scene3d_box_example_is_typed_and_only_bundled_on_use() {
         let output_dir = temp.path().join("build");
         fs::write(
             &main,
-            "local leaf = Scene3D.foliageMaterial\nlocal pond = Scene3D.waterSurface\nlocal world = Scene3D.world({lighting = 'daylight'})\n",
+            "local leaf = Scene3D.foliageMaterial\nlocal pond = Scene3D.waterSurface\nlocal stream = Scene3D.riverSurface\nlocal world = Scene3D.world({lighting = 'daylight'})\n",
         )
         .unwrap();
         assert!(build().status.success());

@@ -525,6 +525,7 @@ local function create(spec, indexedMesh)
     foamSettings[3] = light
     flow[1], flow[2], flow[3], flow[4] = directionX, directionZ, waveScroll, windStrength
     drift[1], drift[2], drift[3], drift[4] = pullX, pullZ, patchX, patchZ
+    target:send("flowCoordinates", false)
     target:send("shoreFoam", foamSettings)
     target:send("waveFlow", flow)
     target:send("waveDrift", drift)
@@ -613,4 +614,7 @@ local function create(spec, indexedMesh)
     setTerrain = setTerrain,
   }
 end
-return { create = create }
+return {
+  create = create,
+  waveTextures = waveTextures,
+}

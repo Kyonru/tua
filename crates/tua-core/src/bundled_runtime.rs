@@ -482,6 +482,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         explicit_import: false,
     },
     BundledRuntime {
+        module: "tuascene3d_river",
+        file_name: "tuascene3d_river.lua",
+        source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_river.lua"),
+        dependencies: &[],
+        explicit_import: false,
+    },
+    BundledRuntime {
         module: "tuascene3d_lens",
         file_name: "tuascene3d_lens.lua",
         source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_lens.lua"),
@@ -608,6 +615,8 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
     // literal member name; the build combines requirements across source files.
     if [
         "waterSurface",
+        "rivers",
+        "riverSurface",
         "foliageMaterial",
         "daylight",
         "addModel",
@@ -636,6 +645,13 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
                 required.insert("tuascene3d_daylight");
             }
             for pair in tokens.windows(2) {
+                // A heightmap's settings name their rivers in a table field.
+                if matches!(pair[0].token_type(),
+                    TokenType::Identifier { identifier } if identifier.as_str() == "rivers")
+                    && pair[1].to_string() == "="
+                {
+                    required.insert("tuascene3d_river");
+                }
                 let name = match pair[1].token_type() {
                     TokenType::Identifier { identifier } if pair[0].to_string() == "." => {
                         identifier.as_str()
@@ -672,6 +688,13 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
                         required.insert("tuascene3d_particles");
                     }
                     "waterSurface" => {
+                        required.insert("tuascene3d_water");
+                    }
+                    "rivers" => {
+                        required.insert("tuascene3d_river");
+                    }
+                    "riverSurface" => {
+                        required.insert("tuascene3d_river");
                         required.insert("tuascene3d_water");
                     }
                     "foliageMaterial" => {
@@ -880,6 +903,23 @@ local ignored = "require(\"brinevector\")"
         }
         let dry = "local waterSurface = 'waterSurface' -- scene.waterSurface";
         assert!(!bundled_runtime_requirements(dry).contains("tuascene3d_water"));
+    }
+
+    #[test]
+    fn rivers_are_selected_by_settings_and_surface_names() {
+        for source in [
+            "Scene3D.heightmap(image, { low = 0, high = 1, rivers = { stream = spec } })",
+            "settings.rivers = { stream = spec }",
+            "local f = Scene3D.riverSurface",
+        ] {
+            assert!(bundled_runtime_requirements(source).contains("tuascene3d_river"));
+        }
+        let surface = bundled_runtime_requirements("return Scene3D['riverSurface']");
+        assert!(surface.contains("tuascene3d_river") && surface.contains("tuascene3d_water"));
+        let carved = bundled_runtime_requirements("local s = { rivers = r }");
+        assert!(!carved.contains("tuascene3d_water"));
+        let dry = "local name = 'rivers' -- { rivers = {} } and Scene3D.riverSurface";
+        assert!(!bundled_runtime_requirements(dry).contains("tuascene3d_river"));
     }
 
     #[test]

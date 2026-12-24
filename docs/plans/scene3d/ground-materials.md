@@ -338,34 +338,49 @@ runs, so a channel baked into the height image would be terraced into
 notches, and a surface fitted in the importer would float once the terraces
 changed. `Scene3D.heightmap` takes the rivers instead: it smooths each path,
 walks it from its first point, and keeps the water surface at the lowest
-ground across the river's width seen so far, so the water only runs
-downhill and never stands above a bank. It then lowers the ground within
-the river's width to a bed below that surface, eases the banks back up to
-the terraced ground, and keeps the carved ground's painted slope there, so
-terraces do not cut notches into the channel. Where the river crosses a
-terrace wall, the surface drops within a sample and the bed within a cell:
-a waterfall.
+ground across the river's width and banks seen so far, so the water only
+runs downhill and never stands above a bank. It then lowers the corners
+within the river's width to a flat bed below that surface, eases the banks
+back up to the terraced ground, and sets the terrace shares of those
+corners to 0, so the channel keeps one slope between corners. Where the
+river crosses a terrace wall, the water falls down a notch one cell long:
+a waterfall. The bed reaches at least three quarters of a cell from the
+middle, so the channel stays connected on a diagonal; on the island's
+one-unit grid a rounded bed only one or two corners wide came out blobby
+and mostly foam. Carving only lowers the ground: raising banks below the
+water would dam a river's mouth.
 
 The water is a ribbon along the fitted surface, drawn by the shore water
 pass, so it shades by how much water lies over the ground and foams where
 the water is thin. Its crest pattern runs along the ribbon instead of
-downwind, and the ribbon's texture coordinate along the flow grows more
-slowly on steep stretches, so the pattern stretches into streaks and runs
-faster down a fall. A fall's sheet is thin against the cliff behind it, so
-it foams white. The importer passes paths and widths, and its preview draws
-the river from above.
+downwind, and the ribbon's texture coordinate along the flow counts only
+the horizontal run, so the pattern stretches into streaks and runs faster
+down a fall. Water steeper than about 30 degrees foams white in those
+streaks. The importer passes paths and widths, and its preview draws the
+river from above.
+
+The sea reaches under a river's mouth, where the channel dips below sea
+level, and the water pass blended every surface without testing one
+against another, so the sea's shoreline showed through the river. Rivers
+now draw first and keep their depth in a buffer of their own, and other
+water is tested against it while it still reads the ground's depth for its
+shore. Reading the river's depth as the sea's ground instead drew a foam
+line where the two met, and fading the river's end let the sea's shoreline
+through again.
 
 Work list:
 
 - Rivers in the runtime, in one commit:
-  - [ ] `rivers` in the heightmap settings: each a path of X/Z points, a
-    width, a depth and an optional lowest level, such as the sea's. The
-    field keeps each river's fitted surface for `field:river(name)`.
-  - [ ] `Scene3D.riverSurface(river, settings)` builds the ribbon, drawn
+  - [x] `rivers` in the heightmap settings: each a path of X/Z points, a
+    width, a depth, a bank and an optional outlet, such as the sea's
+    level. The field keeps each river's fitted surface for
+    `field:river(name)`.
+  - [x] `Scene3D.riverSurface(river, settings)` builds the ribbon, drawn
     with `frame:water` like a pond, with a flow speed, color, foam and
     clarity.
-  - [ ] Runtime tests for the surface, the carve and the ribbon; a drawn
-    check in LÖVE; the surfaces page, records, reference and changelog.
+  - [x] Runtime tests for the surface, the carve and the ribbon; a drawn
+    check in LÖVE that the sea stays under a river and a fall foams; the
+    surfaces page, records, reference and changelog.
 - The level importer, in one commit:
   - [ ] A manifest's `rivers` name LDtk paths with a width and depth, and
     reach the game as `level.rivers`, typed to pass to the heightmap. The

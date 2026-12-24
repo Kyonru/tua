@@ -1752,6 +1752,112 @@ local function verifyShoreWater()
   world:release()
 end
 
+-- A river over a sea. The river falls two units at x = 0, then runs on a
+-- shelf whose channel dips below the sea's level, so the sea reaches under
+-- the river there.
+local function verifyRiverWater()
+  local cliff = { width = 17, height = 9, maxValue = 30 }
+  function cliff:get(column)
+    return column <= 8 and 23 or 3
+  end
+  local field = scene.heightmap(cliff, {
+    low = 0,
+    high = 3,
+    rivers = {
+      stream = {
+        points = {
+          { x = -6, z = 0 },
+          { x = 7, z = 0 },
+        },
+        width = 2,
+        depth = 0.6,
+        bank = 1,
+      },
+    },
+  })
+  local world = scene.world()
+  world:addTerrain(field, { color = { 0.9, 0.2, 0.2 } })
+  local sea = scene.waterSurface({
+    center = { x = 0, y = 0, z = 0 },
+    size = { x = 30, z = 30 },
+    terrain = field,
+    shore = {
+      rise = 0,
+      foam = 0.15,
+    },
+  })
+  local river = scene.riverSurface(field:river("stream"))
+  local camera = facingPlusZ({ projection = "orthographic", span = 14 })
+  camera:setViewport(0, 0, 128, 128)
+  camera:lookAt({ x = 0, y = 8, z = 0.001 }, { x = 0, y = 0, z = 0 })
+  local target = g.newCanvas(128, 128)
+  local function capture(withSea, withRiver)
+    g.setCanvas(target)
+    g.clear(0, 0, 0, 0)
+    g.setCanvas()
+    world:draw(camera, "solid", function(frame)
+      if withSea then
+        frame:water(sea)
+      end
+      if withRiver then
+        frame:water(river)
+      end
+    end, target)
+    return target:newImageData()
+  end
+  local seaOnly, riverOnly, both = capture(true, false), capture(false, true), capture(true, true)
+  local function pixel(pixels, x, z)
+    local screen = camera:project({ x = x, y = 0, z = z })
+    return pixels:getPixel(math.floor(screen.x), math.floor(screen.y))
+  end
+  local function same(a, b, x, z)
+    local r1, g1, b1 = pixel(a, x, z)
+    local r2, g2, b2 = pixel(b, x, z)
+    return r1 == r2 and g1 == g2 and b1 == b2
+  end
+  local function foamy(pixels, x, z)
+    local r, green, b = pixel(pixels, x, z)
+    return math.min(r, green, b) > 0.85
+  end
+  -- The river and its banks cover two units to either side of z = 0. Under
+  -- them the sea stays hidden; beyond them the river changes nothing.
+  local seaUnder = false
+  for i = 0, 24 do
+    local x = 2 + i * 0.2
+    for j = -6, 6 do
+      local z = j * 0.25
+      assert(same(both, riverOnly, x, z), ("the sea stays under the river at %g, %g"):format(x, z))
+      seaUnder = seaUnder or foamy(seaOnly, x, z)
+    end
+    for _, z in ipairs({ -3, 3 }) do
+      assert(same(both, seaOnly, x, z), "the river leaves the sea beside it alone")
+    end
+  end
+  assert(seaUnder, "the sea's shore reaches into the carved channel")
+  -- Water falling steeply foams; water running level does not.
+  local function foamShare(x0, x1)
+    local count, total = 0, 0
+    for i = 0, 8 do
+      for j = -4, 4 do
+        total = total + 1
+        if foamy(riverOnly, x0 + (x1 - x0) * i / 8, j * 0.15) then
+          count = count + 1
+        end
+      end
+    end
+    return count / total
+  end
+  assert(foamShare(0.25, 0.75) > 0.5, "the fall foams")
+  assert(foamShare(-5, -3) < 0.2 and foamShare(3, 5) < 0.2, "level water stays clear")
+  seaOnly:release()
+  riverOnly:release()
+  both:release()
+  target:release()
+  river:release()
+  sea:release()
+  world:release()
+end
+
 local function verifyShadowSettings()
   local world = scene.world({ lighting = "daylight", shadowResolution = 16 })
   local heights = scene.heightfield({
@@ -2073,6 +2179,7 @@ function love.load()
     verifyDirectional()
     verifyWater()
     verifyShoreWater()
+    verifyRiverWater()
     verifyShoreWaves()
     verifyEffects()
     verifyDaylightTerrain()

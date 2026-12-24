@@ -193,6 +193,13 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   player and the ground stay clean. Planes take no lines however low they
   are seen, and tilt-shift and depth of field blur the lines with the
   scene. The island turns them on with its Lens page or O.
+- Carve rivers into a Scene3D heightmap with its `rivers` setting. Each
+  river's water runs downhill from its source at the lowest ground across
+  its banks, and its channel has a flat bed with banks that ease back up.
+  On terraces, a river falls down a notch in each wall it crosses.
+  `Scene3D.riverSurface(field:river(name))` draws the water with waves that
+  run down the river and white streaks where it falls, and hides a sea that
+  reaches under its mouth.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

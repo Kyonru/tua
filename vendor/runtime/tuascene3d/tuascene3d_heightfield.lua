@@ -4,6 +4,8 @@ local function finite(v)
 end
 
 local fields = setmetatable({}, { __mode = "k" })
+-- Each heightmap's fitted rivers by name.
+local rivers = setmetatable({}, { __mode = "k" })
 
 local function create(spec, samples)
   local generated = type(samples) == "function"
@@ -207,6 +209,14 @@ local function create(spec, samples)
       "cell outside heightfield"
     )
     return corners(i, j)
+  end
+  function field:river(name)
+    local fitted = rivers[field]
+    assert(
+      fitted and type(name) == "string" and fitted[name],
+      ("no river named %s on this heightfield"):format(tostring(name))
+    )
+    return require("tuascene3d_river").copyFit(fitted[name])
   end
   function field:rayDepth(x, y, z, dx, dy, dz)
     assert(
@@ -473,8 +483,18 @@ local function fromImage(source, settings)
     spacingX = spacing,
     spacingZ = spacing,
   }
+  local function keep(field, fitted)
+    rivers[field] = fitted
+    return field
+  end
   if not shape then
-    return create(grid, painted)
+    local fitted
+    if settings.rivers ~= nil then
+      fitted = require("tuascene3d_river").carve(settings.rivers, grid, painted, function(i)
+        return painted[i]
+      end)
+    end
+    return keep(create(grid, painted), fitted)
   end
 
   local hardness
@@ -491,14 +511,25 @@ local function fromImage(source, settings)
       )
     )
   end
-  local vertical, graded, shaped = {}, {}, false
+  local vertical, graded = {}, {}
   for i = 1, #painted do
-    local v, g = shares(hardness and hardness[i] or shape.hardness, shape.hardness)
-    vertical[i], graded[i] = v, g
-    shaped = shaped or v > 0 or g > 0
+    vertical[i], graded[i] = shares(hardness and hardness[i] or shape.hardness, shape.hardness)
+  end
+  -- Rivers carve the terraced ground, and their channels keep one slope
+  -- between corners instead of the terraces' shelves and walls.
+  local fitted
+  if settings.rivers ~= nil then
+    fitted = require("tuascene3d_river").carve(settings.rivers, grid, painted, function(i)
+      local h = painted[i]
+      return mixedHeight(h, vertical[i], graded[i], shelfHeight(h, shape), shape)
+    end, vertical, graded)
+  end
+  local shaped = false
+  for i = 1, #painted do
+    shaped = shaped or vertical[i] > 0 or graded[i] > 0
   end
   if not shaped then
-    return create(grid, painted)
+    return keep(create(grid, painted), fitted)
   end
 
   -- The collider samples the terraced ground `detail` times per pixel, so
@@ -532,7 +563,7 @@ local function fromImage(source, settings)
         mixedHeight(h, v, g, shelfHeight(h, shape), shape)
     end
   end
-  local field = create(fine, samples)
+  local field = keep(create(fine, samples), fitted)
   terraces[field] = {
     grid = grid,
     heights = painted,

@@ -340,8 +340,37 @@
 ---@field setTerrain fun(self: SceneWaterSurface, field?: SceneHeightfield) Measure depths over another heightfield, or over flat ground one unit below the water without one.
 ---@field release fun(self: SceneWaterSurface)
 
+---@class SceneRiverPoint
+---@field x number
+---@field z number
+
+---@class SceneRiverSpec
+---@field points SceneRiverPoint[] the river's path on X and Z, from its source to its end
+---@field width number width of the water in world units
+---@field depth? number depth of the channel below the water at its middle (default width / 4)
+---@field bank? number distance beyond the water's edge over which the bank eases back to the ground (default width / 2)
+---@field outlet? number height of the water the river runs into, such as the sea's; the river ends where it comes down to it
+
+---@class SceneRiver
+---@field points ScenePoint[] the middle of the river every quarter cell or less, at the height of its water
+---@field width number
+---@field depth number
+---@field bank number
+---@field mouth boolean true when the river ends at its outlet
+
+---@class SceneRiverSettings
+---@field speed? number how fast the waves run down the river, in world units per second (default 1.5)
+---@field color? number[] RGB of deep water in [0, 1] (default a dark teal)
+---@field foam? number water thickness along the view over which foam builds up, in world units (default 0.15)
+---@field clarity? number water thickness along the view at which the water reaches its deep color, in world units (default 0.5)
+
+---@class SceneRiverSurface
+---@field update fun(self: SceneRiverSurface, dt: number) run the waves down the river
+---@field level fun(self: SceneRiverSurface, x: number, z: number): number? height of the water within the river's width, or nil
+---@field release fun(self: SceneRiverSurface)
+
 ---@class SceneFrame
----@field water fun(self: SceneFrame, surface: SceneWaterSurface, daylight?: number)
+---@field water fun(self: SceneFrame, surface: SceneWaterSurface|SceneRiverSurface, daylight?: number)
 ---@field background fun(self: SceneFrame, draw: fun()) draw far-plane geometry in uncovered pixels before translucent paint
 ---@field lineBatch fun(self: SceneFrame, batch: SceneLineBatch)
 ---@field billboardBatch fun(self: SceneFrame, batch: SceneBillboardBatch, maxDepth?: number, sway?: SceneBillboardSway)
@@ -375,6 +404,7 @@
 ---@field originX? number world X of the top-left pixel (default centers the map)
 ---@field originZ? number world Z of the top-left pixel (default centers the map)
 ---@field terrace? SceneTerrace
+---@field rivers? { [string]: SceneRiverSpec } rivers by name, fitted to the ground and carved into it
 
 ---@class SceneGroundSpeckle
 ---@field color number[] RGB in [0, 1] for the chosen facets
@@ -427,6 +457,7 @@
 ---@field corners fun(self: SceneHeightfield, i: number, j: number): number, number, number, number
 ---@field footprintRange fun(self: SceneHeightfield, x0: number, z0: number, x1: number, z1: number): number?, number?
 ---@field rayDepth fun(self: SceneHeightfield, x: number, y: number, z: number, dx: number, dy: number, dz: number): number
+---@field river fun(self: SceneHeightfield, name: string): SceneRiver a copy of a river the heightmap fitted and carved
 
 ---@class SceneCapsule
 ---@field feet ScenePoint bottom of the upright capsule in world units
@@ -1322,7 +1353,26 @@ function World:release()
     self.billboardBuffer.mesh:release()
   end
   self.billboardBuffer, self.paintRows = nil, nil
-  for _, key in ipairs({ "mesh", "shader", "fogShader", "foliageShader", "fogFoliageShader", "shaderRamp", "fogShaderRamp", "foliageShaderRamp", "fogFoliageShaderRamp", "target", "fieldShader", "fieldFogShader", "paintMesh", "paintInstances", "waterShader", "fogWaterShader", "shoreDepth" }) do
+  for _, key in ipairs({
+    "mesh",
+    "shader",
+    "fogShader",
+    "foliageShader",
+    "fogFoliageShader",
+    "shaderRamp",
+    "fogShaderRamp",
+    "foliageShaderRamp",
+    "fogFoliageShaderRamp",
+    "target",
+    "fieldShader",
+    "fieldFogShader",
+    "paintMesh",
+    "paintInstances",
+    "waterShader",
+    "fogWaterShader",
+    "shoreDepth",
+    "riverDepth",
+  }) do
     if self[key] then
       self[key]:release()
       self[key] = nil
@@ -2448,6 +2498,9 @@ extern vec4 waveFlow; // wind direction on X/Z, wave scroll, wind strength
 extern vec4 waveDrift; // drift of the bending pull, then of the calm and choppy patches
 extern float crossScroll; // scroll of the slanted crest layer, wrapped at its own tile
 extern Image waveNoise, wavePull;
+// A river's waves follow its texture coordinates, across and along the
+// flow, instead of the world's X and Z.
+extern bool flowCoordinates;
 // Height of the swell at this point, from -1 in a trough to 1 on a crest.
 varying float waveLift;
 extern bool waterDepthOnly;
@@ -2468,7 +2521,7 @@ LOVE_HIGHP_OR_MEDIUMP float sceneDepthAt(LOVE_HIGHP_OR_MEDIUMP vec2 at) {
 #ifdef SCENE_WATER_ALIAS
 #define texture love_texture
 #endif
-vec4 shadeWater(vec4 water, vec2 screen) {
+vec4 shadeWater(vec4 water, vec2 screen, vec2 flow) {
   // The depth pass writes the moving surface without reading the scene.
   if (waterDepthOnly) return vec4(0.0);
   LOVE_HIGHP_OR_MEDIUMP float d = sceneDepthAt(screen / sceneSize);
@@ -2501,7 +2554,7 @@ vec4 shadeWater(vec4 water, vec2 screen) {
   // the two never line up into a repeating tile. Coordinates wrap before
   // sampling so that medium-precision texture lookups stay exact far from
   // the origin.
-  highp vec2 p = eye.xz + waterOffset.xz;
+  highp vec2 p = flowCoordinates ? flow : eye.xz + waterOffset.xz;
   vec2 wind = waveFlow.xy;
   vec2 slant = vec2(wind.x * 0.93 - wind.y * 0.37, wind.x * 0.37 + wind.y * 0.93);
   highp vec2 lane = vec2(dot(p, vec2(-wind.y, wind.x)), dot(p, wind));
@@ -2522,6 +2575,15 @@ vec4 shadeWater(vec4 water, vec2 screen) {
   // ground the threshold falls, so the crests merge into solid foam.
   float crest = (mix(0.7, 0.66, waveFlow.w) + 0.14 * chop - 0.04 * max(waveLift - 0.35, 0.0))
     * clamp(thickness / foamDepth, 0.0, 1.0);
+#if !defined(GL_ES) || __VERSION__ >= 300 || defined(GL_OES_standard_derivatives)
+  // A river turns white where it falls steeply, in streaks of the waves
+  // stretched down the fall.
+  if (flowCoordinates) {
+    highp vec3 sheet = cross(dFdx(waterOffset), dFdy(waterOffset));
+    float level = abs(sheet.y) / max(length(sheet), 1e-6);
+    crest = mix(crest, 0.36, 1.0 - smoothstep(0.55, 0.85, level));
+  }
+#endif
   float foam = smoothstep(crest - 0.015, crest + 0.015, wave);
   vec3 froth = vec3(0.97, 0.97, 0.9) * (0.6 + 0.4 * clamp(shoreFoam.z, 0.0, 1.0));
   rgb = mix(rgb, froth, foam);
@@ -2536,7 +2598,7 @@ float neighborAlpha(Image texture, vec2 uv, vec2 delta) {
 }
 vec4 effect(vec4 color, Image texture, vec2 uv, vec2 screen) {
 #ifdef SCENE_WATER
-  return shadeWater(Texel(texture, uv) * color, screen);
+  return shadeWater(Texel(texture, uv) * color, screen, uv);
 #else
 #ifdef SCENE_FOLIAGE
   if (foliageEnabled) {
@@ -3185,6 +3247,14 @@ local function waterSurface(spec)
   return require("tuascene3d_water").create(spec, indexedMesh)
 end
 
+---@param river SceneRiver
+---@param settings? SceneRiverSettings
+---@return SceneRiverSurface
+local function riverSurface(river, settings)
+  local water = require("tuascene3d_water")
+  return require("tuascene3d_river").surface(river, settings, indexedMesh, water.waveTextures)
+end
+
 function Frame:water(surface, daylight)
   surface:_draw(self, daylight)
 end
@@ -3726,30 +3796,71 @@ local function drawShore(world, camera, target, waters, depth, far, fog, shader)
   })
   water:send("sceneSize", { target:getWidth(), target:getHeight() })
   water:send("meshEnabled", true)
-  for _, item in ipairs(waters) do
+  local function draw(item, depthOnly)
     assert(item.mesh.buffer, "submitted mesh was released before drawing")
     local color = item.color or white
     g.setColor(color[1], color[2], color[3], 1)
+    water:send("waterDepthOnly", depthOnly)
     item.shore:_bindShore(water)
     water:send("meshRowX", item[1])
     water:send("meshRowY", item[2])
     water:send("meshRowZ", item[3])
     g.draw(item.mesh.buffer)
   end
-  -- Write the surface depth with the same waves. The depth canvas is now a
-  -- target, so the pass binds the water's own texture in its place.
+  -- Rivers draw first. When other water shares the frame, the rivers'
+  -- depth goes to a buffer of their own, and the other water is tested
+  -- against it: water below a river stays hidden, while its shore still
+  -- reads the ground's depth.
+  local rivers, others = world.shoreRivers or {}, world.shoreOthers or {}
+  world.shoreRivers, world.shoreOthers = rivers, others
+  for i = #rivers, 1, -1 do
+    rivers[i] = nil
+  end
+  for i = #others, 1, -1 do
+    others[i] = nil
+  end
+  for _, item in ipairs(waters) do
+    local list = item.shore._river == true and rivers or others
+    list[#list + 1] = item
+  end
+  for _, item in ipairs(rivers) do
+    draw(item, false)
+  end
+  if #rivers > 0 and #others > 0 then
+    local w, h = target:getDimensions()
+    local riverDepth = world.riverDepth
+    if not riverDepth or riverDepth:getWidth() ~= w or riverDepth:getHeight() ~= h then
+      if riverDepth then
+        riverDepth:release()
+      end
+      riverDepth = g.newCanvas(w, h, { format = depth:getFormat(), dpiscale = 1 })
+      world.riverDepth = riverDepth
+    end
+    g.setCanvas({ target, depthstencil = riverDepth })
+    g.clear(false, false, 1)
+    g.setColorMask(false, false, false, false)
+    g.setDepthMode("less", true)
+    g.setBlendMode("replace")
+    for _, item in ipairs(rivers) do
+      draw(item, true)
+    end
+    g.setColorMask(true, true, true, true)
+    g.setDepthMode("less", false)
+    g.setBlendMode("alpha", "alphamultiply")
+  end
+  for _, item in ipairs(others) do
+    draw(item, false)
+  end
+  -- Write every surface's depth with the same waves. The depth canvas is
+  -- now a target, so the pass binds the water's own texture in its place.
   g.setCanvas({ target, depthstencil = depth })
   g.setColorMask(false, false, false, false)
   g.setDepthMode("less", true)
   g.setBlendMode("replace")
-  water:send("waterDepthOnly", true)
-  for _, item in ipairs(waters) do
-    item.shore:_bindShore(water)
+  for i = 1, #rivers + #others do
+    local item = rivers[i] or others[i - #rivers]
     water:send("sceneDepth", item.mesh.buffer:getTexture())
-    water:send("meshRowX", item[1])
-    water:send("meshRowY", item[2])
-    water:send("meshRowZ", item[3])
-    g.draw(item.mesh.buffer)
+    draw(item, true)
   end
   water:send("waterDepthOnly", false)
   water:send("meshEnabled", false)
@@ -4562,6 +4673,7 @@ return {
   adoptMesh = adoptMesh,
   foliageMaterial = foliageMaterial,
   waterSurface = waterSurface,
+  riverSurface = riverSurface,
   billboardBatch = billboardBatch,
   lineBatch = lineBatch,
   _meshFormat = meshFormat,
