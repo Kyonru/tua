@@ -39,6 +39,61 @@ local function verify(options, first, second)
   out:release()
 end
 
+local function verifyMeshSway()
+  local world = scene.world({ lighting = "daylight", shadowResolution = 64 })
+  local camera = facingPlusZ({ projection = "orthographic", span = 4 })
+  camera:setViewport(0, 0, 96, 96)
+  local target = g.newCanvas(96, 96)
+  local format = {
+    { "VertexPosition", "float", 3 },
+    { "VertexTexCoord", "float", 2 },
+    { "VertexNormal", "float", 3 },
+    { "VertexSway", "float", 4 },
+  }
+  local buffer = g.newMesh(format, {
+    { -0.5, -1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0 },
+    { 0.5, -1, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0 },
+    { 0, 1, 0, 0.5, 1, 0, 0, -1, 1, 0, 0, 0 },
+  }, "triangles", "static")
+  local extent = { x = 1, y = 1, z = 0 }
+  local clock = { time = 0 }
+  assert(not pcall(scene.adoptMesh, buffer, extent, { time = 0 / 0 }))
+  local asset = scene.adoptMesh(buffer, extent, clock)
+  local model = world:addModel({ parts = { { mesh = asset } } }, {
+    position = { x = 0, y = 0, z = 3 },
+  })
+  local function pixels(canvas)
+    local data = canvas:newImageData()
+    local bytes = data:getString()
+    data:release()
+    return bytes
+  end
+  local function draw(seconds, updates)
+    clock.time = seconds
+    target:renderTo(function()
+      g.clear(0, 0, 0, 0)
+    end)
+    world:draw(camera, "solid", nil, target)
+    assert(world.sun.shadowUpdates == updates, "unexpected sway shadow refresh")
+    return pixels(target), pixels(world.sun.map)
+  end
+  local first, shadow = draw(0, 1)
+  local moved, bent = draw(1.5, 2)
+  assert(first ~= moved and shadow ~= bent, "sway must deform both passes")
+  assert(draw(1.5, 2) == moved)
+  local replay, cached = draw(0, 3)
+  assert(first == replay, "rewinding sway must restore the model")
+  assert(shadow == cached, "rewinding sway must restore the shadow")
+  model:setCastShadow(false)
+  assert(draw(0, 4) ~= draw(1.5, 4))
+  world:remove(model)
+  clock.time = 0 / 0
+  world:draw(camera, "solid", nil, target)
+  world:release()
+  asset:release()
+  target:release()
+end
+
 local function verifySprite(options)
   local view = facingPlusZ(options)
   view:setViewport(0, 0, 100, 100)
@@ -2032,6 +2087,7 @@ function love.load()
     verifyTexturedMaterial(false)
     verifyTexturedMaterial(true)
     verifyTilt()
+    verifyMeshSway()
     verifyRampMaterial(0)
     verifyRampMaterial(math.pi)
     for _, options in ipairs({

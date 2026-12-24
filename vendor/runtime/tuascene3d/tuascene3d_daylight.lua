@@ -161,6 +161,7 @@ function Sun:add(asset, pose, overrides)
     local mesh = part.mesh or part
     assert(mesh.buffer and mesh.extent, "expected a live Scene3D mesh")
     local material = overrides and overrides[i] or part.material or {}
+    assert(not mesh.sway or not (material.foliage or material.grass), "mesh sway needs a regular daylight material")
     local foliage
     if material.foliage then
       foliage = {}
@@ -173,6 +174,12 @@ function Sun:add(asset, pose, overrides)
     model.parts[i] = { mesh = mesh, material = material, foliage = foliage }
   end
   model:setTransform(pose)
+  for _, part in ipairs(model.parts) do
+    if part.mesh.sway then
+      self.swayParts = self.swayParts or {}
+      self.swayParts[part] = model
+    end
+  end
   self.models[#self.models + 1] = model
   return model
 end
@@ -238,6 +245,12 @@ function Sun:remove(model)
   for i, item in ipairs(self.models) do
     if item == model then
       table.remove(self.models, i)
+      if self.swayParts then
+        for _, part in ipairs(model.parts) do
+          self.swayParts[part] = nil
+        end
+        if not next(self.swayParts) then self.swayParts = nil end
+      end
       model.owner = nil
       if casting(model) then
         self.dirty = true
@@ -325,7 +338,26 @@ highp vec3 sunSpace(highp vec3 point) {
 }
 ]]
 
-local depth = [[
+-- Use the same local deformation in the visible and shadow passes. Amplitudes
+-- are maxima, so the asset can supply a single conservative extent.
+local sway = [[
+#ifdef VERTEX
+attribute vec4 VertexSway;
+extern bool swayEnabled;
+extern highp float swayTime;
+vec3 swayPosition(vec3 p, vec3 originWS) {
+    if (swayEnabled) {
+        float offset = dot(originWS.xz, vec2(.53, .37));
+        float wave = .78 * sin(swayTime * 1.65 + VertexSway.z + offset)
+                   + .22 * sin(swayTime * 4.37 + VertexSway.w + offset);
+        p.xz += VertexSway.xy * wave;
+    }
+    return p;
+}
+#endif
+]]
+
+local depth = sway .. [[
 extern highp vec3 origin, scale;
 extern highp vec4 rotation;
 extern float resolution, cardMode, cardSize, cardOffset, cutoff;
@@ -336,7 +368,7 @@ varying highp float distanceToSun;
 attribute vec3 VertexNormal;
 vec3 rotated(vec3 p) { return p+2.*cross(rotation.xyz,cross(rotation.xyz,p)+rotation.w*p); }
 vec4 position(mat4 projection, vec4 vertex) {
-    vec3 p = vertex.xyz * scale;
+    vec3 p = swayPosition(vertex.xyz, origin) * scale;
     vec3 n = normalize(VertexNormal);
     if (cardMode > 1.5) {
         vec3 v = (p + n*cardOffset)*cardSize;
@@ -402,7 +434,7 @@ float sunlight(highp vec3 pointWS, highp vec3 normal) {
     return lit;
 }
 ]]
-local lit = [[
+local lit = sway .. [[
 extern highp vec3 eye, rightAxis, upAxis, forwardAxis;
 extern highp vec3 origin, scale;
 extern highp vec4 rotation;
@@ -417,7 +449,7 @@ vec3 rotateVector(vec3 v) {
     return v + 2.0 * cross(rotation.xyz, cross(rotation.xyz, v) + rotation.w * v);
 }
 vec4 position(mat4 projection, vec4 vertex) {
-    pointWS = origin + rotateVector(vertex.xyz * scale);
+    pointWS = origin + rotateVector(swayPosition(vertex.xyz, origin) * scale);
     normalWS = rotateVector(VertexNormal / scale);
     if (grass) {
         float height = clamp(VertexTexCoord.y, 0.0, 1.0);
@@ -590,13 +622,7 @@ function Sun:bindReceiver(shader)
   shader:send("sun", self.light)
 end
 
-function Sun:prepare(primitiveMesh)
-  if self.primitiveMesh ~= primitiveMesh then
-    self.dirty = true
-  end
-  if not self.dirty then
-    return
-  end
+local function prepareGeometry(self, primitiveMesh)
   local g = love.graphics
   if not self.shader then
     self.shader = g.newShader(shared .. lit)
@@ -631,6 +657,37 @@ function Sun:prepare(primitiveMesh)
   end
   self.primitiveMesh = primitiveMesh
   self.dirty = false
+end
+
+local function drawPart(g, shader, part)
+  if part.swayTime then
+    shader:send("swayEnabled", true)
+    shader:send("swayTime", part.swayTime)
+    g.draw(part.mesh.buffer)
+    shader:send("swayEnabled", false)
+  else
+    g.draw(part.mesh.buffer)
+  end
+end
+
+function Sun:prepare(primitiveMesh)
+  local refresh = false
+  if self.swayParts then
+    for part, model in pairs(self.swayParts) do
+      local time = part.mesh.sway.time
+      assert(scalar(time), "expected finite sway time")
+      if part.swayTime ~= time then
+        part.swayTime = time
+        if self.shadowsEnabled and castsShadow(model, part) then refresh = true end
+      end
+    end
+  end
+  if self.dirty or self.primitiveMesh ~= primitiveMesh then
+    prepareGeometry(self, primitiveMesh)
+  elseif not refresh then
+    return
+  end
+  local g = love.graphics
   if not self.shadowsEnabled then
     self.shader:send("shadowMap", self.defaultRamp)
     return
@@ -669,7 +726,7 @@ function Sun:prepare(primitiveMesh)
         self.caster:send("cardMode", leaf and leaf.facing or 0)
         self.caster:send("cardSize", leaf and leaf.size or 1)
         self.caster:send("cardOffset", leaf and leaf.offset or 0)
-        g.draw(part.mesh.buffer)
+        drawPart(g, self.caster, part)
       end
     end
   end
@@ -777,7 +834,7 @@ function Sun:draw(camera, target, far)
           shader:send("groundTexels", ground.texelsPerUnit)
           shader:send("groundEdge", ground.edge or noEdge)
         end
-        g.draw(part.mesh.buffer)
+        drawPart(g, shader, part)
       end
     end
   end
@@ -801,6 +858,7 @@ function Sun:release()
     model.owner = nil
   end
   self.models = {}
+  self.swayParts = nil
   for _, shader in pairs(self.pointShaders or {}) do
     shader:release()
   end

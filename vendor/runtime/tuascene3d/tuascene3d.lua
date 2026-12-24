@@ -234,6 +234,9 @@
 ---@field update fun(self: SceneModelPlayer, dt: number)
 ---@field draw fun(self: SceneModelPlayer, frame: SceneFrame, pose: SceneMeshPose)
 
+---@class SceneMeshSway
+---@field time number animation time in seconds, shared by reference
+
 ---@class SceneMeshAsset
 ---@field release fun(self: SceneMeshAsset) release the mesh after its final draw
 
@@ -2970,20 +2973,26 @@ end
 -- about its authored origin, not the center of its bounding box.
 ---@param buffer Mesh
 ---@param extent ScenePoint
+---@param sway? SceneMeshSway shared clock for a float4 VertexSway attribute on daylight models
 ---@return SceneMeshAsset
-local function adoptMesh(buffer, extent)
+local function adoptMesh(buffer, extent, sway)
   assert(buffer and buffer:typeOf("Mesh") and buffer:getDrawMode() == "triangles",
     "adoptMesh expects a triangle Mesh")
   local expected = { VertexPosition = 3, VertexTexCoord = 2, VertexNormal = 3 }
+  if sway ~= nil then
+    assert(type(sway) == "table" and finite(sway.time), "expected finite sway time")
+    expected.VertexSway = 4
+  end
   for _, attribute in ipairs(buffer:getVertexFormat()) do
     if attribute[2] == "float" and expected[attribute[1]] == attribute[3] then
       expected[attribute[1]] = nil
     end
   end
+  assert(not expected.VertexSway, "adoptMesh sway needs a float4 VertexSway attribute")
   assert(not next(expected), "adoptMesh needs float position, UV and normal attributes")
   local e = checkPoint(extent)
   assert(e.x >= 0 and e.y >= 0 and e.z >= 0, "mesh extent must be nonnegative")
-  return setmetatable({ buffer = buffer, extent = copyPoint(e), opaque = false }, MeshAsset)
+  return setmetatable({ buffer = buffer, extent = copyPoint(e), opaque = false, sway = sway }, MeshAsset)
 end
 
 -- The noise that moves material edges, made once and shared by every ground.

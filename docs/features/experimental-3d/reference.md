@@ -46,7 +46,7 @@ uses the same world contract as inference.
 | `Scene3D.world(options: SceneWorldOptions?)` | [`SceneWorld`](#sceneworld) | Owns placements, queries and rendering. Enable daylight for retained models and CPU emitters. |
 | `Scene3D.camera(options: SceneOrthoOptions\|ScenePerspectiveOptions)` | [`SceneCamera`](#scenecamera) | Choose vertical span (orthographic) or vertical FOV (perspective). |
 | `Scene3D.indexedMesh(image: Image\|Canvas, vertices: { SceneMeshVertex }, indices: { number }, opaque: boolean?, dynamic: boolean?)` | [`SceneMeshAsset`](#scenemeshasset) | Use one-based triangle indices. The mesh borrows its texture. Opaque ignores texture alpha. Dynamic retains vertices for pose uploads. |
-| `Scene3D.adoptMesh(buffer: Mesh, extent: ScenePoint)` | [`SceneMeshAsset`](#scenemeshasset) | Transfer a triangle mesh with float position (3), UV (2) and normal (3). Extent is the maximum absolute local coordinate on each axis. |
+| `Scene3D.adoptMesh(buffer: Mesh, extent: ScenePoint, sway: SceneMeshSway?)` | [`SceneMeshAsset`](#scenemeshasset) | Transfer a triangle mesh with float position (3), UV (2) and normal (3). Include the full range of [optional vertex sway](#scenemeshsway) in the maximum absolute local coordinate on each axis. |
 | `Scene3D.foliageMaterial(spec: SceneFoliageSpec)` | [`SceneFoliageMaterial`](records/index.md#opaque-handles) | Borrow the mask and lighting ramp for wind-displaced cutout vegetation. |
 | `Scene3D.waterSurface(spec: SceneWaterSpec)` | [`SceneWaterSurface`](#scenewatersurface) | Create an elliptical pond; center.y is water level. Optionally sample a terrain bed and wash the water up its shore. |
 | `Scene3D.billboardBatch(image: Image, placements: { SceneBillboardPlacement }, cellSize: number?)` | [`SceneBillboardBatch`](#scenebillboardbatch) | Omit cellSize for one patch; supply a positive size to cull smaller X/Z patches. |
@@ -271,6 +271,22 @@ Load a generated model once. Static draws share geometry. Animated instances kee
 | Member | Returns | Behavior |
 | --- | --- | --- |
 | `release()` | — | release the mesh after its final draw |
+
+### SceneMeshSway
+
+Pass a shared clock such as `{ time = 0 }` to `adoptMesh` and advance its
+`time` by `dt` in seconds before drawing. Regular daylight models added with
+`world:addModel` read the clock for both lighting and shadows. Each changed
+time on a shadow caster refreshes the world's shadow map. Pause the clock to
+reuse the map or call `instance:setCastShadow(false)` for distant patches.
+
+Supply a `VertexSway` float4 alongside the usual mesh attributes. The first
+two values set maximum local X and Z displacements in mesh units. Set both
+to zero at roots. The last two values offset the slow and fast waves in
+radians. Instances add a phase offset from their world position. The GPU
+moves vertices before scaling and rotation. Normals and collisions stay
+fixed. Grass, foliage cards and direct frame submissions have separate draw
+paths and do not use this clock.
 
 ### SceneStaticModel
 
