@@ -33,6 +33,9 @@
     ]
   },
   "terrace": { "step": 1.2, "hardness": 0.6, "base": 0.3 },
+  "rivers": {
+    "stream": { "width": 1.4, "depth": 0.35, "bank": 0.8 }
+  },
   "preview": {},
   "ldtk": {
     "source": "island.ldtk",
@@ -56,6 +59,10 @@
     "terrace": {
       "layer": "Terrain",
       "values": { "0": "slope", "1": "slope", "2": "ramp", "3": "wall" }
+    },
+    "paths": {
+      "layer": "Objects",
+      "definitions": { "Stream": { "name": "stream", "points": "Bends" } }
     },
     "paint": { "layers": ["Drawing"] },
     "materials": { "layer": "Ground", "values": { "1": "path" } }

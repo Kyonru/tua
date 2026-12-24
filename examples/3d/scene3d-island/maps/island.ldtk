@@ -11,7 +11,7 @@
  "iid": "c824c527-f35a-5e5b-8dc3-2bd311cb8027",
  "jsonVersion": "1.5.3",
  "appBuildId": 473703,
- "nextUid": 41,
+ "nextUid": 43,
  "identifierStyle": "Capitalize",
  "toc": [],
  "worldLayout": "Free",
@@ -1271,6 +1271,79 @@
         1
        ]
       },
+      "textLanguageMode": null,
+      "symmetricalRef": false,
+      "autoChainRef": false,
+      "allowOutOfLevelRef": false,
+      "allowedRefs": "OnlySame",
+      "allowedRefsEntityUid": null,
+      "allowedRefTags": [],
+      "tilesetUid": null
+     }
+    ]
+   },
+   {
+    "identifier": "Stream",
+    "uid": 41,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": false,
+    "doc": "A stream carved into the ground. Draw its Bends from the spring down to the sea.",
+    "width": 16,
+    "height": 16,
+    "resizableX": false,
+    "resizableY": false,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1,
+    "fillOpacity": 0.4,
+    "lineOpacity": 1,
+    "hollow": false,
+    "color": "#3E8FD1",
+    "renderMode": "Cross",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.5,
+    "pivotY": 0.5,
+    "fieldDefs": [
+     {
+      "identifier": "Bends",
+      "doc": "The stream's middle, from its spring to the sea.",
+      "__type": "Array<Point>",
+      "uid": 42,
+      "type": "F_Point",
+      "isArray": true,
+      "canBeNull": false,
+      "arrayMinLength": 2,
+      "arrayMaxLength": null,
+      "editorDisplayMode": "PointPath",
+      "editorDisplayScale": 1,
+      "editorDisplayPos": "Above",
+      "editorLinkStyle": "ArrowsLine",
+      "editorDisplayColor": "#3E8FD1",
+      "editorAlwaysShow": true,
+      "editorShowInWorld": true,
+      "editorCutLongValues": true,
+      "editorTextSuffix": null,
+      "editorTextPrefix": null,
+      "useForSmartColor": false,
+      "exportToToc": false,
+      "searchable": false,
+      "min": null,
+      "max": null,
+      "regex": null,
+      "acceptFileTypes": null,
+      "defaultOverride": null,
       "textLanguageMode": null,
       "symmetricalRef": false,
       "autoChainRef": false,
@@ -4857,6 +4930,92 @@
        ],
        "__worldX": 392,
        "__worldY": 288
+      },
+      {
+       "__identifier": "Stream",
+       "__grid": [
+        27,
+        18
+       ],
+       "__pivot": [
+        0.5,
+        0.5
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#3E8FD1",
+       "iid": "a7627e8a-b50a-5e82-a04f-d03a86576bb1",
+       "width": 16,
+       "height": 16,
+       "defUid": 41,
+       "px": [
+        440,
+        296
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "Bends",
+         "__type": "Array<Point>",
+         "__value": [
+          {
+           "cx": 27,
+           "cy": 18
+          },
+          {
+           "cx": 29,
+           "cy": 19
+          },
+          {
+           "cx": 31,
+           "cy": 18
+          },
+          {
+           "cx": 33,
+           "cy": 18
+          },
+          {
+           "cx": 35,
+           "cy": 18
+          }
+         ],
+         "__tile": null,
+         "defUid": 42,
+         "realEditorValues": [
+          {
+           "id": "V_String",
+           "params": [
+            "27,18"
+           ]
+          },
+          {
+           "id": "V_String",
+           "params": [
+            "29,19"
+           ]
+          },
+          {
+           "id": "V_String",
+           "params": [
+            "31,18"
+           ]
+          },
+          {
+           "id": "V_String",
+           "params": [
+            "33,18"
+           ]
+          },
+          {
+           "id": "V_String",
+           "params": [
+            "35,18"
+           ]
+          }
+         ]
+        }
+       ],
+       "__worldX": 440,
+       "__worldY": 296
       }
      ]
     },

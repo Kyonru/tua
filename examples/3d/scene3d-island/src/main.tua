@@ -995,6 +995,7 @@ function love.update(dt: number)
   end
   lens.apply(camera, settings, focusDepth, height)
   island.water:update(dt, wind)
+  island.stream:update(dt)
 
   passes.elapsed = passes.elapsed + dt
   if passes.elapsed >= 0.5 then
@@ -1013,6 +1014,7 @@ function love.draw()
   island.world:draw(camera, "solid", function(frame: SceneFrame)
     Boat.draw(boat, frame)
     frame:water(island.water, 1)
+    frame:water(island.stream, 1)
   end)
   local playing = Menu.playing(menu)
   -- Gamepad buttons are named by position, since labels differ by brand.

@@ -388,10 +388,11 @@ Work list:
     preview draws them.
   - [x] CLI tests and the authoring docs.
 - The island, in one commit:
-  - [ ] A stream from the crag down across the terraces to the sea,
-    painted as a path in LDtk.
-  - [ ] Screenshots, the replay and a run on the Mac; the handheld when it
-    is connected.
+  - [x] A stream from the crag down across the terraces to the sea,
+    painted as a path in LDtk. It starts below the crag at (5.5, -3.5)
+    and bends between the trees, so none stands in its bed.
+  - [x] Screenshots, the replay and a run on the Mac.
+  - [ ] A run on the handheld when it is connected.
 - Camera zones, in later commits:
   - [ ] Zones placed in LDtk as rectangles with camera settings, blended
     by distance from their edges as the player walks.

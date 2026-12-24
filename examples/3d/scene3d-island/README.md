@@ -137,9 +137,9 @@ for what each setting costs.
 | File | Contents |
 | --- | --- |
 | `src/lowpoly.tua` | Builds faceted meshes: triangles, cones, boxes, roofs and lumpy blobs colored from a palette image |
-| `src/island.tua` | Builds the island from its level: the ground from the height map and colors, the trees, rocks, cabin, dock and sea pillar where they are placed, the hiker and glider models, hidden colliders, water and the places of the sea glass. Reshapes the island when the level or its images are saved, or the terraces change |
-| `maps/island.json` | The level manifest: the height map and its range, the ground colors by height, the terraces, the water height, and which LDtk objects become which placements |
-| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start and the 5 pieces of sea glass. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing layer paints the trail over the ground, and its Ground layer paints the path |
+| `src/island.tua` | Builds the island from its level: the ground from the height map and colors, the trees, rocks, cabin, dock and sea pillar where they are placed, the hiker and glider models, hidden colliders, water, the stream and the places of the sea glass. Reshapes the island when the level or its images are saved, or the terraces change |
+| `maps/island.json` | The level manifest: the height map and its range, the ground colors by height, the terraces, the stream, the water height, and which LDtk objects become which placements |
+| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start, the 5 pieces of sea glass and the stream's bends. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing layer paints the trail over the ground, and its Ground layer paints the path |
 | `maps/island-height.png` | The island's shape: a 45 × 45 16-bit grayscale height map, one pixel per grid corner, black at −2.4 and white at 10.8 |
 | `maps/island-ground.png` | The trail, painted in its own colors on a transparent 704 × 704 image, 16 pixels to a world unit. The Drawing layer uses it as a tileset |
 | `maps/island-sand.png`, `maps/island-grass.png`, `maps/island-rock.png` | The ground's textures: 32 × 32 grays that repeat seamlessly and darken the band colors with grains, tufts of grass and layers of rock |
@@ -193,6 +193,15 @@ The layer is half transparent in LDtk, so the preview shows the rounded
 path under the cells. The
 [materials guide](../../../docs/features/levels/authoring.md#paint-ground-materials-in-ldtk)
 explains the layer.
+
+A stream runs from a spring below the crag down the east side to the sea.
+It follows the bends of the Stream object in the Objects layer, and the
+manifest's `rivers` block gives its width, depth and banks.
+`Scene3D.heightmap` carves its channel, and the stream falls down a notch
+in each wall it crosses. Drag its bends in LDtk to reroute it, from the
+spring down; the
+[rivers guide](../../../docs/features/levels/authoring.md#run-rivers-along-ldtk-paths)
+explains the settings.
 
 The Drawing layer, which the manifest names in `ldtk.paint`, stamps
 `maps/island-ground.png`, the trail drawn in an image editor, one tile per

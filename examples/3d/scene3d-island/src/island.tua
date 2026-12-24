@@ -106,6 +106,7 @@ local function shape(): SceneHeightfield
     low = level.heightMap.low,
     high = level.heightMap.high,
     terrace = terraceSettings(),
+    rivers = level:rivers(),
   })
 end
 
@@ -574,6 +575,7 @@ export type GroundLayer = {
 export type Island = {
   world: SceneWorld,
   water: SceneWaterSurface,
+  stream: SceneRiverSurface,
   layer: GroundLayer,
   colors: lowpoly.Palette,
   material: SceneDaylightMaterial,
@@ -816,6 +818,7 @@ local function create(): Island
   return {
     world = world,
     water = water,
+    stream = Scene3D.riverSurface(ground:river("stream")),
     layer = layer,
     colors = colors,
     material = material,
@@ -873,6 +876,8 @@ local function reshape(island: Island)
   clear(island.world, island.layer)
   island.layer = fresh
   island.water:setTerrain(field)
+  island.stream:release()
+  island.stream = Scene3D.riverSurface(field:river("stream"))
   island.cabin = cabinPoint(0, 1.2, 0)
   island.glassSpots = glassSpots(island.world)
 end

@@ -843,15 +843,40 @@ local function verifyReshape()
   assert(island.layer ~= shelves)
   follows("hard shelves")
   standing("hard shelves")
+  -- The stream's channel and banks are carved below the shelves. The carve
+  -- follows the smoothed path, which cuts inside each bend, so skip the
+  -- corners within a unit beyond the banks of the drawn path.
+  local stream = require("generated.island.level"):rivers().stream
+  local reach = math.max(stream.width / 2, 0.75) + (stream.bank or 0) + 1
+  local function nearStream(x, z)
+    local points = stream.points
+    for i = 1, #points - 1 do
+      local a, b = points[i], points[i + 1]
+      local ex, ez = b.x - a.x, b.z - a.z
+      local t = ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)
+      t = math.max(0, math.min(1, t))
+      local dx, dz = x - a.x - ex * t, z - a.z - ez * t
+      if dx * dx + dz * dz < reach * reach then
+        return true
+      end
+    end
+    return false
+  end
+  local skipped = 0
   for x = -12, 12 do
     for z = -12, 12 do
       local level = (Island.height(x, z) - 0.3) / 1.2
-      assert(
-        level < 0 or math.abs(level - math.floor(level + 0.5)) < 1e-6,
-        "a corner lies on a shelf at " .. x .. ", " .. z
-      )
+      if nearStream(x, z) then
+        skipped = skipped + 1
+      else
+        assert(
+          level < 0 or math.abs(level - math.floor(level + 0.5)) < 1e-6,
+          "a corner lies on a shelf at " .. x .. ", " .. z
+        )
+      end
     end
   end
+  assert(skipped > 0 and skipped < 80, "the stream crosses the hillside")
 
   -- Settings the heightmap rejects leave the island as it was.
   local kept = island.layer
@@ -889,6 +914,7 @@ local function verifyReshape()
   local slopes = require("tuascene3d").heightmap(level.heightMap.image, {
     low = level.heightMap.low,
     high = level.heightMap.high,
+    rivers = level:rivers(),
   })
   for _, p in ipairs(samples) do
     assert(Island.height(p.x, p.z) == slopes:surface(p.x, p.z), "the slopes match exactly")
