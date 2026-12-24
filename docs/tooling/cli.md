@@ -334,7 +334,7 @@ project whose Objects layer holds Start, Tree and Rock, and adds a
 `builtin = "level"` pipeline writing to `generated/NAME` below the source
 folder. `--terrain` adds `maps/NAME-height.png`, ground colors, water, a
 preview that LDtk shows behind the level, and LDtk layers for painting
-terraces and paths, with the path tiles in `maps/NAME-path.png`. It also adds the generated folder
+terraces and a path material. It also adds the generated folder
 to `.gitignore`. It refuses to overwrite starter files and rejects symlinked
 destinations and overlapping pipeline output directories.
 

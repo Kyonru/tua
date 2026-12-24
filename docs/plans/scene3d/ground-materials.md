@@ -249,8 +249,10 @@ Work list:
     materials the way the shader does. `ground.materialMap` takes a mask
     painted elsewhere instead.
   - [x] The generated module's type, the CLI tests and the authoring docs.
-  - [ ] Whether `tua level new --terrain` gives its Ground layer materials
-    instead of tile rules.
+  - [x] Whether `tua level new --terrain` gives its Ground layer materials
+    instead of tile rules. It does: a `path` material with a rim, so a new
+    project needs no path tileset or rules, and a path can be one cell
+    wide.
 - The island, in one commit:
   - [x] The path from the trail to the south beach becomes a path material
     with a rim, painted as Ground cells. The Ground layer drops its tile

@@ -220,7 +220,8 @@ own commit.
 - `tua level new --terrain` adds an empty Ground layer with path tiles and
   rules for edges and corners. The island's Drawing layer stamps its trail
   image, and its Ground layer paints a path to the south beach with the
-  same tiles.
+  same tiles. Phase 3 of the ground materials plan later replaced both
+  with a path material.
 
 The [ground materials plan](ground-materials.md) continues from here: it
 chooses what covers the ground by rules, and leads to a small planet.

@@ -171,8 +171,6 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   tiles in LDtk's order, over `ground.paint` when there is one, into the
   `ground.png` the game draws. A drawing from any image editor can be a
   tileset, and LDtk and `tua dev` reload it when it changes.
-  `tua level new --terrain` adds an empty Ground layer whose rules lay path
-  tiles, with edges and corners, where Path cells are painted.
 - Texture a Scene3D ground's bands. A band's `texture` repeats over its
   gentle ground and `cliffTexture` over its cliffs and walls, each seen from
   above or from the side by the facet's slope, and their pixels multiply the
@@ -187,7 +185,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   corner or edge tiles. A level manifest's `ground` block names the
   materials, and `ldtk.materials` maps an LDtk IntGrid layer's values to
   them; the importer writes the layer's cells as `materials.png` and its
-  preview draws them as the game does.
+  preview draws them as the game does. `tua level new --terrain` adds an
+  empty Ground layer whose Path cells paint a path material.
 - Wobble the edges between a Scene3D ground's bands and cover parts of a
   band with patches. `wobble` moves the height that chooses each facet's
   band by up to its `height`, in smooth bumps, and a band's `patches` color
@@ -244,8 +243,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   to a world unit. The Terrain page switches between the painted terraces,
   even ones and none, and draws the paint by pixel or by facet.
 - The island example paints its ground in LDtk: a Drawing layer stamps the
-  trail drawn in an image editor, and a Ground layer's rules lay path tiles
-  where Path cells are painted, as on a new path down to the south beach.
+  trail drawn in an image editor, and the Path cells of a Ground layer
+  paint a path material with a rim, as on a new path down to the south
+  beach.
 - Moving, adding or removing a Scene3D model that casts no shadow no longer
   redraws the shadow map.
 - Scene3D capsule and sphere queries skip solids whose bounds lie outside
