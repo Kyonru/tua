@@ -198,11 +198,26 @@ end
 local function groundBands(): { SceneGroundBand }
   local bands: { SceneGroundBand } = {}
   for index, band in ipairs(level.ground.bands) do
+    local patches: { SceneGroundPatch }? = nil
+    if band.patches then
+      local loaded: { SceneGroundPatch } = {}
+      for at, patch in ipairs(band.patches) do
+        loaded[at] = {
+          color = patch.color,
+          share = patch.share,
+          size = patch.size,
+          speckle = patch.speckle,
+          texture = texture(patch.texture),
+        }
+      end
+      patches = loaded
+    end
     bands[index] = {
       top = band.top,
       color = band.color,
       cliff = band.cliff,
       speckle = band.speckle,
+      patches = patches,
       texture = texture(band.texture),
       cliffTexture = texture(band.cliffTexture),
     }
@@ -210,19 +225,21 @@ local function groundBands(): { SceneGroundBand }
   return bands
 end
 
--- The ground's colors by height, lowest first, from maps/island.json. Sand,
--- grass and rock textures shade them, four texture pixels to a unit. Facets
--- steeper than its cliff angle show their band's cliff color and rock, and
--- the paint draws the trail over the gentle ground, pixel by pixel. The
--- importer draws the paint from the Drawing and Ground layers of
--- maps/island.ldtk, and it loads through the asset manager, so saving
--- either recolors the running island.
+-- The ground's colors by height, lowest first, from maps/island.json, with
+-- edges that wobble off the contour lines. Sand, grass and rock textures
+-- shade them, four texture pixels to a unit, and patches of dry grass and
+-- flowers break up the grass. Facets steeper than its cliff angle show
+-- their band's cliff color and rock, and the paint draws the trail over the
+-- gentle ground, pixel by pixel. The importer draws the paint from the
+-- Drawing and Ground layers of maps/island.ldtk, and it loads through the
+-- asset manager, so saving either recolors the running island.
 local GROUND: SceneGroundStyle = {
   bands = groundBands(),
   cliffAngle = level.ground.cliffAngle,
   paint = assets:load("ground.png", decode),
   paintEdges = "pixel",
   texelsPerUnit = level.ground.texelsPerUnit,
+  wobble = level.ground.wobble,
 }
 
 local function pine(mesh: lowpoly.Builder, base: ScenePoint, size: number, turn: number)

@@ -143,6 +143,7 @@ for what each setting costs.
 | `maps/island-ground.png` | The trail, painted in its own colors on a transparent 704 × 704 image, 16 pixels to a world unit. The Drawing layer uses it as a tileset |
 | `maps/island-path.png` | The Ground layer's path tiles, 16 pixels square in the trail's colors: four plain tiles, then two of each edge, outer corner and inner corner |
 | `maps/island-sand.png`, `maps/island-grass.png`, `maps/island-rock.png` | The ground's textures: 32 × 32 grays that repeat seamlessly and darken the band colors with grains, tufts of grass and layers of rock |
+| `maps/island-flowers.png` | The flower patches' texture: the grass color and tufts in full color, with small pink, white and yellow flowers |
 | `src/hiker.tua` | Moves the hiker's character capsule: walking, jumping, gliding, climbing with stamina and swimming. Poses the model on land or aboard and swaps its shadow for a disc |
 | `src/boat.tua` | Drives, steers and floats the boat, and keeps its hull off solids with two swept spheres |
 | `src/wake.tua` | Drops foam marks behind the boat and draws the wake as ribbons on the water |
@@ -167,8 +168,11 @@ grass speckled with meadow, and snow by height, rock and cliff colors on
 facets steeper than 52°, and the trail and path, painted pixel by pixel over
 the gentle ground. Each band's texture shades its color, four texture pixels
 to a world unit: sand grains on the beach, tufts on the grass, and layers of
-rock on the cliffs. Redraw a texture in an image editor, keeping all three
-the same size, and the running game reloads it.
+rock on the cliffs. Redraw a texture in an image editor, keeping them all
+the same size, and the running game reloads it. The band edges wobble off
+the contour lines, and patches of dry grass and of flowers break up the
+grass. The flower patch is white, so its texture alone colors it; change
+the grass color and redraw the flowers to match.
 
 The manifest's `terrace` block steps the ground above the beach into
 shelves 1.2 units apart. The Terrain layer of `maps/island.ldtk` says how

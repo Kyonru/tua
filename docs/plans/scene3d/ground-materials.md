@@ -185,15 +185,25 @@ Work list:
     facets the Lua runtime picks on a small slope.
   - [x] The generated module's type, the CLI tests and the authoring docs.
 - The island, in one commit:
-  - [ ] Wobble the edges between sand and grass and between grass and rock,
+  - [x] Wobble the edges between sand and grass and between grass and rock,
     and add patches of dry grass and of flowers.
   - [ ] Screenshots, the 600-frame replay, a run on the Mac, and a run on
     the handheld when it is connected.
 - Then decide from the island's screenshots:
-  - [ ] Whether the shore needs a rule beyond the lowest band, which
-    already colors the facets at the waterline.
-  - [ ] Whether edges as fine as a texel are worth a shader change, or
-    facet edges suit the low-poly look.
+  - [x] Whether the shore needs a rule beyond the lowest band, which
+    already colors the facets at the waterline. Not now: the water's foam
+    draws the line, and the wobbling wet-sand band leaves darker sand in
+    tongues along it.
+  - [x] Whether edges as fine as a texel are worth a shader change, or
+    facet edges suit the low-poly look. Not now: patch and band edges that
+    follow the facets read as part of the low-poly look. The idea moves to
+    [Later, with evidence](#later-with-evidence).
+
+On the Mac, wobble adds about 2.5 ms to building the island's ground, and
+wobble with the island's patches about 4 ms, measured against the same
+build in one run while other programs loaded the machine. Each corner of
+the noise is worked out once: without that, wobble alone added 8 ms.
+Drawing is unchanged, because the rules only choose facet colors.
 
 ### 3. Paint materials in LDtk
 
@@ -247,6 +257,9 @@ Work list:
   away from the center and gravity toward it.
 - Pre-blended distant ground, if far ground costs too much on the handheld.
 - Mipmapped ground textures, if they shimmer in practice.
+- Two materials at each facet corner with a blend amount, cut by noise
+  snapped to the texture's texels, if a game needs edges finer than its
+  facets.
 
 ## Open questions
 

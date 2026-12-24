@@ -7,12 +7,27 @@
     "bands": [
       { "top": 0.05, "color": "#D1BD94", "texture": "island-sand.png" },
       { "top": 0.55, "color": "#F2DBA3", "texture": "island-sand.png" },
-      { "top": 3.5, "color": "#8FC966", "cliff": "#B8A8A3", "speckle": { "color": "#73B35C", "share": 0.35 }, "texture": "island-grass.png", "cliffTexture": "island-rock.png" },
-      { "top": 7, "color": "#8FC966", "cliff": "#94858F", "speckle": { "color": "#73B35C", "share": 0.35 }, "texture": "island-grass.png", "cliffTexture": "island-rock.png" },
+      {
+        "top": 3.5, "color": "#8FC966", "cliff": "#B8A8A3", "speckle": { "color": "#73B35C", "share": 0.35 },
+        "texture": "island-grass.png", "cliffTexture": "island-rock.png",
+        "patches": [
+          { "color": "#A0C863", "share": 0.2, "size": 6, "speckle": { "color": "#8AB657", "share": 0.35 } },
+          {
+            "color": "#FFFFFF", "share": 0.12, "size": 4, "speckle": { "color": "#CDE3E6", "share": 0.35 },
+            "texture": "island-flowers.png"
+          }
+        ]
+      },
+      {
+        "top": 7, "color": "#8FC966", "cliff": "#94858F", "speckle": { "color": "#73B35C", "share": 0.35 },
+        "texture": "island-grass.png", "cliffTexture": "island-rock.png",
+        "patches": [{ "color": "#A0C863", "share": 0.25, "size": 6, "speckle": { "color": "#8AB657", "share": 0.35 } }]
+      },
       { "color": "#F7F7FF" }
     ],
     "cliffAngle": 52,
-    "texelsPerUnit": 4
+    "texelsPerUnit": 4,
+    "wobble": { "height": 0.35, "size": 5 }
   },
   "terrace": { "step": 1.2, "hardness": 0.6, "base": 0.3 },
   "preview": {},
