@@ -11532,6 +11532,72 @@ fn ldtk_materials_paint_the_ground() {
     }
 }
 
+// A level's ground passes to `Scene3D.groundMesh` as it is, with every
+// field the manifest can give it, and its lists of patches and materials
+// read through their Scene3D types.
+#[test]
+fn a_level_ground_passes_to_ground_mesh() {
+    let dir = TempDir::new("level-ground-mesh");
+    let root = dir.path();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("maps")).unwrap();
+    let config = diagnostic_project_config("source='src'\nout='build'\nmain='main.tua'\n[[asset_pipelines]]\nname='isle'\nbuiltin='level'\ninputs=['maps/*']\noutput='src/generated/isle'\n");
+    fs::write(
+        root.join(CONFIG_FILE),
+        format!("{config}\n[scene3d]\nenabled = true\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("maps/isle.json"),
+        r##"{"version":1,"unitsPerCell":1,"heightMap":{"source":"height.png","min":-2,"max":6},
+        "ground":{"bands":[
+            {"top":1,"color":"#F2DBA3","texture":"dirt.png"},
+            {"color":"#88CC66","cliff":"#B8A8A3","cliffTexture":"dirt.png",
+             "speckle":{"color":"#73B35C","share":0.3},
+             "patches":[{"color":"#A0C863","share":0.2,"size":4,
+               "speckle":{"color":"#8AB657","share":0.3},"texture":"dirt.png"}]}],
+          "cliffAngle":50,"paint":"mask.png","paintEdges":"pixel","texelsPerUnit":4,
+          "wobble":{"height":0.3,"size":4},
+          "materials":[{"name":"path","color":"#D9BE8C","rim":"#A88458","texture":"dirt.png"}],
+          "materialMap":"mask.png"}}"##,
+    )
+    .unwrap();
+    let png = |name: &str, width: u32, height: u32, rgba: &[u8]| {
+        let file = fs::File::create(root.join("maps").join(name)).unwrap();
+        let mut encoder = png::Encoder::new(file, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(rgba)
+            .unwrap();
+    };
+    png("dirt.png", 2, 2, &[200; 16]);
+    png("mask.png", 2, 1, &[255, 0, 0, 255, 0, 0, 0, 0]);
+    let file = fs::File::create(root.join("maps/height.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, 5, 3);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Sixteen);
+    let samples: Vec<u8> = (0..15u16).flat_map(|i| (i * 4369).to_be_bytes()).collect();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&samples)
+        .unwrap();
+    fs::write(
+        root.join("src/main.tua"),
+        "local isle = require('generated.isle.level')\n\nlocal function draw(field: SceneHeightfield): SceneMeshAsset\n  return Scene3D.groundMesh(field, isle.ground)\nend\n\nlocal materials: { SceneGroundMaterial }? = isle.ground.materials\nlocal patches: { SceneGroundPatch }? = isle.ground.bands[2].patches\nprint(draw, assert(materials)[1].color[1], assert(patches)[1].share)\n",
+    )
+    .unwrap();
+    let result = tua().arg("check").current_dir(root).output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
 // Each prefab key the manifest maps to is a field of `level.placed`, placed or
 // not, so a misspelled key fails the type check and names the closest key.
 // `placements` still takes keys known only at run time.

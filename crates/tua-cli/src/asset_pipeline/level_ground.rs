@@ -622,21 +622,19 @@ impl Checked {
             )
         };
         module.push_str("type GroundSpeckle = { color: { number }, share: number }\n");
-        module.push_str(
-            "type GroundPatch = { color: { number }, share: number, size: number, speckle: GroundSpeckle?, texture: any }\n",
-        );
         module.push_str("type GroundWobble = { height: number, size: number }\n");
         module.push_str(
-            "type GroundMaterial = { color: { number }, texture: any, rim: { number }? }\n",
-        );
-        module.push_str(
-            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, patches: { GroundPatch }?, texture: any, cliffTexture: any }\n",
+            "type GroundBand = { top: number?, color: { number }, cliff: { number }?, speckle: GroundSpeckle?, patches: any, texture: any, cliffTexture: any }\n",
         );
         // The field types match Scene3D's ground style exactly, so the table
         // passes to groundMesh. Image paths are typed `any` because plain
-        // Lua projects have no ImageData type to name.
+        // Lua projects have no ImageData type to name. Optional lists of
+        // records, `patches` and `materials`, are `any` too: a table's
+        // fields must match exactly, and Luau never finds an optional list
+        // of the module's records exactly equal to Scene3D's, though the
+        // records are the same.
         module.push_str(
-            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number?, wobble: GroundWobble?, materials: { GroundMaterial }?, materialMap: any } = {\n  bands = {\n",
+            "local ground: { bands: { GroundBand }, cliffAngle: number?, paint: any, paintEdges: (\"pixel\" | \"facet\")?, texelsPerUnit: number?, wobble: GroundWobble?, materials: any, materialMap: any } = {\n  bands = {\n",
         );
         for band in &self.bands {
             module.push_str("    {");

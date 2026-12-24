@@ -187,11 +187,11 @@ end
 -- An image from beside the level module, such as a band's texture, through
 -- the asset manager, so saving it in an image editor or LDtk changes the
 -- running island.
-local function texture(path: string?): ImageData?
-  if path == nil then
-    return nil
+local function texture(image: (string | ImageData)?): ImageData?
+  if type(image) ~= "string" then
+    return image
   end
-  local name = string.match(path, "[^/]+$") or path
+  local name = string.match(image, "[^/]+$") or image
   return assets:load(name, decode)
 end
 
@@ -199,10 +199,13 @@ end
 local function groundBands(): { SceneGroundBand }
   local bands: { SceneGroundBand } = {}
   for index, band in ipairs(level.ground.bands) do
+    -- The level types its lists of patches and materials loosely, so they
+    -- pass to groundMesh as they are; their Scene3D types read them.
+    local listed: { SceneGroundPatch }? = band.patches
     local patches: { SceneGroundPatch }? = nil
-    if band.patches then
+    if listed then
       local loaded: { SceneGroundPatch } = {}
-      for at, patch in ipairs(band.patches) do
+      for at, patch in ipairs(listed) do
         loaded[at] = {
           color = patch.color,
           share = patch.share,
@@ -230,7 +233,7 @@ end
 -- loaded: the path, painted as Path cells on the Ground layer of
 -- maps/island.ldtk.
 local function groundMaterials(): { SceneGroundMaterial }?
-  local materials = level.ground.materials
+  local materials: { SceneGroundMaterial }? = level.ground.materials
   if materials == nil then
     return nil
   end

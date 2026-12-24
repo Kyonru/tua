@@ -334,6 +334,15 @@ patch's `texture` ships like a band's:
 }
 ```
 
+The module types the lists of `patches` and `materials` loosely, so
+`level.ground` passes to `Scene3D.groundMesh` as it is. To read their
+fields in a game, give them their Scene3D types:
+
+```tua
+local patches: { SceneGroundPatch }? = island.ground.bands[2].patches
+local materials: { SceneGroundMaterial }? = island.ground.materials
+```
+
 With `preview`, the importer writes `preview.png` beside the module. It draws
 each facet in the color the game gives it, with its texture, shaded by a light
 from the upper left, with the paint over it, and tints the ground under `water` by its
