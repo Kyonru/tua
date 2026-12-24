@@ -169,17 +169,20 @@ band, as speckle's share does.
 Work list:
 
 - Runtime, in one commit:
-  - [ ] `wobble = { height, size }` on the style: smooth noise moves each
+  - [x] `wobble = { height, size }` on the style: smooth noise moves each
     facet's band choice, and each wall's, up or down by up to `height`, in
     bumps about `size` units across.
-  - [ ] `patches` on a band, each `{ color, texture, share, size }`: smooth
-    noise gives a patch about `share` of the band's gentle ground in blobs
-    about `size` units across. The first patch that covers a facet colors
-    it; speckle colors the rest. A patch without a texture keeps the band's.
-  - [ ] Runtime tests, the surfaces page, records, reference and changelog.
+  - [x] `patches` on a band, each `{ color, speckle, texture, share, size }`:
+    smooth noise gives a patch about `share` of the band's gentle ground in
+    blobs about `size` units across. The first patch that covers a facet
+    colors it, with its own speckle; the band's speckle colors the rest. A
+    patch without a texture keeps the band's. Patches without speckle looked
+    flat beside the speckled grass on the island.
+  - [x] Runtime tests, the surfaces page, records, reference and changelog.
 - Level importer, in one commit:
   - [ ] The `ground` block takes `wobble` and `patches`, and the preview
-    gives facets the same colors the runtime does.
+    gives facets the same colors the runtime does. A unit test holds the
+    facets the Lua runtime picks on a small slope.
   - [ ] The generated module's type, the CLI tests and the authoring docs.
 - The island, in one commit:
   - [ ] Wobble the edges between sand and grass and between grass and rock,

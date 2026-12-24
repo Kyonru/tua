@@ -132,6 +132,7 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `paint?` | `string\|ImageData` | An image stretched over the map. Its opaque pixels color the gentle ground under them. |
 | `paintEdges?` | `"pixel"\|"facet"` | `"pixel"`, the default, draws the paint pixel by pixel over the ground. `"facet"` colors each facet with the pixel under its center. |
 | `texelsPerUnit?` | `number` | Texture pixels along one world unit, for every band's textures. Defaults to 8. |
+| `wobble?` | [`SceneGroundWobble`](#scenegroundwobble) | Moves the edges between bands off the contour lines. |
 
 ## SceneGroundBand {#scenegroundband}
 
@@ -141,6 +142,7 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `color` | `{ number }` | RGB in [0, 1] of the band's gentle facets. |
 | `cliff?` | `{ number }` | RGB of facets steeper than `cliffAngle`. Without it the band keeps `color` on any slope. |
 | `speckle?` | [`SceneGroundSpeckle`](#scenegroundspeckle) | A second color on a share of the gentle facets. |
+| `patches?` | [`{ SceneGroundPatch }`](#scenegroundpatch) | Blobs of other colors on the gentle facets. The first that covers a facet colors it; speckle colors the rest. |
 | `texture?` | `string\|ImageData` | A repeating image whose pixels multiply the colors of the band's gentle and speckled facets. Every texture of a ground has the same size. |
 | `cliffTexture?` | `string\|ImageData` | A repeating image whose pixels multiply the band's cliff and wall colors. Walls without it take `texture`. |
 
@@ -150,6 +152,23 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | --- | --- | --- |
 | `color` | `{ number }` | RGB in [0, 1] of the chosen facets. |
 | `share` | `number` | Fraction of the band's gentle, unpainted facets, from 0 to 1. The same facets on every run and platform. |
+
+## SceneGroundPatch {#scenegroundpatch}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `color` | `{ number }` | RGB in [0, 1] of the patch's facets. |
+| `share` | `number` | Fraction of the band's gentle facets the patch covers, from 0 to 1. The same facets on every run and platform. |
+| `size` | `number` | World units across a typical blob. |
+| `speckle?` | [`SceneGroundSpeckle`](#scenegroundspeckle) | A second color on a share of the patch's facets. The band's speckle stays outside its patches. |
+| `texture?` | `string\|ImageData` | A repeating image for the patch. Defaults to the band's `texture`. |
+
+## SceneGroundWobble {#scenegroundwobble}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `height` | `number` | World units the edges between bands move up or down, at most. |
+| `size` | `number` | World units across a typical bump. |
 
 ## ScenePaintStyle {#scenepaintstyle}
 

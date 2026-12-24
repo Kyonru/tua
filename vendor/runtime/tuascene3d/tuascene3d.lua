@@ -369,13 +369,25 @@
 ---@field color number[] RGB in [0, 1] for the chosen facets
 ---@field share number fraction of the band's gentle facets, from 0 to 1
 
+---@class SceneGroundPatch
+---@field color number[] RGB in [0, 1] of the patch's facets
+---@field share number fraction of the band's gentle facets the patch covers, from 0 to 1
+---@field size number world units across a typical blob
+---@field speckle? SceneGroundSpeckle a second color on a share of the patch's facets
+---@field texture? string|ImageData repeating image for the patch (default: the band's texture)
+
 ---@class SceneGroundBand
 ---@field top? number world height where the band ends; only the last band may leave it out
 ---@field color number[] RGB in [0, 1] of gentle facets
 ---@field cliff? number[] RGB in [0, 1] of facets steeper than cliffAngle (default: no cliff color)
 ---@field speckle? SceneGroundSpeckle
+---@field patches? SceneGroundPatch[] blobs of other colors on the band's gentle ground; the first that covers a facet colors it
 ---@field texture? string|ImageData repeating image whose pixels multiply the band's gentle colors
 ---@field cliffTexture? string|ImageData repeating image whose pixels multiply the band's cliff and wall colors
+
+---@class SceneGroundWobble
+---@field height number world units the band edges move up or down, at most
+---@field size number world units across a typical bump
 
 ---@class SceneGroundStyle
 ---@field bands SceneGroundBand[] height bands from lowest to highest, chosen by each facet's center
@@ -383,6 +395,7 @@
 ---@field paint? string|ImageData image stretched over the map; opaque pixels color the gentle ground under them
 ---@field paintEdges? "pixel"|"facet" "pixel" (default) draws the paint pixel by pixel over the ground; "facet" colors each facet with the pixel under its center
 ---@field texelsPerUnit? number texture pixels along one world unit, the same for every band's textures (default 8)
+---@field wobble? SceneGroundWobble moves band edges off the contour lines (default: none)
 
 ---@class SceneHeightRaster
 ---@field width number

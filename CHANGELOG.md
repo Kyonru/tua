@@ -179,6 +179,11 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   band's colors. `texelsPerUnit` sets their scale for the whole ground.
   A level manifest's `ground` block takes the same fields, copies the
   textures beside the module and draws them in the preview.
+- Wobble the edges between a Scene3D ground's bands and cover parts of a
+  band with patches. `wobble` moves the height that chooses each facet's
+  band by up to its `height`, in smooth bumps, and a band's `patches` color
+  about their `share` of its gentle ground in smooth blobs, each with its
+  own color, speckle and texture, the same on every run and platform.
 - Add `pond:setTerrain(field)`, which has a water surface measure its depths,
   foam and ripples over another heightfield. Under `tua dev`, saving the
   island example's height or paint image now reshapes the running island in

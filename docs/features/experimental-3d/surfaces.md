@@ -285,11 +285,12 @@ world:addTerrain(ground, nil, {
 })
 ```
 
-The bands run from lowest to highest. A facet belongs to the first band whose `top` is above its center, and only the last band may leave out `top`. Within its band, a facet takes:
+The bands run from lowest to highest. A facet belongs to the first band whose `top` is above its center, and only the last band may leave out `top`. [Wobble](#wobble-band-edges-and-add-patches) can move the edges between bands off the contour lines. Within its band, a facet takes:
 
 1. **The band's `cliff` color** when the facet is steeper than `cliffAngle`. The angle is in radians and defaults to π/4, the default walking limit, so by default the ground looks like a cliff where it is too steep to walk up. A band without a cliff color keeps its color on any slope, like a beach or a snowfield.
-2. **The band's `speckle` color** on about `share` of its other facets. The choice depends only on each facet's place in the grid, so every run and every platform speckles the same facets.
-3. **The band's `color`** everywhere else.
+2. **The color of the first of the band's [`patches`](#wobble-band-edges-and-add-patches)** that covers the facet's center.
+3. **The band's `speckle` color** on about `share` of its other facets. The choice depends only on each facet's place in the grid, so every run and every platform speckles the same facets.
+4. **The band's `color`** everywhere else.
 
 The `paint` image draws over every facet that is not a cliff, pixel by pixel. A trail keeps the shape it was painted with instead of following the facets, and pixels with alpha below one half are clear. The daylight shader draws the paint in the same pass as the ground, so it needs no layer of its own. With `paintEdges = "facet"`, a facet takes the painted pixel over its center instead, for paint as chunky as the facets.
 
@@ -298,6 +299,50 @@ The `paint` image draws over every facet that is not a cliff, pixel by pixel. A 
 Paint trails, fields and plazas on a transparent PNG in the exact colors to draw. The image stretches over the whole map, whatever its size, so it can hold as much detail as you paint into it. Paint much finer than the camera shows can shimmer as the camera moves: from its usual distance, the island's camera shows about four pixels of paint to a world unit. The island paints its trail at 16 pixels to a unit, so the soft rim and pebbles keep their shape when the camera comes close, and the pebbles stay sparse so they do not crowd into noise from afar. Paint skips steep facets, so a trail can cross a crag without coloring its walls. `paint` is image data or a path; the constructor reads a path and releases it.
 
 A [level manifest](../levels/authoring.md#color-the-ground-and-preview-it-in-ldtk) can hold the same style as JSON, hand it to the game as `level.ground`, and draw it into a top-down preview to place objects over in LDtk. Its paint can also be [drawn in LDtk tile layers](../levels/authoring.md#paint-the-grounds-texture-in-ldtk), where LDtk's rules lay a path's edges and corners as you paint its cells.
+
+#### Wobble band edges and add patches
+
+Bands meet along contour lines, which look ruled on gentle ground. `wobble` moves the height that chooses each facet's band up or down by up to `height` world units, in smooth bumps about `size` units across, so sand reaches up a beach in tongues and grass reaches down between them. A terrace wall takes the band at the top of its shelf, with the wobble at the wall.
+
+A band's `patches` cover parts of its gentle ground in other colors, in smooth blobs, such as dry grass, flower meadows or darker sand. A patch covers about `share` of the band, in blobs about `size` world units across. The first patch that covers a facet's center colors it, so a second patch covers its share of what the first leaves. A band's speckle colors the facets outside its patches, and a patch can have a `speckle` of its own. A patch keeps the band's texture unless it names its own `texture`, and patches leave cliffs alone:
+
+```tua
+local GROUND: SceneGroundStyle = {
+  bands = {
+    {
+      top = 0.55,
+      color = { 0.95, 0.86, 0.64 },
+    },
+    {
+      top = 7,
+      color = { 0.56, 0.79, 0.40 },
+      cliff = { 0.58, 0.52, 0.56 },
+      patches = {
+        {
+          color = { 0.74, 0.78, 0.44 },
+          share = 0.25,
+          size = 6,
+          speckle = {
+            color = { 0.66, 0.72, 0.40 },
+            share = 0.35,
+          },
+        },
+        {
+          color = { 0.86, 0.66, 0.74 },
+          share = 0.08,
+          size = 2,
+        },
+      },
+    },
+  },
+  wobble = {
+    height = 0.6,
+    size = 5,
+  },
+}
+```
+
+Like speckle, wobble and patches depend only on each facet's place, so every run and every platform draws the same edges and blobs. A patch's share holds over a large band; a small band may show a little more or less.
 
 #### Texture the bands
 
@@ -329,7 +374,7 @@ Textures and paint draw where the ground is a part of a daylight model. Drawn wi
 
 #### Cost
 
-The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Each facet's palette texel tells the daylight shader its texture and whether paint may cover it, so textures and paint add no vertices, and cost at most two texture reads for each pixel of ground. The mesh owns the palette, texture and paint images it creates, and `mesh:release()` releases them.
+The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Wobble and patches add a few milliseconds to that, because each corner of their noise is worked out once and shared by the facets around it. Each facet's palette texel tells the daylight shader its texture and whether paint may cover it, so textures and paint add no vertices, and cost at most two texture reads for each pixel of ground. The mesh owns the palette, texture and paint images it creates, and `mesh:release()` releases them.
 
 ### Reshape the ground while the game runs
 

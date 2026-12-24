@@ -701,6 +701,147 @@ do
   end
   assert(rowsMixed == 40 and columnsMixed == 40, "speckle mixes every row and column")
 
+  -- A patch covers about its share of a band's gentle ground in blobs, the
+  -- same facets each time. A second patch covers its share of what the
+  -- first leaves. A patch keeps the band's texture unless it names its own.
+  local DRY, FLOWERS = { 0.8, 0.7, 0.4 }, { 0.9, 0.5, 0.7 }
+  local wide = scene.heightfield({
+    originX = -60,
+    originZ = -60,
+    spacingX = 1,
+    spacingZ = 1,
+    cellsX = 120,
+    cellsZ = 120,
+  }, function()
+    return 2
+  end)
+  local patched = {
+    bands = {
+      {
+        color = GRASS,
+        texture = SANDY,
+        patches = {
+          { color = DRY, share = 0.3, size = 6 },
+          { color = FLOWERS, share = 0.3, size = 3, texture = STONY },
+        },
+      },
+    },
+  }
+  local patchedAsset = scene.groundMesh(wide, patched)
+  local patchColors = facetColors(patchedAsset)
+  local patchAgain = facetColors(scene.groundMesh(wide, patched))
+  local patchCodes = facetCodes(patchedAsset)
+  local function kind(color)
+    if same(color, DRY) then
+      return "dry"
+    elseif same(color, FLOWERS) then
+      return "flowers"
+    end
+    assert(same(color, GRASS), "a facet is grass or in a patch")
+    return "grass"
+  end
+  local dry, flowers, alike = 0, 0, 0
+  for index, color in ipairs(patchColors) do
+    assert(same(color, patchAgain[index]), "patches repeat exactly")
+    local name = kind(color)
+    if name == "dry" then
+      dry = dry + 1
+    elseif name == "flowers" then
+      flowers = flowers + 1
+    end
+    local expected = name == "flowers" and 2 or 1
+    assert(patchCodes[index] == expected, "a patch facet has code " .. patchCodes[index])
+    -- The same half of the next cell along X.
+    local column = math.floor((index - 1) / 2) % 120
+    if column < 119 and kind(patchColors[index + 2]) == name then
+      alike = alike + 1
+    end
+  end
+  local total = #patchColors
+  assert(math.abs(dry / total - 0.3) < 0.05, "dry share " .. dry / total)
+  assert(math.abs(flowers / total - 0.21) < 0.05, "flower share " .. flowers / total)
+  -- Facets scattered in these shares would match their neighbor about two
+  -- times in five; blobs match it far more often.
+  local pairsAlong = total - 240
+  assert(alike / pairsAlong > 0.7, "patches form blobs: " .. alike / pairsAlong)
+
+  -- Patches leave cliffs alone, a share of 1 covers the rest, and a share
+  -- of 0 covers nothing.
+  local everywhere = { { color = DRY, share = 1, size = 2 } }
+  local covered = facetColors(scene.groundMesh(strip, {
+    bands = {
+      { top = 1, color = SAND, patches = everywhere },
+      { top = 4, color = GRASS, cliff = ROCK, patches = everywhere },
+      { color = SNOW, patches = { { color = DRY, share = 0, size = 2 } } },
+    },
+  }))
+  for index, color in ipairs(covered) do
+    local expected = index == 5 and ROCK or index == 6 and SNOW or DRY
+    assert(same(color, expected), "facet " .. index .. " under patches")
+  end
+  -- A patch speckles with its own speckle, not its band's.
+  local speckledPatch = {
+    {
+      color = DRY,
+      share = 1,
+      size = 2,
+      speckle = {
+        color = FLOWERS,
+        share = 1,
+      },
+    },
+  }
+  covered = facetColors(scene.groundMesh(strip, {
+    bands = {
+      { top = 1, color = SAND, speckle = { color = SNOW, share = 1 }, patches = speckledPatch },
+      { top = 4, color = GRASS, cliff = ROCK, patches = speckledPatch },
+      { color = SNOW },
+    },
+  }))
+  for index, color in ipairs(covered) do
+    local expected = index == 5 and ROCK or index == 6 and SNOW or FLOWERS
+    assert(same(color, expected), "facet " .. index .. " under speckled patches")
+  end
+
+  -- Wobble moves band edges off the contour lines by up to its height. On a
+  -- slope rising 0.1 a unit along X, sand ends at x = 0 without it, and
+  -- within ten units of 0 with a height of 1.
+  local slope = scene.heightfield({
+    originX = -80,
+    originZ = -20,
+    spacingX = 1,
+    spacingZ = 1,
+    cellsX = 160,
+    cellsZ = 40,
+  }, function(x)
+    return x / 10
+  end)
+  local function reach(wobble)
+    local wobbled = scene.groundMesh(slope, {
+      bands = { { top = 0, color = SAND }, { color = GRASS } },
+      wobble = wobble,
+    })
+    local rows = wobbled.buffer.rows
+    local sandMost, grassLeast = -math.huge, math.huge
+    for index, color in ipairs(facetColors(wobbled)) do
+      local first = (index - 1) * 3 + 1
+      local x = (rows[first][1] + rows[first + 1][1] + rows[first + 2][1]) / 3
+      if same(color, SAND) then
+        sandMost = math.max(sandMost, x)
+      else
+        grassLeast = math.min(grassLeast, x)
+      end
+    end
+    return sandMost, grassLeast
+  end
+  local sandMost, grassLeast = reach(nil)
+  assert(sandMost < 0 and grassLeast > 0, "without wobble the edge is a contour")
+  local stillSand, stillGrass = reach({ height = 0, size = 2 })
+  assert(stillSand == sandMost and stillGrass == grassLeast, "a height of 0 moves nothing")
+  sandMost, grassLeast = reach({ height = 1, size = 2 })
+  assert(sandMost > 3 and sandMost < 10, "sand reaches up to x = " .. sandMost)
+  assert(grassLeast < -3 and grassLeast > -10, "grass reaches down to x = " .. grassLeast)
+
   -- Releasing the mesh releases the palette it made.
   local palette = asset.palette
   asset:release()
@@ -726,6 +867,26 @@ do
   rejects(strip, { bands = bands, paintEdges = "round" }, "paintEdges")
   rejects(strip, { bands = bands, texelsPerUnit = 0 }, "texelsPerUnit")
   rejects(strip, { bands = { { color = SAND, texture = 7 } } }, "bands[1].texture")
+  rejects(strip, { bands = bands, wobble = 1 }, "wobble needs a height and a size")
+  rejects(strip, { bands = bands, wobble = { height = -1, size = 1 } }, "wobble.height")
+  rejects(strip, { bands = bands, wobble = { height = 1, size = 0 } }, "wobble.size")
+  rejects(strip, { bands = { { color = SAND, patches = 1 } } }, "bands[1].patches must be a list")
+  local function patch(fields)
+    local entry = { color = SNOW, share = 0.5, size = 1 }
+    for key, value in pairs(fields) do
+      entry[key] = value
+    end
+    return { bands = { { color = SAND, patches = { entry } } } }
+  end
+  rejects(strip, patch({ color = 1 }), "bands[1].patches[1].color")
+  rejects(strip, patch({ share = 2 }), "bands[1].patches[1].share must be from 0 to 1")
+  rejects(strip, patch({ size = 0 }), "bands[1].patches[1].size must be a positive number")
+  rejects(strip, patch({ texture = 7 }), "bands[1].patches[1].texture")
+  rejects(
+    strip,
+    patch({ speckle = { color = SNOW, share = 2 } }),
+    "bands[1].patches[1].speckle.share must be from 0 to 1"
+  )
   local mixed = {
     color = GRASS,
     cliff = ROCK,

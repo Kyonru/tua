@@ -545,8 +545,85 @@ end
 
 -- Ground styling. Each facet takes one flat color: the cliff color of the
 -- height band under its center when it is steeper than cliffAngle, else a
--- painted pixel, else the band's speckle or base color. A band's textures
+-- painted pixel, else a patch's color, else the band's speckle or base
+-- color. Wobble moves the height that chooses the band. A band's textures
 -- shade those colors, pixel by pixel, where the ground is drawn lit.
+
+-- A repeatable value in [0, 1) for each facet. Squaring modulo a prime
+-- below 2^26 stays exact in doubles, so every platform picks the same
+-- facets, and the squares break up the rows a linear hash would leave.
+local PRIME = 67108859
+local function speckle(i, j, half)
+  local h = (i * 7919 + j * 104729 + half * 15485863 + 1) % PRIME
+  for _ = 1, 3 do
+    h = (h * h + 12345) % PRIME
+  end
+  return h / PRIME
+end
+
+-- Smooth noise in [0, 1]: a repeatable value at each corner of a lattice
+-- `size` units apart, blended between corners. Each layer is its own
+-- pattern. Facets roll on layers from 0 up, so noise uses negative ones:
+-- one for wobble, three for the sample below, and 64 for each band's
+-- patches.
+local WOBBLE_LAYER, SAMPLE_LAYER, PATCH_LAYER = -1, -2, -5
+
+-- A layer's corner values, each hashed once. Many facets share a corner.
+local function lattice(layer)
+  local rows = {}
+  return function(i, j)
+    local row = rows[i]
+    if not row then
+      row = {}
+      rows[i] = row
+    end
+    local value = row[j]
+    if not value then
+      value = speckle(i, j, layer)
+      row[j] = value
+    end
+    return value
+  end
+end
+
+local function smooth(x, z, size, corner)
+  local gx, gz = x / size, z / size
+  local i, j = math.floor(gx), math.floor(gz)
+  local fx, fz = gx - i, gz - j
+  local sx, sz = fx * fx * (3 - 2 * fx), fz * fz * (3 - 2 * fz)
+  local a, b = corner(i, j), corner(i + 1, j)
+  local c, d = corner(i, j + 1), corner(i + 1, j + 1)
+  local near = a + (b - a) * sx
+  local far = c + (d - c) * sx
+  return near + (far - near) * sz
+end
+
+-- Smooth noise bunches around one half, so a share of it is measured
+-- against a sorted sample of the noise itself, one point in each of 64 x 64
+-- lattice cells. `noiseBelow(share)` is the value under which that share of
+-- the sample lies.
+local SAMPLE = 64
+local sample
+local function noiseBelow(share)
+  if share <= 0 then
+    return -1
+  elseif share >= 1 then
+    return 2
+  end
+  if not sample then
+    sample = {}
+    local corner = lattice(SAMPLE_LAYER)
+    for j = 0, SAMPLE - 1 do
+      for i = 0, SAMPLE - 1 do
+        local x = i + speckle(i, j, SAMPLE_LAYER - 1)
+        local z = j + speckle(i, j, SAMPLE_LAYER - 2)
+        sample[#sample + 1] = smooth(x, z, 1, corner)
+      end
+    end
+    table.sort(sample)
+  end
+  return sample[math.floor(share * SAMPLE * SAMPLE) + 1]
+end
 
 local function checkColor(color, name)
   assert(type(color) == "table", name .. " needs RGB channels in [0, 1]")
@@ -558,6 +635,26 @@ local function checkColor(color, name)
     )
   end
   return { color[1], color[2], color[3] }
+end
+
+local function checkTexture(texture, name)
+  assert(
+    texture == nil
+      or type(texture) == "string"
+      or isRecord(texture) and type(texture.getPixel) == "function",
+    name .. " expects an image path or image data"
+  )
+  return texture
+end
+
+local function checkSpeckle(speckle, name)
+  if speckle == nil then
+    return nil, nil
+  end
+  assert(type(speckle) == "table", name .. ".speckle needs a color and a share")
+  local share = speckle.share
+  assert(finite(share) and share >= 0 and share <= 1, name .. ".speckle.share must be from 0 to 1")
+  return checkColor(speckle.color, name .. ".speckle.color"), share
 end
 
 local function checkBands(bands)
@@ -579,41 +676,34 @@ local function checkBands(bands)
     if band.cliff ~= nil then
       entry.cliff = checkColor(band.cliff, name .. ".cliff")
     end
-    for _, key in ipairs({ "texture", "cliffTexture" }) do
-      local texture = band[key]
-      assert(
-        texture == nil
-          or type(texture) == "string"
-          or isRecord(texture) and type(texture.getPixel) == "function",
-        name .. "." .. key .. " expects an image path or image data"
-      )
-      entry[key] = texture
-    end
-    local speckle = band.speckle
-    if speckle ~= nil then
-      assert(type(speckle) == "table", name .. ".speckle needs a color and a share")
-      entry.speckle = checkColor(speckle.color, name .. ".speckle.color")
-      entry.share = speckle.share
-      assert(
-        finite(entry.share) and entry.share >= 0 and entry.share <= 1,
-        name .. ".speckle.share must be from 0 to 1"
-      )
+    entry.texture = checkTexture(band.texture, name .. ".texture")
+    entry.cliffTexture = checkTexture(band.cliffTexture, name .. ".cliffTexture")
+    entry.speckle, entry.share = checkSpeckle(band.speckle, name)
+    local patches = band.patches
+    if patches ~= nil then
+      assert(type(patches) == "table", name .. ".patches must be a list of patches")
+      entry.patches = {}
+      for at, patch in ipairs(patches) do
+        local what = name .. ".patches[" .. at .. "]"
+        assert(type(patch) == "table", what .. " needs a color, a share and a size")
+        local share, size = patch.share, patch.size
+        assert(finite(share) and share >= 0 and share <= 1, what .. ".share must be from 0 to 1")
+        assert(finite(size) and size > 0, what .. ".size must be a positive number")
+        local speckle, speckleShare = checkSpeckle(patch.speckle, what)
+        entry.patches[at] = {
+          color = checkColor(patch.color, what .. ".color"),
+          speckle = speckle,
+          share = speckleShare,
+          texture = checkTexture(patch.texture, what .. ".texture"),
+          below = noiseBelow(share),
+          size = size,
+          corner = lattice(PATCH_LAYER - 64 * (index - 1) - (at - 1)),
+        }
+      end
     end
     checked[index] = entry
   end
   return checked
-end
-
--- A repeatable value in [0, 1) for each facet. Squaring modulo a prime
--- below 2^26 stays exact in doubles, so every platform picks the same
--- facets, and the squares break up the rows a linear hash would leave.
-local PRIME = 67108859
-local function speckle(i, j, half)
-  local h = (i * 7919 + j * 104729 + half * 15485863 + 1) % PRIME
-  for _ = 1, 3 do
-    h = (h * h + 12345) % PRIME
-  end
-  return h / PRIME
 end
 
 local function lerpCorner(p, q, t, h)
@@ -815,6 +905,18 @@ local function ground(field, style)
     texels = 8
   end
   assert(finite(texels) and texels > 0, "groundMesh texelsPerUnit must be a positive number")
+  local wobble = style.wobble
+  if wobble ~= nil then
+    assert(type(wobble) == "table", "groundMesh wobble needs a height and a size")
+    assert(
+      finite(wobble.height) and wobble.height >= 0,
+      "groundMesh wobble.height must be a number of at least 0"
+    )
+    assert(
+      finite(wobble.size) and wobble.size > 0,
+      "groundMesh wobble.size must be a positive number"
+    )
+  end
   local paint = style.paint
   assert(
     paint == nil
@@ -879,6 +981,12 @@ local function ground(field, style)
     local name = "groundMesh bands[" .. index .. "]"
     band.tile = tile(band.texture, name .. ".texture")
     band.cliffTile = tile(band.cliffTexture, name .. ".cliffTexture")
+    for at, patch in ipairs(band.patches or {}) do
+      patch.tile = band.tile
+      if patch.texture ~= nil then
+        patch.tile = tile(patch.texture, name .. ".patches[" .. at .. "].texture")
+      end
+    end
   end
 
   -- The paint stretches over the painted grid, which a terraced field keeps
@@ -911,13 +1019,27 @@ local function ground(field, style)
     return index
   end
 
-  local function bandAt(y)
+  -- The band of a height at a place, with the wobble there added to it.
+  local wobbleCorner = lattice(WOBBLE_LAYER)
+  local function bandAt(y, x, z)
+    if wobble then
+      y = y + (smooth(x, z, wobble.size, wobbleCorner) * 2 - 1) * wobble.height
+    end
     for _, candidate in ipairs(bands) do
       if y < candidate.top then
         return candidate
       end
     end
     return bands[#bands]
+  end
+
+  local function patchAt(band, x, z)
+    for _, patch in ipairs(band.patches or {}) do
+      if smooth(x, z, patch.size, patch.corner) < patch.below then
+        return patch
+      end
+    end
+    return nil
   end
 
   local facets = {}
@@ -933,9 +1055,10 @@ local function ground(field, style)
   end
 
   -- A facet takes its band's cliff color and texture when steep, else the
-  -- paint under its center (unless the paint draws by pixel), else its
-  -- speckle or band color with the band's texture. Pixel paint may draw
-  -- over every facet that is not a cliff.
+  -- paint under its center (unless the paint draws by pixel), else the
+  -- speckle or color and texture of the first patch that covers its center,
+  -- or of its band. Pixel paint may draw over every facet that is not a
+  -- cliff.
   local function facet(roll, a, b, c)
     local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
     local vx, vy, vz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -949,7 +1072,7 @@ local function ground(field, style)
     end
     nx, ny, nz = nx / length, ny / length, nz / length
     local mx, my, mz = (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3, (a[3] + b[3] + c[3]) / 3
-    local band = bandAt(my)
+    local band = bandAt(my, mx, mz)
     if band.cliff and ny < steep then
       push(band.cliff, band.cliffTile, nx, ny, nz, a, b, c)
       return
@@ -964,18 +1087,19 @@ local function ground(field, style)
         return
       end
     end
-    local color = band.color
-    if band.speckle and roll < band.share then
-      color = band.speckle
+    local material = patchAt(band, mx, mz) or band
+    local color = material.color
+    if material.speckle and roll < material.share then
+      color = material.speckle
     end
-    push(color, band.tile + (byPixel and PAINTABLE or 0), nx, ny, nz, a, b, c)
+    push(color, material.tile + (byPixel and PAINTABLE or 0), nx, ny, nz, a, b, c)
   end
 
   -- A wall takes the cliff color of the band of the shelf above it, or a
   -- darker band color, alternately darker from shelf to shelf like layers
   -- of rock.
   local function wall(top, k, normal, a, b, c, d)
-    local band = bandAt(top - 1e-6)
+    local band = bandAt(top - 1e-6, (a[1] + c[1]) / 2, (a[3] + c[3]) / 2)
     local rock = band.cliff or shade(band.color, 0.8)
     if k % 2 == 1 then
       rock = shade(rock, 0.88)
