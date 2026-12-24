@@ -103,6 +103,39 @@ own commit.
 - Measure drawing the island's ground on the Mac and the handheld against
   the paint layer it replaces.
 
+Work list:
+
+- Runtime, in one commit:
+  - [x] `tuascene3d_heightfield.lua`: `texture`, `cliffTexture` and
+    `texelsPerUnit`; a material code in each palette texel's alpha; the
+    paint layer removed.
+  - [x] `tuascene3d.lua`: the palette with codes, the textures packed into
+    one strip, the paint image, and releasing them.
+  - [ ] `tuascene3d_daylight.lua`: decode the code in the lit shader, sample
+    the texture from above or from the side by the facet's normal, draw
+    paint in the same pass, skip the alpha test for the ground, and stop
+    masking the ground's shadow. Drop the paint part from `Sun:add`, and
+    send the ground's images and numbers for each part in `Sun:draw`.
+  - [ ] Tests: the plain-Lua fixture checks codes, the strip and errors; the
+    LÖVE fixture checks a texture and paint drawn in one pass.
+  - [ ] Docs: "Color the ground" in `surfaces.md`, `SceneGroundBand` and
+    `SceneGroundStyle` in `records/world.md`, the `groundMesh` row in
+    `reference.md`, and the changelog.
+- Level importer, in one commit:
+  - [ ] The `ground` block takes texture paths and `texelsPerUnit`, checks
+    that the textures are declared inputs of one size, and copies them
+    beside the module.
+  - [ ] The preview draws the textures.
+  - [ ] The generated module's type, the CLI tests and the authoring docs.
+- The island, in one commit:
+  - [ ] Original sand, grass and rock textures, drawn by a script.
+  - [ ] Choose `texelsPerUnit` from screenshots at the usual camera
+    distance and close up.
+  - [ ] The 600-frame replay, a run on the Mac, and a run on the handheld
+    when it is connected.
+  - [ ] Time drawing the ground before and after on the Mac, and on the
+    handheld when it is connected.
+
 ### 2. More rules
 
 - Band edges wobble with noise instead of following contour lines.
