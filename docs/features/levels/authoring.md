@@ -301,9 +301,21 @@ paint image in the pipeline inputs, like the height map:
 local ground = Scene3D.groundMesh(field, island.ground)
 ```
 
+A band can also name a `texture` and a `cliffTexture`, and the style a
+`texelsPerUnit`, as in
+[Texture the bands](../experimental-3d/surfaces.md#texture-the-bands). The
+importer copies each texture beside the module under its own name, so a
+texture cannot be called `ground.png`, `height.png` or the name of another
+file the level writes. Declare the textures in the pipeline inputs, and give
+them all one size:
+
+```json
+{ "top": 7, "color": "#8FC966", "cliff": "#94858F", "texture": "grass.png", "cliffTexture": "rock.png" }
+```
+
 With `preview`, the importer writes `preview.png` beside the module. It draws
-each facet in the color the game gives it, shaded by a light from the upper
-left, with the paint over it, and tints the ground under `water` by its
+each facet in the color the game gives it, with its texture, shaded by a light
+from the upper left, with the paint over it, and tints the ground under `water` by its
 depth, with a light line where water meets land. With a terrace, it cuts the
 facets into shelves as the game does and draws a line along the top of each
 wall, fainter for lower walls. Without a `ground` style, it shows sand just
@@ -468,7 +480,7 @@ record with numeric `x` and `z` fields. It also exports the `Placement` and
 | `level:placements(prefab: string)` | The same array as `level.placed`, for a key known only at run time. | An unknown prefab yields an empty array. |
 | `level:corner(column: number, row: number)` | A record with numeric `x`, `y` and `z`. | Accepts integer columns 0 through width and rows 0 through height, inclusive. Invalid indices raise an error, and so does a level whose heights are a PNG. |
 | `level.heightMap` | With a PNG height map, a record with the image's `image` path and its `low` and `high` world heights; otherwise nil. | Load the image with `Scene3D.heightmap`. |
-| `level.ground` | With a `ground` style, a style for `Scene3D.groundMesh`; otherwise nil. | Colors are RGB numbers from 0 to 1 and `cliffAngle` is in radians. |
+| `level.ground` | With a `ground` style, a style for `Scene3D.groundMesh`; otherwise nil. | Colors are RGB numbers from 0 to 1, `cliffAngle` is in radians, and textures are paths beside the module. |
 | `level.water` | The manifest's `water` height, or nil. | — |
 | `level:path(name: string)` | Path with numeric `length` in horizontal world units and a `sampleDistance` method. | An unknown name raises an error. Consecutive duplicate waypoints collapse during baking. At least two distinct points must remain. |
 | `path:sampleDistance(distance: number)` | Two XZ records, position followed by unit tangent. | Clamps to the endpoints. An exact interior bend uses the outgoing tangent. The final endpoint uses the last segment’s tangent. |

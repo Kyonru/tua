@@ -169,7 +169,7 @@ fn resolve_grid(level: &mut Level, corners: Option<(usize, usize)>) -> Result<()
 
 /// The generated module, the palette legend, the report, and the files to
 /// write beside the module by name.
-type Baked = (String, String, String, Vec<(&'static str, Extra)>);
+type Baked = (String, String, String, Vec<(String, Extra)>);
 
 fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String> {
     let mut level: Level = serde_json::from_slice(source).map_err(|e| e.to_string())?;
@@ -257,7 +257,7 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
     };
     let mut extras = Vec::new();
     if let Some(image) = &level.height_image {
-        extras.push(("height.png", Extra::Copy(image.path.clone())));
+        extras.push(("height.png".to_string(), Extra::Copy(image.path.clone())));
     }
     let painted = level.terrain.take();
     let terrace = match level.terrace.take() {
@@ -266,7 +266,7 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
                 terrace.check(level.height_image.as_ref(), painted, root, inputs)?;
             checked.describe(&mut report);
             if let Some(map) = map {
-                extras.push(("hardness.png", map));
+                extras.push(("hardness.png".to_string(), map));
             }
             Some(checked)
         }
@@ -280,7 +280,7 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
     match (&layered, base) {
         (Some(paint), _) => {
             let image = paint.image();
-            extras.push(("ground.png", Extra::Bytes(image.png()?)));
+            extras.push(("ground.png".to_string(), Extra::Bytes(image.png()?)));
             let over = base_name.map_or(String::new(), |name| format!(" over {name}"));
             writeln!(
                 report,
@@ -290,10 +290,18 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
             .unwrap();
         }
         (None, Some(path)) => {
-            extras.push(("ground.png", Extra::Copy(path.to_path_buf())));
+            extras.push(("ground.png".to_string(), Extra::Copy(path.to_path_buf())));
             writeln!(report, "ground paint: {}", base_name.unwrap()).unwrap();
         }
         (None, None) => {}
+    }
+    if let Some(style) = &style {
+        for texture in style.textures() {
+            extras.push((texture.name.clone(), Extra::Copy(texture.path.clone())));
+        }
+        if let Some(line) = style.describe_textures() {
+            writeln!(report, "{line}").unwrap();
+        }
     }
     if let Some(preview) = level.preview.take() {
         let per_cell =
@@ -336,7 +344,7 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
             level.height as usize * per_cell
         )
         .unwrap();
-        extras.push(("preview.png", Extra::Bytes(image)));
+        extras.push(("preview.png".to_string(), Extra::Bytes(image)));
     }
     if let (Some(style), Some(paint)) = (&mut style, layered) {
         style.set_paint(paint);
@@ -544,11 +552,11 @@ pub(super) fn execute(
     let mut outputs = vec!["level.tua".into(), "level-info.txt".into()];
     for (name, extra) in extras {
         let written = match extra {
-            Extra::Copy(path) => fs::copy(&path, output.join(name)).map(|_| ()),
-            Extra::Bytes(bytes) => fs::write(output.join(name), bytes),
+            Extra::Copy(path) => fs::copy(&path, output.join(&name)).map(|_| ()),
+            Extra::Bytes(bytes) => fs::write(output.join(&name), bytes),
         };
         written.map_err(|e| fail(e.to_string()))?;
-        outputs.push(name.into());
+        outputs.push(name);
     }
     if !legend.is_empty() {
         fs::write(output.join("palette.txt"), legend).map_err(|e| fail(e.to_string()))?;
@@ -681,7 +689,7 @@ mod tests {
         // the world origin. The heights stay in the image.
         let (module, _, report, extras) = bake(&manifest(json!({})), &root, &inputs).unwrap();
         assert!(
-            matches!(extras.as_slice(), [("height.png", super::Extra::Copy(path))] if *path == deep),
+            matches!(extras.as_slice(), [(name, super::Extra::Copy(path))] if name == "height.png" && *path == deep),
             "{extras:?}"
         );
         assert!(module.contains("local width, height = 2, 1"), "{module}");
@@ -798,7 +806,7 @@ mod tests {
         );
         assert!(report.contains("terrace hardness: hard.png"), "{report}");
         assert!(
-            matches!(extras.as_slice(), [_, ("hardness.png", super::Extra::Copy(path))] if *path == hard),
+            matches!(extras.as_slice(), [_, (name, super::Extra::Copy(path))] if name == "hardness.png" && *path == hard),
             "{extras:?}"
         );
 
@@ -837,6 +845,89 @@ mod tests {
         });
         let err = bake(&serde_json::to_vec(&flat).unwrap(), &root, &inputs).unwrap_err();
         assert!(err.contains("terrace needs a PNG heightMap"), "{err}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // Ground textures ship beside the module under their own names, once
+    // each, and the generated style names them by path.
+    #[test]
+    fn ground_textures_ship_beside_the_module() {
+        let root = std::env::temp_dir().join(format!("tua-level-texture-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let [grass, rock, large, ground, stray] = [
+            "grass.png",
+            "rock.png",
+            "large.png",
+            "ground.png",
+            "stray.png",
+        ]
+        .map(|n| root.join(n));
+        for path in [&grass, &rock, &ground, &stray] {
+            gray_png(path, 2, png::BitDepth::Eight, &[255, 200, 200, 255]);
+        }
+        gray_png(&large, 3, png::BitDepth::Eight, &[255; 9]);
+        let inputs = [grass.clone(), rock.clone(), large.clone(), ground.clone()];
+        let manifest = |ground: serde_json::Value| {
+            serde_json::to_vec(&json!({
+                "version": 1, "width": 1, "height": 1, "unitsPerCell": 1,
+                "ground": ground,
+            }))
+            .unwrap()
+        };
+        let band = |texture: &str, cliff: &str| json!({"color": "#88CC66", "cliff": "#999999", "texture": texture, "cliffTexture": cliff});
+
+        let (module, _, report, extras) = bake(
+            &manifest(json!({
+                "bands": [{"top": 1, "color": "#FFDDAA", "texture": "grass.png"}, band("grass.png", "rock.png")],
+                "texelsPerUnit": 4,
+            })),
+            &root,
+            &inputs,
+        )
+        .unwrap();
+        let names: Vec<&str> = extras.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["grass.png", "rock.png"]);
+        assert!(
+            matches!(&extras[1].1, super::Extra::Copy(path) if *path == rock),
+            "{extras:?}"
+        );
+        assert!(
+            module.contains("{ top = 1, color = { 1, 0.8666666666666667, 0.6666666666666666 }, texture = here .. \"/grass.png\", },"),
+            "{module}"
+        );
+        assert!(
+            module.contains(
+                "texture = here .. \"/grass.png\", cliffTexture = here .. \"/rock.png\", },"
+            ),
+            "{module}"
+        );
+        assert!(module.contains("  texelsPerUnit = 4,\n}"), "{module}");
+        assert!(
+            report.contains("ground textures: grass.png, rock.png, 2 x 2 pixels, 4 per world unit"),
+            "{report}"
+        );
+
+        for (ground, message) in [
+            (
+                json!({"bands": [band("grass.png", "large.png")]}),
+                "ground.bands[1].cliffTexture is 3 x 3 pixels; every ground texture must be 2 x 2, the size of the first",
+            ),
+            (
+                json!({"bands": [band("stray.png", "rock.png")]}),
+                "ground.bands[1].texture: declare \"stray.png\" in pipeline inputs",
+            ),
+            (
+                json!({"bands": [band("ground.png", "rock.png")]}),
+                "the level writes its own ground.png beside the module; rename the texture",
+            ),
+            (
+                json!({"bands": [band("grass.png", "rock.png")], "texelsPerUnit": 0}),
+                "ground.texelsPerUnit must be a positive number",
+            ),
+        ] {
+            let err = bake(&manifest(ground), &root, &inputs).unwrap_err();
+            assert!(err.contains(message), "{err}");
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

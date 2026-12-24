@@ -177,6 +177,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   gentle ground and `cliffTexture` over its cliffs and walls, each seen from
   above or from the side by the facet's slope, and their pixels multiply the
   band's colors. `texelsPerUnit` sets their scale for the whole ground.
+  A level manifest's `ground` block takes the same fields, copies the
+  textures beside the module and draws them in the preview.
 - Add `pond:setTerrain(field)`, which has a water surface measure its depths,
   foam and ripples over another heightfield. Under `tua dev`, saving the
   island example's height or paint image now reshapes the running island in

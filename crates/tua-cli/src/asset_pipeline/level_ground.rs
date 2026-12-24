@@ -1,10 +1,10 @@
 //! The ground's colors and the top-down preview of a level.
 //!
 //! A manifest's `ground` style follows `Scene3D.groundMesh`: height bands,
-//! cliff colors on steep facets, a painted image and a speckle. The bake
-//! writes it into the generated module for the game, and draws the preview
-//! with the same rules, so the preview colors each facet as the game does,
-//! terraces and their walls included.
+//! cliff colors on steep facets, textures, a painted image and a speckle.
+//! The bake writes it into the generated module for the game, and draws the
+//! preview with the same rules, so the preview colors each facet as the
+//! game does, terraces and their walls included.
 use super::paint::resolve;
 use super::terrace::{contour, Shape, Wall};
 use super::tiles::{Canvas, Image};
@@ -22,15 +22,18 @@ pub(super) struct Style {
     cliff_angle: Option<f64>,
     paint: Option<String>,
     paint_edges: Option<String>,
+    texels_per_unit: Option<f64>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Band {
     top: Option<f64>,
     color: String,
     cliff: Option<String>,
     speckle: Option<Speckle>,
+    texture: Option<String>,
+    cliff_texture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -53,6 +56,32 @@ struct CheckedBand {
     color: Rgb,
     cliff: Option<Rgb>,
     speckle: Option<(Rgb, f64)>,
+    /// Indices into the style's textures.
+    texture: Option<usize>,
+    cliff_texture: Option<usize>,
+}
+
+/// `Scene3D.groundMesh`'s texture scale when the style sets none.
+const DEFAULT_TEXELS: f64 = 8.0;
+/// `Scene3D.groundMesh` keeps up to this many textures in a ground.
+const MAX_TEXTURES: usize = 63;
+/// Files the level writes beside its module, which a texture must not
+/// replace.
+const LEVEL_FILES: [&str; 7] = [
+    "height.png",
+    "hardness.png",
+    "ground.png",
+    "preview.png",
+    "level.tua",
+    "level-info.txt",
+    "palette.txt",
+];
+
+/// A band's repeating texture, copied beside the module under its own name.
+pub(super) struct Texture {
+    pub(super) path: PathBuf,
+    pub(super) name: String,
+    image: Image,
 }
 
 pub(super) struct Paint {
@@ -73,6 +102,9 @@ pub(super) struct Checked {
     paint: Option<Paint>,
     /// "pixel" or "facet", when the manifest names one; by pixel otherwise.
     paint_edges: Option<&'static str>,
+    textures: Vec<Texture>,
+    /// Texture pixels along one world unit, when the manifest sets it.
+    texels: Option<f64>,
 }
 
 fn rgb(value: &str, name: &str) -> Result<Rgb, String> {
@@ -107,8 +139,58 @@ pub(super) fn decode_paint(path: &Path) -> Result<(usize, usize, Vec<u8>), Strin
     Ok((info.width as usize, info.height as usize, rgba))
 }
 
+/// Read a band's texture once, however many bands name it, and return its
+/// index. Every texture must be the size of the first.
+fn texture(
+    textures: &mut Vec<Texture>,
+    root: &Path,
+    inputs: &[PathBuf],
+    source: &str,
+    name: &str,
+) -> Result<usize, String> {
+    let path = resolve(root, source, inputs).map_err(|e| format!("{name}: {e}"))?;
+    if let Some(index) = textures.iter().position(|t| t.path == path) {
+        return Ok(index);
+    }
+    let (width, height, rgba) =
+        decode_paint(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(first) = textures.first() {
+        let (w, h) = (first.image.width, first.image.height);
+        if (width, height) != (w, h) {
+            return Err(format!(
+                "{name} is {width} x {height} pixels; every ground texture must be {w} x {h}, the size of the first"
+            ));
+        }
+    }
+    let file = path.file_name().unwrap().to_string_lossy().into_owned();
+    if LEVEL_FILES.contains(&file.as_str()) {
+        return Err(format!(
+            "{name}: the level writes its own {file} beside the module; rename the texture"
+        ));
+    }
+    if textures.iter().any(|t| t.name == file) {
+        return Err(format!(
+            "{name}: another ground texture is also named {file}; rename one of them"
+        ));
+    }
+    if textures.len() == MAX_TEXTURES {
+        return Err(format!("ground draws at most {MAX_TEXTURES} textures"));
+    }
+    textures.push(Texture {
+        path,
+        name: file,
+        image: Image {
+            width,
+            height,
+            rgba,
+        },
+    });
+    Ok(textures.len() - 1)
+}
+
 impl Style {
-    /// Check the style as `groundMesh` would, and read its paint image.
+    /// Check the style as `groundMesh` would, and read its paint image and
+    /// textures.
     pub(super) fn check(self, root: &Path, inputs: &[PathBuf]) -> Result<Checked, String> {
         if self.bands.is_empty() {
             return Err("ground needs at least one band in bands".into());
@@ -116,6 +198,7 @@ impl Style {
         let count = self.bands.len();
         let mut below = f64::NEG_INFINITY;
         let mut bands = Vec::with_capacity(count);
+        let mut textures = Vec::new();
         for (index, band) in self.bands.into_iter().enumerate() {
             let name = format!("ground.bands[{}]", index + 1);
             let top = match band.top {
@@ -139,6 +222,16 @@ impl Style {
                 Some(s) => Some((rgb(&s.color, &format!("{name}.speckle.color"))?, s.share)),
                 None => None,
             };
+            let mut read = |source: Option<String>, field: &str| {
+                source
+                    .map(|source| {
+                        let field = format!("{name}.{field}");
+                        texture(&mut textures, root, inputs, &source, &field)
+                    })
+                    .transpose()
+            };
+            let texture = read(band.texture, "texture")?;
+            let cliff_texture = read(band.cliff_texture, "cliffTexture")?;
             bands.push(CheckedBand {
                 top,
                 color: rgb(&band.color, &format!("{name}.color"))?,
@@ -147,6 +240,8 @@ impl Style {
                     .map(|c| rgb(&c, &format!("{name}.cliff")))
                     .transpose()?,
                 speckle,
+                texture,
+                cliff_texture,
             });
         }
         let cliff_degrees = self.cliff_angle.unwrap_or(45.0);
@@ -159,6 +254,11 @@ impl Style {
             Some("facet") => Some("facet"),
             Some(_) => return Err("ground.paintEdges must be \"pixel\" or \"facet\"".into()),
         };
+        if let Some(texels) = self.texels_per_unit {
+            if !(texels.is_finite() && texels > 0.0) {
+                return Err("ground.texelsPerUnit must be a positive number".into());
+            }
+        }
         let paint = match self.paint {
             Some(source) => {
                 let path = resolve(root, &source, inputs)?;
@@ -180,6 +280,8 @@ impl Style {
             cliff_degrees,
             paint,
             paint_edges,
+            textures,
+            texels: self.texels_per_unit,
         })
     }
 }
@@ -195,18 +297,42 @@ impl Checked {
                     color: [0xE8, 0xD2, 0x9A],
                     cliff: None,
                     speckle: None,
+                    texture: None,
+                    cliff_texture: None,
                 },
                 CheckedBand {
                     top: f64::INFINITY,
                     color: [0x8D, 0xBF, 0x62],
                     cliff: Some([0x8C, 0x84, 0x78]),
                     speckle: None,
+                    texture: None,
+                    cliff_texture: None,
                 },
             ],
             cliff_degrees: 45.0,
             paint: None,
             paint_edges: None,
+            textures: Vec::new(),
+            texels: None,
         }
+    }
+
+    /// The textures to copy beside the module, in the order bands name them.
+    pub(super) fn textures(&self) -> &[Texture] {
+        &self.textures
+    }
+
+    /// One line for the level report, when the style has textures.
+    pub(super) fn describe_textures(&self) -> Option<String> {
+        let first = self.textures.first()?;
+        let names: Vec<&str> = self.textures.iter().map(|t| t.name.as_str()).collect();
+        Some(format!(
+            "ground textures: {}, {} x {} pixels, {} per world unit",
+            names.join(", "),
+            first.image.width,
+            first.image.height,
+            self.texels.unwrap_or(DEFAULT_TEXELS)
+        ))
     }
 
     pub(super) fn paint_path(&self) -> Option<&Path> {
@@ -262,6 +388,15 @@ impl Checked {
                 )
                 .unwrap();
             }
+            for (field, index) in [
+                ("texture", band.texture),
+                ("cliffTexture", band.cliff_texture),
+            ] {
+                if let Some(index) = index {
+                    let name = &self.textures[index].name;
+                    write!(module, " {field} = here .. \"/{name}\",").unwrap();
+                }
+            }
             module.push_str(" },\n");
         }
         writeln!(
@@ -275,6 +410,9 @@ impl Checked {
         }
         if let Some(edges) = self.paint_edges {
             writeln!(module, "  paintEdges = \"{edges}\",").unwrap();
+        }
+        if let Some(texels) = self.texels {
+            writeln!(module, "  texelsPerUnit = {texels},").unwrap();
         }
         module.push_str("}\n");
     }
@@ -311,6 +449,33 @@ impl Checked {
     fn by_pixel(&self) -> bool {
         self.paint.is_some() && self.paint_edges != Some("facet")
     }
+
+    /// A piece's color at a world point, with its texture's pixel there
+    /// multiplied in. The texture lies as the daylight shader lays it: seen
+    /// from above on gentle ground, and from the side a steep piece faces
+    /// most.
+    fn textured(&self, piece: &Piece, p: [f64; 3]) -> Rgb {
+        let Some(image) = piece.texture.map(|index| &self.textures[index].image) else {
+            return piece.color;
+        };
+        let texels = self.texels.unwrap_or(DEFAULT_TEXELS);
+        let f = piece.normal.map(f64::abs);
+        let plane = if f[1] >= f[0].max(f[2]) {
+            [p[0], p[2]]
+        } else if f[0] >= f[2] {
+            [p[2], -p[1]]
+        } else {
+            [p[0], -p[1]]
+        };
+        let at = |v: f64, size: usize| {
+            (((v * texels / size as f64).rem_euclid(1.0) * size as f64) as usize).min(size - 1)
+        };
+        let (column, row) = (at(plane[0], image.width), at(plane[1], image.height));
+        let texel = &image.rgba[(row * image.width + column) * 4..][..3];
+        std::array::from_fn(|k| {
+            ((u32::from(piece.color[k]) * u32::from(texel[k]) + 127) / 255) as u8
+        })
+    }
 }
 
 /// The color of the paint over a world point, where it is opaque enough
@@ -329,11 +494,12 @@ fn painted(paint: &Paint, grid: &Grid, x: f64, z: f64) -> Option<Rgb> {
     (p[3] >= 128).then_some([p[0], p[1], p[2]])
 }
 
-/// A flat triangle of the drawn ground: its corners, color and upward unit
-/// normal, and whether paint drawn by pixel covers it.
+/// A flat triangle of the drawn ground: its corners, color, texture and
+/// upward unit normal, and whether paint drawn by pixel covers it.
 struct Piece {
     corners: [[f64; 3]; 3],
     color: Rgb,
+    texture: Option<usize>,
     normal: [f64; 3],
     paintable: bool,
 }
@@ -371,24 +537,25 @@ fn facet(
     let my = (a[1] + b[1] + c[1]) / 3.0;
     let mz = (a[2] + b[2] + c[2]) / 3.0;
     let band = style.band(my);
-    let cliff = band.cliff.filter(|_| normal[1] < steep);
-    let color = cliff
-        .or_else(|| {
-            let paint = style.paint.as_ref().filter(|_| !style.by_pixel())?;
-            painted(paint, grid, mx, mz)
-        })
-        .or_else(|| {
-            band.speckle
-                .filter(|&(_, share)| roll < share)
-                .map(|(color, _)| color)
-        })
-        .unwrap_or(band.color);
-    Some(Piece {
+    let piece = |color, texture, paintable| Piece {
         corners,
         color,
+        texture,
         normal,
-        paintable: cliff.is_none(),
-    })
+        paintable,
+    };
+    if let Some(cliff) = band.cliff.filter(|_| normal[1] < steep) {
+        return Some(piece(cliff, band.cliff_texture, false));
+    }
+    let facet_paint = style.paint.as_ref().filter(|_| !style.by_pixel());
+    if let Some(color) = facet_paint.and_then(|paint| painted(paint, grid, mx, mz)) {
+        return Some(piece(color, None, true));
+    }
+    let color = band
+        .speckle
+        .filter(|&(_, share)| roll < share)
+        .map_or(band.color, |(color, _)| color);
+    Some(piece(color, band.texture, true))
 }
 
 /// A wall's color: the cliff color of the band of the shelf above it, or
@@ -558,7 +725,7 @@ pub(super) fn preview(
             let color = paint
                 .filter(|_| piece.paintable)
                 .and_then(|paint| painted(paint, grid, x, z))
-                .unwrap_or(piece.color);
+                .unwrap_or_else(|| style.textured(piece, [x, heights[k], z]));
             colors.push(finish(color, piece.normal, heights[k]));
         }
     }
@@ -649,6 +816,8 @@ mod tests {
             color,
             cliff,
             speckle: None,
+            texture: None,
+            cliff_texture: None,
         }
     }
 
@@ -662,6 +831,8 @@ mod tests {
             cliff_degrees,
             paint,
             paint_edges: None,
+            textures: Vec::new(),
+            texels: None,
         }
     }
 
@@ -785,9 +956,7 @@ mod tests {
         let (vertical, graded) = (vec![1.0; 18], vec![0.0; 18]);
         let grass = Checked {
             bands: vec![band(f64::INFINITY, GRASS, None)],
-            cliff_degrees: 45.0,
-            paint: None,
-            paint_edges: None,
+            ..style(45.0, None)
         };
         let terrace = Some((&shape, [vertical.as_slice(), graded.as_slice()]));
         let ((width, _), pixels) = decode(preview(&grass, &grid, terrace, None, 2).unwrap());
@@ -808,14 +977,10 @@ mod tests {
         };
         let speckled = Checked {
             bands: vec![CheckedBand {
-                top: f64::INFINITY,
-                color: GRASS,
-                cliff: None,
                 speckle: Some((ROCK, 0.35)),
+                ..band(f64::INFINITY, GRASS, None)
             }],
-            cliff_degrees: 45.0,
-            paint: None,
-            paint_edges: None,
+            ..style(45.0, None)
         };
         let once = colors(&speckled, &grid);
         assert_eq!(once, colors(&speckled, &grid));
@@ -864,5 +1029,60 @@ mod tests {
             err.contains("at 8 pixels per cell, set the level to 352 x 352 pixels"),
             "{err}"
         );
+    }
+
+    // A texture multiplies a piece's color, repeating every texture width
+    // over texelsPerUnit. Gentle pieces take it from above; steep ones from
+    // the side they face most, with the texture's top row at the top.
+    #[test]
+    fn textures_lie_as_the_daylight_shader_lays_them() {
+        // Two by two: white, half gray on the top row; black, white below.
+        let rgba = [
+            [255, 255, 255, 255],
+            [128, 128, 128, 255],
+            [0, 0, 0, 255],
+            [255, 255, 255, 255],
+        ]
+        .concat();
+        let mut ground = style(45.0, None);
+        ground.textures.push(Texture {
+            path: PathBuf::new(),
+            name: "checks.png".into(),
+            image: Image {
+                width: 2,
+                height: 2,
+                rgba,
+            },
+        });
+        ground.texels = Some(2.0);
+        let piece = |normal: [f64; 3]| Piece {
+            corners: [[0.0; 3]; 3],
+            color: [200, 100, 50],
+            texture: Some(0),
+            normal,
+            paintable: true,
+        };
+        let flat = piece([0.0, 1.0, 0.0]);
+        assert_eq!(ground.textured(&flat, [0.25, 9.0, 0.25]), [200, 100, 50]);
+        assert_eq!(ground.textured(&flat, [0.75, 9.0, 0.25]), [100, 50, 25]);
+        assert_eq!(ground.textured(&flat, [0.25, 9.0, 0.75]), [0, 0, 0]);
+        assert_eq!(
+            ground.textured(&flat, [-0.25, 9.0, 1.25]),
+            [100, 50, 25],
+            "the texture repeats in both directions"
+        );
+        // Facing +X, the texture runs along Z and down Y.
+        let east = piece([0.9, 0.3, 0.3]);
+        assert_eq!(ground.textured(&east, [5.0, -0.25, 0.75]), [100, 50, 25]);
+        assert_eq!(ground.textured(&east, [5.0, -0.75, 0.25]), [0, 0, 0]);
+        // Facing +Z, along X.
+        let south = piece([0.3, 0.3, 0.9]);
+        assert_eq!(ground.textured(&south, [0.25, 0.25, 5.0]), [0, 0, 0]);
+        assert_eq!(ground.textured(&south, [0.75, 0.25, 5.0]), [200, 100, 50]);
+        let plain = Piece {
+            texture: None,
+            ..piece([0.0, 1.0, 0.0])
+        };
+        assert_eq!(ground.textured(&plain, [0.75, 9.0, 0.25]), [200, 100, 50]);
     }
 }

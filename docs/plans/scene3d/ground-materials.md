@@ -125,11 +125,11 @@ Work list:
     `SceneGroundStyle` in `records/world.md`, the `groundMesh` row in
     `reference.md`, and the changelog.
 - Level importer, in one commit:
-  - [ ] The `ground` block takes texture paths and `texelsPerUnit`, checks
+  - [x] The `ground` block takes texture paths and `texelsPerUnit`, checks
     that the textures are declared inputs of one size, and copies them
     beside the module.
-  - [ ] The preview draws the textures.
-  - [ ] The generated module's type, the CLI tests and the authoring docs.
+  - [x] The preview draws the textures.
+  - [x] The generated module's type, the CLI tests and the authoring docs.
 - The island, in one commit:
   - [ ] Original sand, grass and rock textures, drawn by a script.
   - [ ] Choose `texelsPerUnit` from screenshots at the usual camera
