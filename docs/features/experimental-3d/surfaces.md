@@ -467,6 +467,8 @@ end
 
 Place every chunk at the world origin, since its vertices are already in world units. The [planet example](https://github.com/Kyonru/tua/tree/main/examples/3d/scene3d-planet) builds its wrapping map this way and draws each chunk at its copy nearest the camera. A mesh keeps the box around its vertices, so a daylight world culls each chunk and fits the sun's shadow by where the chunk's facets are, not by its origin: the camera draws only the chunks in view. The paint and the textures follow the mesh's own coordinates, so a chunk moved with `instance:setPosition` carries its paint with it.
 
+For a map that wraps, such as a small planet, set `wrap` in the style to the map's size, for example `wrap = { x = 96, z = 96 }`. Wobble, patches and speckle then repeat every 96 units, so the ground just past one edge looks like the ground just inside the other, and a chunk drawn beside its neighbor from the other side meets it without a seam. Each wobble and patch `size` stretches a little so a whole number of bumps fits in the wrap, and the wrap must be a whole number of the field's cells. Textures and the noise along material edges keep their own repeat in the mesh's own coordinates: a texture repeats every texture width over `texelsPerUnit` units, and the edge noise every 64 pixels of the material map. Choose sizes that fit a whole number of times into the wrap.
+
 Each chunk builds its own palette and its own copies of the textures, paint and material map, so a painted ground in 36 chunks holds 36 copies of its paint. A region needs finite `minX`, `minZ`, `maxX` and `maxZ` and must cover the center of at least one cell. On a terraced field, the cells are those of the painted grid.
 
 ### Reshape the ground while the game runs

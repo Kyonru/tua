@@ -1053,14 +1053,15 @@ do
   -- A region builds the cells whose centers lie in it. Chunks that tile a
   -- field hold exactly the whole mesh's facets, colors and codes, with the
   -- speckle, patches, wobble and terraces of the whole.
-  local function facetKeys(asset, into)
+  -- Each facet's corners, moved by dx and dz, its color and its code.
+  local function facetKeys(asset, into, dx, dz)
     local keys, rows, codes = into or {}, asset.buffer.rows, facetCodes(asset)
     for index, color in ipairs(facetColors(asset)) do
       local first = (index - 1) * 3 + 1
       local parts = {}
       for corner = first, first + 2 do
         local r = rows[corner]
-        parts[#parts + 1] = ("%.6f,%.6f,%.6f"):format(r[1], r[2], r[3])
+        parts[#parts + 1] = ("%.6f,%.6f,%.6f"):format(r[1] + (dx or 0), r[2], r[3] + (dz or 0))
       end
       parts[#parts + 1] = ("%.4f,%.4f,%.4f:%d"):format(color[1], color[2], color[3], codes[index])
       local key = table.concat(parts, ";")
@@ -1141,6 +1142,85 @@ do
   assert(not outside and message:find("covers no cells"), message)
   outside, message = pcall(scene.groundMesh, wide, patched, { minX = 0 })
   assert(not outside and message:find("finite minX"), message)
+
+  -- On a map that wraps every 24 units, with heights that repeat and a
+  -- margin of 4 units past each edge, the margin past an edge looks like the
+  -- ground inside the other edge: the same facets, colors and codes, moved
+  -- by the wrap, with wobble, patches and speckle. Without the wrap it does
+  -- not.
+  local looped = { width = 33, height = 33, maxValue = 100 }
+  function looped:get(column, row)
+    local x, z = (column - 4) % 24, (row - 4) % 24
+    return math.floor(50 + 45 * math.sin(math.pi * x / 12) * math.cos(math.pi * z / 12))
+  end
+  local wrapping = scene.heightmap(looped, {
+    low = 0,
+    high = 12,
+    originX = -4,
+    originZ = -4,
+    terrace = {
+      step = 2,
+      hardness = 0.6,
+    },
+  })
+  local looks = {
+    bands = {
+      {
+        top = 5,
+        color = GRASS,
+        cliff = ROCK,
+        speckle = { color = MEADOW, share = 0.3 },
+        patches = { { color = DRY, share = 0.4, size = 7 } },
+      },
+      { color = SNOW, cliff = ROCK },
+    },
+    wobble = {
+      height = 1,
+      size = 5,
+    },
+    wrap = {
+      x = 24,
+      z = 24,
+    },
+  }
+  local function repeats(dx, dz)
+    -- The margin past the edge, and the same width inside the other edge.
+    local beyond = {
+      minX = dx > 0 and 24 or 0,
+      maxX = dx > 0 and 28 or 24,
+      minZ = dz > 0 and 24 or 0,
+      maxZ = dz > 0 and 28 or 24,
+    }
+    local within = {
+      minX = 0,
+      maxX = dx > 0 and 4 or 24,
+      minZ = 0,
+      maxZ = dz > 0 and 4 or 24,
+    }
+    local past = facetKeys(scene.groundMesh(wrapping, looks, beyond), nil, -dx, -dz)
+    local inside = facetKeys(scene.groundMesh(wrapping, looks, within))
+    for key, count in pairs(inside) do
+      if past[key] ~= count then
+        return false
+      end
+    end
+    for key in pairs(past) do
+      if not inside[key] then
+        return false
+      end
+    end
+    return true
+  end
+  assert(repeats(24, 0), "the margin past the east edge repeats the west side")
+  assert(repeats(0, 24), "the margin past the south edge repeats the north side")
+  looks.wrap = nil
+  assert(not repeats(24, 0), "without a wrap the noise does not repeat")
+  looks.wrap = { x = 24.5 }
+  outside, message = pcall(scene.groundMesh, wrapping, looks)
+  assert(not outside and message:find("whole number of the field's cells"), message)
+  looks.wrap = {}
+  outside, message = pcall(scene.groundMesh, wrapping, looks)
+  assert(not outside and message:find("needs an x or a z"), message)
 
   -- Wobble moves band edges off the contour lines by up to its height. On a
   -- slope rising 0.1 a unit along X, sand ends at x = 0 without it, and

@@ -21,6 +21,7 @@ local FACE = 13
 local DARK = 14
 local SHADE = 15
 local CLOVER = 16
+local DRY = 17
 
 local COLORS = {
   { 0.62, 0.83, 0.45 },
@@ -39,6 +40,7 @@ local COLORS = {
   { 0.28, 0.25, 0.33 },
   { 0.3, 0.3, 0.4 },
   { 0.56, 0.79, 0.42 },
+  { 0.74, 0.80, 0.47 },
 }
 
 -- A palette swatch's color, for the ground's bands.
@@ -134,6 +136,7 @@ return {
   CLIFF = CLIFF,
   SNOW = SNOW,
   CLOVER = CLOVER,
+  DRY = DRY,
   color = color,
   palette = palette,
   pine = pine,

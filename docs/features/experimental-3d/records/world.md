@@ -174,8 +174,18 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `paintEdges?` | `"pixel"\|"facet"` | `"pixel"`, the default, draws the paint pixel by pixel over the ground. `"facet"` colors each facet with the pixel under its center. |
 | `texelsPerUnit?` | `number` | Texture pixels along one world unit, for every band's textures. Defaults to 8. |
 | `wobble?` | [`SceneGroundWobble`](#scenegroundwobble) | Moves the edges between bands off the contour lines. |
+| `wrap?` | [`SceneGroundWrap`](#scenegroundwrap) | Repeats wobble, patches and speckle for a map that wraps. |
 | `materials?` | [`{ SceneGroundMaterial }`](#scenegroundmaterial) | Up to three materials drawn over the gentle ground where `materialMap` covers it. |
 | `materialMap?` | `string\|ImageData` | An image stretched over the map. Its red, green and blue say how much of materials 1, 2 and 3 cover each pixel. |
+
+## SceneGroundWrap {#scenegroundwrap}
+
+The size of a map that wraps, for a [`SceneGroundStyle`](#scenegroundstyle). Wobble, patches and speckle repeat with it, so the ground past one edge looks like the ground inside the other. See [Build a large ground in chunks](../surfaces.md#build-a-large-ground-in-chunks).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `x?` | `number` | World units after which the ground repeats along X, a whole number of the field's cells. |
+| `z?` | `number` | World units after which the ground repeats along Z, a whole number of the field's cells. Give `x`, `z` or both. |
 
 ## SceneGroundRegion {#scenegroundregion}
 

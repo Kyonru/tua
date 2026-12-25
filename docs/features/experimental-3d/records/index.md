@@ -23,6 +23,7 @@ runtime poses use radians. Authored level placements report heading in degrees.
     - <span id="scenegroundregion"></span>[SceneGroundRegion](world.md#scenegroundregion)
     - <span id="scenegroundspeckle"></span>[SceneGroundSpeckle](world.md#scenegroundspeckle)
     - <span id="scenegroundstyle"></span>[SceneGroundStyle](world.md#scenegroundstyle)
+    - <span id="scenegroundwrap"></span>[SceneGroundWrap](world.md#scenegroundwrap)
     - <span id="sceneheightgrid"></span>[SceneHeightGrid](world.md#sceneheightgrid)
     - <span id="sceneheightmapsettings"></span>[SceneHeightmapSettings](world.md#sceneheightmapsettings)
     - <span id="sceneheightraster"></span>[SceneHeightRaster](world.md#sceneheightraster)

@@ -39,7 +39,9 @@ When using a Tua compiler built in this checkout, run
   width away get the same height. A smooth bump makes the peak. The heights
   go through `Scene3D.heightmap` with terraces, as a raster that reaches 8
   units past each edge with the heights from the other side, so the hidden
-  collider has the same ground on both sides of an edge.
+  collider has the same ground on both sides of an edge. The ground's
+  style sets `wrap` to the map's size, so its band wobble, dry patches and
+  speckle repeat with the map and meet without a seam at the edges.
 - The map draws as 36 chunks of 16 by 16 units, each from
   [`Scene3D.groundMesh(field, style, region)`](../../../docs/features/experimental-3d/surfaces.md#build-a-large-ground-in-chunks).
   Every tree and rock is built into the chunk it stands in. Each frame,
@@ -56,8 +58,6 @@ When using a Tua compiler built in this checkout, run
 ## Limits
 
 - There is no sea yet.
-- The ground leaves out band wobble and patches: their noise does not
-  repeat with the map, so they would show a seam at the edges.
 - Only the peak stands tall enough to show over the horizon from far away.
   From the far side of the map it can switch between its copies at the
   horizon, in the fog.

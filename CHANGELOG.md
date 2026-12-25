@@ -228,6 +228,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   the whole mesh, so chunks meet without a seam. Mesh assets keep the box
   around their vertices, so a daylight world culls each part and fits the
   sun's shadow by where its facets are rather than by its origin.
+- Repeat a Scene3D ground's wobble, patches and speckle for a map that
+  wraps with `wrap = { x = 96, z = 96 }` in its style, so the edges of a
+  wrapping map meet without a seam. The planet example uses it.
 - Walk around a generated small planet in the new
   [Scene3D planet example](examples/3d/scene3d-planet). Its map wraps on both
   axes and draws as chunks, each at its copy nearest the camera, under a

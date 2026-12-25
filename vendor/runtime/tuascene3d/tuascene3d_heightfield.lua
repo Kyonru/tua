@@ -608,13 +608,21 @@ local function edgeNoise(i, j)
 end
 
 -- A layer's corner values, each hashed once. Many facets share a corner.
-local function lattice(layer)
-  local rows = {}
+-- With `columns` or `rows`, the corners repeat after that many along X or
+-- Z.
+local function lattice(layer, columns, rows)
+  local cache = {}
   return function(i, j)
-    local row = rows[i]
+    if columns then
+      i = i % columns
+    end
+    if rows then
+      j = j % rows
+    end
+    local row = cache[i]
     if not row then
       row = {}
-      rows[i] = row
+      cache[i] = row
     end
     local value = row[j]
     if not value then
@@ -625,8 +633,8 @@ local function lattice(layer)
   end
 end
 
-local function smooth(x, z, size, corner)
-  local gx, gz = x / size, z / size
+-- Blend a lattice's corners at a point in lattice units.
+local function smooth(gx, gz, corner)
   local i, j = math.floor(gx), math.floor(gz)
   local fx, fz = gx - i, gz - j
   local sx, sz = fx * fx * (3 - 2 * fx), fz * fz * (3 - 2 * fz)
@@ -635,6 +643,25 @@ local function smooth(x, z, size, corner)
   local near = a + (b - a) * sx
   local far = c + (d - c) * sx
   return near + (far - near) * sz
+end
+
+-- Smooth noise for one layer, about `size` world units from one lattice
+-- corner to the next. Along an axis the ground wraps, the corners stretch
+-- so a whole number of them fits the wrap, and the noise repeats with it.
+local function noise(layer, size, wrap)
+  local sizeX, sizeZ, columns, rows = size, size, nil, nil
+  if wrap and wrap.x then
+    columns = math.max(1, math.floor(wrap.x / size + 0.5))
+    sizeX = wrap.x / columns
+  end
+  if wrap and wrap.z then
+    rows = math.max(1, math.floor(wrap.z / size + 0.5))
+    sizeZ = wrap.z / rows
+  end
+  local corner = lattice(layer, columns, rows)
+  return function(x, z)
+    return smooth(x / sizeX, z / sizeZ, corner)
+  end
 end
 
 -- Smooth noise bunches around one half, so a share of it is measured
@@ -656,7 +683,7 @@ local function noiseBelow(share)
       for i = 0, SAMPLE - 1 do
         local x = i + speckle(i, j, SAMPLE_LAYER - 1)
         local z = j + speckle(i, j, SAMPLE_LAYER - 2)
-        sample[#sample + 1] = smooth(x, z, 1, corner)
+        sample[#sample + 1] = smooth(x, z, corner)
       end
     end
     table.sort(sample)
@@ -736,7 +763,7 @@ local function checkBands(bands)
           texture = checkTexture(patch.texture, what .. ".texture"),
           below = noiseBelow(share),
           size = size,
-          corner = lattice(PATCH_LAYER - 64 * (index - 1) - (at - 1)),
+          layer = PATCH_LAYER - 64 * (index - 1) - (at - 1),
         }
       end
     end
@@ -776,10 +803,10 @@ end
 -- Cut each painted triangle of a terraced field at the halfway lines
 -- between shelves and where ramps start and stop, so every piece is flat or
 -- evenly sloped. `facet(roll, a, b, c)` receives each piece's triangles,
--- with the piece's speckle roll. `wall(top, k, normal, a, b, c, d)`
--- receives each wall on a halfway line, as tall as its vertical share:
--- `top` is the shelf above it and `k` that shelf's number.
-local function contour(terrace, facet, wall, cells)
+-- with the piece's speckle roll from `roll(i, j, half)`. `wall(top, k,
+-- normal, a, b, c, d)` receives each wall on a halfway line, as tall as its
+-- vertical share: `top` is the shelf above it and `k` that shelf's number.
+local function contour(terrace, facet, wall, cells, roll)
   local grid, shape = terrace.grid, terrace.shape
   local heights, vertical, graded = terrace.heights, terrace.vertical, terrace.graded
   local step, base = shape.step, shape.base
@@ -834,7 +861,7 @@ local function contour(terrace, facet, wall, cells)
         end
         local middle = (math.max(bottom, low) + math.min(top, high)) / 2
         local number = math.max(0, shelfIndex(middle, shape) + 1)
-        polygon(piece, shelfHeight(middle, shape), speckle(i, j, half + 2 * number))
+        polygon(piece, shelfHeight(middle, shape), roll(i, j, half + 2 * number))
         bottom = top
       end
     end
@@ -997,6 +1024,19 @@ local function ground(field, style, region)
       "groundMesh wobble.size must be a positive number"
     )
   end
+  local wrap = style.wrap
+  if wrap ~= nil then
+    assert(type(wrap) == "table", "groundMesh wrap needs an x or a z")
+    assert(
+      wrap.x == nil or finite(wrap.x) and wrap.x > 0,
+      "groundMesh wrap.x must be a positive number"
+    )
+    assert(
+      wrap.z == nil or finite(wrap.z) and wrap.z > 0,
+      "groundMesh wrap.z must be a positive number"
+    )
+    assert(wrap.x ~= nil or wrap.z ~= nil, "groundMesh wrap needs an x or a z")
+  end
   local paint = style.paint
   assert(
     paint == nil
@@ -1119,6 +1159,38 @@ local function ground(field, style, region)
     fail(cells)
   end
 
+  -- On a map that wraps, the noise and the speckle repeat with it: the
+  -- speckle rolls by each cell's place within the wrap.
+  local wrapColumns, wrapRows
+  if wrap then
+    local function cellsIn(length, spacing, axis)
+      if length == nil then
+        return nil
+      end
+      local count = length / spacing
+      if math.abs(count - math.floor(count + 0.5)) > 1e-9 then
+        fail("groundMesh wrap." .. axis .. " must be a whole number of the field's cells")
+      end
+      return math.floor(count + 0.5)
+    end
+    wrapColumns = cellsIn(wrap.x, area.spacingX, "x")
+    wrapRows = cellsIn(wrap.z, area.spacingZ, "z")
+  end
+  local function roll(i, j, half)
+    if wrapColumns then
+      i = i % wrapColumns
+    end
+    if wrapRows then
+      j = j % wrapRows
+    end
+    return speckle(i, j, half)
+  end
+  for _, band in ipairs(bands) do
+    for _, patch in ipairs(band.patches or {}) do
+      patch.noise = noise(patch.layer, patch.size, wrap)
+    end
+  end
+
   local colors, keys = {}, {}
   local function swatch(color, code)
     local r = math.floor(color[1] * 255 + 0.5)
@@ -1135,10 +1207,10 @@ local function ground(field, style, region)
   end
 
   -- The band of a height at a place, with the wobble there added to it.
-  local wobbleCorner = lattice(WOBBLE_LAYER)
+  local wobbleAt = wobble and noise(WOBBLE_LAYER, wobble.size, wrap)
   local function bandAt(y, x, z)
-    if wobble then
-      y = y + (smooth(x, z, wobble.size, wobbleCorner) * 2 - 1) * wobble.height
+    if wobbleAt then
+      y = y + (wobbleAt(x, z) * 2 - 1) * wobble.height
     end
     for _, candidate in ipairs(bands) do
       if y < candidate.top then
@@ -1150,7 +1222,7 @@ local function ground(field, style, region)
 
   local function patchAt(band, x, z)
     for _, patch in ipairs(band.patches or {}) do
-      if smooth(x, z, patch.size, patch.corner) < patch.below then
+      if patch.noise(x, z) < patch.below then
         return patch
       end
     end
@@ -1227,7 +1299,7 @@ local function ground(field, style, region)
   end
 
   if terrace then
-    contour(terrace, facet, wall, cells)
+    contour(terrace, facet, wall, cells, roll)
   else
     local sx, sz = grid.sx, grid.sz
     local heights, stride = grid.heights, grid.cellsX + 1
@@ -1239,8 +1311,8 @@ local function ground(field, style, region)
         local c00, c10 = { x0, heights[a], z0 }, { x1, heights[a + 1], z0 }
         local c01, c11 = { x0, heights[a + stride], z1 }, { x1, heights[a + stride + 1], z1 }
         -- The same B-C diagonal as the collision surface.
-        facet(speckle(i, j, 0), c00, c10, c01)
-        facet(speckle(i, j, 1), c10, c11, c01)
+        facet(roll(i, j, 0), c00, c10, c01)
+        facet(roll(i, j, 1), c10, c11, c01)
       end
     end
   end

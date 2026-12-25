@@ -443,6 +443,10 @@
 ---@field height number world units the band edges move up or down, at most
 ---@field size number world units across a typical bump
 
+---@class SceneGroundWrap
+---@field x? number world units after which the ground repeats along X, a whole number of cells
+---@field z? number world units after which the ground repeats along Z, a whole number of cells
+
 ---@class SceneGroundRegion
 ---@field minX number west edge on X; a cell belongs to the region its center lies in
 ---@field minZ number north edge on Z
@@ -456,6 +460,7 @@
 ---@field paintEdges? "pixel"|"facet" "pixel" (default) draws the paint pixel by pixel over the ground; "facet" colors each facet with the pixel under its center
 ---@field texelsPerUnit? number texture pixels along one world unit, the same for every band's textures (default 8)
 ---@field wobble? SceneGroundWobble moves band edges off the contour lines (default: none)
+---@field wrap? SceneGroundWrap repeats wobble, patches and speckle for a map that wraps (default: none)
 ---@field materials? SceneGroundMaterial[] up to three materials drawn over the gentle ground where materialMap covers it
 ---@field materialMap? string|ImageData image stretched over the map whose red, green and blue say how much of materials 1, 2 and 3 cover each pixel
 
