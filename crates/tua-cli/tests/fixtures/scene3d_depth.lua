@@ -39,6 +39,76 @@ local function verify(options, first, second)
   out:release()
 end
 
+local function verifyDetailMesh()
+  local data = love.image.newImageData(1, 1)
+  data:setPixel(0, 0, 1, 0, 0, 1)
+  local base = g.newImage(data)
+  data:setPixel(0, 0, 0, 1, 0, 1)
+  local detail = g.newImage(data)
+  data:release()
+  local extent = { x = 1, y = 1, z = 0 }
+  local function make(weight)
+    local format = {
+      { "VertexPosition", "float", 3 },
+      { "VertexTexCoord", "float", 2 },
+      { "VertexNormal", "float", 3 },
+    }
+    if weight then format[4] = { "VertexDetail", "float", 3 } end
+    local buffer = g.newMesh(format, {
+      { -0.7, -1, 0, 0, 0, 0, 0, -1, 0, 0, weight },
+      { 0.7, -1, 0, 1, 0, 0, 0, -1, 1, 0, weight },
+      { 0, 1, 0, 0.5, 1, 0, 0, -1, 0.5, 1, weight },
+    }, "triangles", "static")
+    buffer:setTexture(base)
+    if weight then return scene.adoptDetailMesh(buffer, extent, detail) end
+    assert(not pcall(scene.adoptDetailMesh, buffer, extent, detail))
+    return scene.adoptMesh(buffer, extent)
+  end
+  local painted, plain, zero = make(1), make(), make(0)
+  local view = facingPlusZ({ projection = "orthographic", span = 4 })
+  view:setViewport(0, 0, 96, 96)
+  local target = g.newCanvas(96, 96)
+  local left = { position = { x = 0.8, y = 0, z = 3 } }
+  local right = { position = { x = -0.8, y = 0, z = 3 } }
+  for _, retained in ipairs({ false, true }) do
+    local world = scene.world(retained and { lighting = "daylight", shadowResolution = 64 } or {})
+    local function draw(a)
+      local first, second
+      local function submit(frame)
+        frame:mesh(a, left)
+        frame:mesh(plain, right)
+      end
+      if retained then
+        first = world:addModel({ parts = { { mesh = a } } }, left)
+        second = world:addModel({ parts = { { mesh = plain } } }, right)
+        submit = nil
+      end
+      world:draw(view, "solid", submit, target)
+      local pixels = target:newImageData()
+      local r, green = pixels:getPixel(29, 48)
+      assert((a == painted and green > r) or (a ~= painted and r > green), "detail blend")
+      local red, other = pixels:getPixel(67, 48)
+      assert(red > other, "detail leaked into next mesh")
+      pixels:release()
+      if retained then
+        world:remove(first)
+        world:remove(second)
+      end
+    end
+    draw(painted)
+    draw(zero)
+    draw(plain)
+    world:release()
+  end
+  painted:release()
+  zero:release()
+  plain:release()
+  assert(detail:getWidth() == 1)
+  detail:release()
+  base:release()
+  target:release()
+end
+
 local function verifyMeshSway(flutterWeight)
   local world = scene.world({ lighting = "daylight", shadowResolution = 64 })
   local camera = facingPlusZ({ projection = "orthographic", span = 4 })
@@ -2484,6 +2554,7 @@ function love.load()
     verifyCurvature()
     verifyShadowMapSize()
     verifyGroundChunk()
+    verifyDetailMesh()
     verifyMeshSway()
     verifyMeshSway(0)
     verifyMeshSway(1)

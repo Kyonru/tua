@@ -7,6 +7,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- Blend [a shared detail texture](docs/features/experimental-3d/surfaces.md#share-a-detail-texture)
+  over packed Scene3D meshes with independent UVs and strengths.
 - Layer gusts, branch motion and leaf flutter on [Scene3D mesh sway](docs/features/experimental-3d/reference.md#scenemeshsway).
   The same controls animate daylight models and their cast shadows.
 - Script keyboard and mouse input in native LÖVE with [`tua replay`](docs/tooling/replay.md).

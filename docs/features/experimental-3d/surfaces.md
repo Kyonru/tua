@@ -871,11 +871,32 @@ compile their shader variant on first draw. The optional foliage runtime is
 bundled when the enabled project's code references the foliageMaterial factory.
 A dynamic lookup needs an explicit require of tuascene3d_foliage.
 
+## Adopt a packed mesh
+
 For packed geometry, `Scene3D.adoptMesh(buffer, extent)` transfers ownership of a
 LÖVE triangle mesh to a Scene3D mesh asset. Supply VertexPosition (float3),
 VertexTexCoord (float2) and VertexNormal (float3) attributes. Extent is the
 maximum absolute vertex coordinate on each local axis, measured from the pivot.
 Call the returned asset's release method once after its final draw. The caller
 retains ownership of the textures.
+
+### Share a detail texture
+
+Use `Scene3D.adoptDetailMesh(buffer, extent, detail, sway)` to overlay the same
+image on meshes with different base colors. Supply the regular attributes
+plus `{ "VertexDetail", "float", 3 }`. Its components are U, V and blend
+strength. Strength 0 keeps the base color. At 1 the detail image’s alpha
+determines how much of its RGB to blend in. Set the strength to 0 on
+unpainted surfaces in the same mesh.
+
+For a repeating pattern set `detail:setWrap("repeat", "repeat")` and use UVs
+outside the unit square. Create the image with `{ mipmaps = true }` and call
+`detail:setMipmapFilter("linear")` for smoother distant detail. Share the image
+across calls and release it after the last mesh. Each mesh owns its buffer.
+
+The overlay works on `frame:mesh` and ordinary daylight model parts. The
+base texture still controls cutouts and cast shadows. The optional
+[sway clock](reference.md#scenemeshsway) works on daylight models. Use a
+regular material for the overlay. Grass and foliage have their own shaders.
 
 [Method signatures and return values](reference.md#world-and-placement) · [Option fields](records/index.md)

@@ -1432,6 +1432,12 @@ function World:release()
   end
   self.liveParticles, self.emitters = nil, nil
   if self.sun then self.sun:release() end
+  if self.detailShaders then
+    for _, shader in pairs(self.detailShaders) do shader:release() end
+    self.detailShaders = nil
+    self.detailFallback:release()
+    self.detailFallback = nil
+  end
   if self.billboardBuffer then
     self.billboardBuffer.mesh:release()
   end
@@ -2290,6 +2296,10 @@ vec4 projectWorld(mat4 transformProjection, vec3 position3d) {
 }
 ]]
 local vertexShader = projectionSource .. [[
+#ifdef SCENE_DETAIL
+attribute vec3 VertexDetail;
+varying highp vec3 detailUV;
+#endif
 #ifdef SCENE_DAYLIGHT
 attribute vec3 SurfaceNormal;
 varying highp vec3 daylightPoint, daylightNormal;
@@ -2326,6 +2336,9 @@ extern vec3 swellCenter;
 varying float waveLift;
 #endif
 vec4 position(mat4 transformProjection, vec4 vertex) {
+#ifdef SCENE_DETAIL
+  detailUV = VertexDetail;
+#endif
   spriteLocalUV = stackEnabled ? vec2(vertex.x + 0.5, 0.5 - vertex.z) : BillboardLocalUV;
   edgeDistances = FaceEdges;
   style = MaterialStyle;
@@ -2555,6 +2568,11 @@ vec3 shadeFog(vec3 rgb, vec2 screen) {
 ]]
 
 local cutoutShader = [[
+#ifdef SCENE_DETAIL
+varying highp vec3 detailUV;
+extern Image detailImage;
+extern bool detailEnabled;
+#endif
 #ifdef SCENE_DAYLIGHT
 varying highp vec3 daylightPoint, daylightNormal;
 #endif
@@ -2707,7 +2725,14 @@ vec4 effect(vec4 color, Image texture, vec2 uv, vec2 screen) {
     return vec4(shadeFog(leaf,screen),1.);
   }
 #endif
-  vec4 sampleColor = Texel(texture, uv) * color;
+  vec4 sampleColor = Texel(texture, uv);
+#ifdef SCENE_DETAIL
+  if (detailEnabled) {
+    vec4 layer = Texel(detailImage, detailUV.xy);
+    sampleColor.rgb = mix(sampleColor.rgb, layer.rgb, layer.a * clamp(detailUV.z, 0., 1.));
+  }
+#endif
+  sampleColor *= color;
   if (paintEnabled) return vec4(shadeFog(sampleColor.rgb, screen), sampleColor.a * paintAlpha);
   if (sampleColor.a < 0.5 && !(meshEnabled && meshOpaque)) discard;
   vec3 rgb = sampleColor.rgb;
@@ -3192,6 +3217,24 @@ local function adoptMesh(buffer, extent, sway)
   return mesh
 end
 
+-- The overlay affects color only. The base texture still owns coverage and shadows.
+---@param buffer Mesh triangle mesh with an additional float3 VertexDetail (U, V, strength)
+---@param extent ScenePoint
+---@param detail Image borrowed color overlay, shared across meshes
+---@param sway? SceneMeshSway
+---@return SceneMeshAsset
+local function adoptDetailMesh(buffer, extent, detail, sway)
+  assert(detail and detail:typeOf("Image"), "adoptDetailMesh expects a detail Image")
+  for _, field in ipairs(buffer:getVertexFormat()) do
+    if field[1] == "VertexDetail" and field[2] == "float" and field[3] == 3 then
+      local asset = adoptMesh(buffer, extent, sway)
+      asset.detailTexture = detail
+      return asset
+    end
+  end
+  error("adoptDetailMesh expects a float3 VertexDetail attribute")
+end
+
 -- The noise that moves material edges, made once and shared by every ground.
 -- It moves the cut by up to EDGE_AMOUNT / 2 either way, in the map's cover,
 -- which changes by about one across a map pixel.
@@ -3359,6 +3402,7 @@ function MeshAsset:release()
   if self.buffer then
     self.buffer:release()
     self.buffer, self.bindRows, self.uploaded = nil, nil, nil
+    self.detailTexture = nil
   end
   -- A ground mesh owns the palette, texture strip, paint and material map
   -- images it made; other meshes borrow their image. Grounds share the edge
@@ -3450,6 +3494,7 @@ end
 function Frame:_modelMesh(asset, pose, matrix, deformation)
   assert(self.items, "mesh submissions belong to the current draw callback")
   assert(getmetatable(asset) == MeshAsset and asset.buffer, "expected a live Scene3D mesh asset")
+  if asset.detailTexture then self.items.hasDetail = true end
   local origin = checkPoint(pose.position)
   local scale = scaledSize(pose, unitScale, "mesh")
   local basis = placementBasis(pose, "mesh") or identityBasis
@@ -3831,7 +3876,13 @@ local function drawSprites(world, items, shader, foliage)
         item.mesh.buffer:setVertices(item.rows)
         item.mesh.uploaded = item.rows
       end
+      local detail = item.mesh.detailTexture
+      if detail then
+        shader:send("detailImage", detail)
+        shader:send("detailEnabled", true)
+      end
       love.graphics.draw(item.mesh.buffer)
+      if detail then shader:send("detailEnabled", false) end
       if item.ramp then shader:send("rampEnabled", false) end
       if item.foliage then shader:send("foliageEnabled", false) end
       shader:send("meshEnabled", false)
@@ -3852,6 +3903,8 @@ local function drawSprites(world, items, shader, foliage)
       first = last + 1
     end
   end
+  -- A cached shader must not keep the last game's texture alive.
+  if items and items.hasDetail then shader:send("detailImage", world.detailFallback) end
 end
 
 local function bindView(shader, camera, target)
@@ -4051,10 +4104,21 @@ local function renderSolid(world, camera, target, items, paint, preserveColor, b
   local key = fog and "fogShader" or "shader"
   if foliage then key = fog and "fogFoliageShader" or "foliageShader" end
   if ramp then key = key .. "Ramp" end
-  local shader = world[key]
+  local shaders = world
+  if items and items.hasDetail then
+    if not world.detailShaders then
+      local pixel = love.image.newImageData(1, 1)
+      world.detailFallback = g.newImage(pixel)
+      pixel:release()
+      world.detailShaders = {}
+    end
+    shaders = world.detailShaders
+  end
+  local shader = shaders[key]
   if not shader then
     local define = fog and "#define SCENE_FOG\n" or ""
     if ramp then define = define .. "#define SCENE_RAMP\n" end
+    if items and items.hasDetail then define = define .. "#define SCENE_DETAIL\n" end
     local vertex, pixel = vertexShader, cutoutShader
     if foliage then
       define = define .. "#define SCENE_FOLIAGE\n"
@@ -4065,7 +4129,7 @@ local function renderSolid(world, camera, target, items, paint, preserveColor, b
       pixel = world.sun:receiverSource() .. pixel
     end
     shader = g.newShader(define .. pixel, define .. vertex)
-    world[key] = shader
+    shaders[key] = shader
   end
   if world.sun then
     world.sun:bindReceiver(shader)
@@ -4827,6 +4891,7 @@ return {
   camera = camera,
   indexedMesh = indexedMesh,
   adoptMesh = adoptMesh,
+  adoptDetailMesh = adoptDetailMesh,
   foliageMaterial = foliageMaterial,
   waterSurface = waterSurface,
   riverSurface = riverSurface,

@@ -193,6 +193,7 @@ function Sun:add(asset, pose, overrides)
   end
   model:setTransform(pose)
   for _, part in ipairs(model.parts) do
+    if part.mesh.detailTexture then self.detailCount = (self.detailCount or 0) + 1 end
     if part.mesh.sway then
       self.swayParts = self.swayParts or {}
       self.swayParts[part] = model
@@ -263,12 +264,11 @@ function Sun:remove(model)
   for i, item in ipairs(self.models) do
     if item == model then
       table.remove(self.models, i)
-      if self.swayParts then
-        for _, part in ipairs(model.parts) do
-          self.swayParts[part] = nil
-        end
-        if not next(self.swayParts) then self.swayParts = nil end
+      for _, part in ipairs(model.parts) do
+        if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
+        if self.swayParts then self.swayParts[part] = nil end
       end
+      if self.swayParts and not next(self.swayParts) then self.swayParts = nil end
       model.owner = nil
       if casting(model) then
         self.dirty = true
@@ -470,6 +470,16 @@ float sunlight(highp vec3 pointWS, highp vec3 normal) {
 }
 ]]
 local lit = sway .. [[
+#ifdef SCENE_DETAIL
+varying highp vec3 detailUV;
+#ifdef VERTEX
+attribute vec3 VertexDetail;
+#endif
+#ifdef PIXEL
+extern Image detailImage;
+extern bool detailEnabled;
+#endif
+#endif
 extern highp vec3 eye, rightAxis, upAxis, forwardAxis, curve;
 extern highp vec3 origin, scale;
 extern highp vec4 rotation;
@@ -484,6 +494,9 @@ vec3 rotateVector(vec3 v) {
     return v + 2.0 * cross(rotation.xyz, cross(rotation.xyz, v) + rotation.w * v);
 }
 vec4 position(mat4 projection, vec4 vertex) {
+#ifdef SCENE_DETAIL
+    detailUV = VertexDetail;
+#endif
     pointWS = origin + rotateVector(swayPosition(vertex.xyz, origin) * scale);
     normalWS = rotateVector(VertexNormal / scale);
     if (grass) {
@@ -611,6 +624,12 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
     vec3 n = normalize(normalWS);
     float lit = dot(n, sun);
     vec4 albedo = Texel(base, grass ? vec2(uv.x,1.-uv.y) : uv);
+#ifdef SCENE_DETAIL
+    if (detailEnabled) {
+        vec4 layer = Texel(detailImage, detailUV.xy);
+        albedo.rgb = mix(albedo.rgb, layer.rgb, layer.a * clamp(detailUV.z, 0., 1.));
+    }
+#endif
     if (groundEnabled) albedo = vec4(groundColor(albedo, n), 1.);
     else if (albedo.a < cutoff) discard;
     float visibility = sunlight(pointWS,n);
@@ -783,12 +802,15 @@ function Sun:draw(camera, target, far)
   end
   local g, shader = love.graphics, self.shader
   local count = self.pointPositions and #self.pointPositions or 0
-  if count > 0 or camera.fog then
+  local detail = (self.detailCount or 0) > 0
+  if count > 0 or camera.fog or detail then
     local key = camera.fog and "fog" .. count or count
+    if detail then key = "detail" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
       local prefix = count > 0 and "#define POINT_COUNT " .. count .. "\n" or ""
+      if detail then prefix = prefix .. "#define SCENE_DETAIL\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -882,10 +904,16 @@ function Sun:draw(camera, target, far)
           shader:send("groundTexels", ground.texelsPerUnit)
           shader:send("groundEdge", ground.edge or noEdge)
         end
+        if part.mesh.detailTexture then
+          shader:send("detailImage", part.mesh.detailTexture)
+          shader:send("detailEnabled", true)
+        end
         drawPart(g, shader, part)
+        if part.mesh.detailTexture then shader:send("detailEnabled", false) end
       end
     end
   end
+  if detail then shader:send("detailImage", self.defaultRamp) end
   g.pop()
 end
 
