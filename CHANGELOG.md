@@ -240,7 +240,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   curve that hides the far side of the map. A seed builds its hills, its
   main peak, its groves and the smooth dirt paths that join its places
   along the gentlest ground and meet at clearings, a hub near the start
-  among them.
+  among them. A sheer cliff rings the summit as a gate that the hiker's
+  starting stamina cannot climb, and one path ends at its foot.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

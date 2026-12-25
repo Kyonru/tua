@@ -7,8 +7,8 @@ icon: lucide/globe
 **Status: phases 1 to 6 are done on the Mac and wait for a run on the
 handheld. Phase 7, a generated small planet, is under way: the planet
 example walks across its wrapping map on the Mac, its ground repeats
-without a seam, and paths join its places and meet at hubs. The other
-level design rules are next.**
+without a seam, paths join its places and meet at hubs, and a cliff
+rings the summit as a gate. The other level design rules are next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -513,9 +513,10 @@ Work:
 - [ ] The level design rules above, one at a time, each with a replay or
   a check on the generator. The replay checks them on nine seeds, from
   layouts built without meshes, about a quarter of a second each.
-  - [x] One main peak: the peak's place is the highest sample of the
-    shape, which can lie several units from the middle of its rise, and
-    all ground farther than the peak's radius lies at least 4 units lower.
+  - [x] One main peak: the summit is the highest point of the ground,
+    after its terraces, which can lie several units from the middle of
+    its rise, and all ground farther than the peak's radius lies at least
+    4 units lower.
   - [x] Paths that meet at hubs: the place nearest the start links first
     to its three nearest places, along routes that keep apart. Then later
     routes pay less to step onto a path and more to step beside one, so
@@ -523,9 +524,20 @@ Work:
     more drawn paths cross a ring 4.5 units around a junction of the
     routes, and a round clearing marks it. If there is none, the place
     nearest the start takes another link and the paths are laid again.
-    The replay checks that every place is joined, that the start's path
-    reaches a hub within 60 steps and that one path climbs to the summit.
-  - [ ] Cliffs as gates between regions, passable with a new ability.
+    The replay checks that every place is joined and that the start's
+    path reaches a hub within 60 steps.
+  - [x] Cliffs as gates between regions, passable with a new ability: a
+    cliff 4.8 units tall rings the summit, a step in the heights between
+    the samples inside and outside a circle, so each facet across it is
+    too steep to stand on. Near it the ground follows the peak's smooth
+    slope without hills or terraces, so the climb is 4.8 to 5.1 units on
+    sixty seeds, and trees and rocks keep away. The start's two pips with
+    a jump get over a cliff 3.2 units tall, not one 3.6 tall; four pips
+    get over this one. One path ends at the foot, where the climb is
+    lowest within 60 degrees of the start's direction, and a steeper
+    trail climbs from the top to the summit. The replay tries the gate
+    with both and checks the rule on its nine seeds. The ability itself
+    comes with the key item below.
   - [ ] Caves and landmarks that draw a lost player back.
   - [ ] Several copies of a key item near the start, where taking one
     removes the rest.

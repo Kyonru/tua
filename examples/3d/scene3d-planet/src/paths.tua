@@ -21,6 +21,9 @@ local MERGE = 4
 -- units, and how much each unit of rise adds to a step's cost.
 local MAX_RISE = 0.7
 local RISE_COST = 5
+-- The steepest step a mountain trail takes, such as the one up to a
+-- summit: about the 50 degrees the hiker can walk.
+local TRAIL_RISE = 1.15
 -- A step onto an earlier path costs this share of a step over grass, so a
 -- later path joins it rather than cutting a new way. A step beside one,
 -- within BESIDE units, costs BESIDE_COST more, so two paths do not run
@@ -120,10 +123,16 @@ local function lay(paths: Network, x: number, z: number, radius: number)
 end
 
 -- The gentlest route from one place to the nearest copy of another, or nil
--- if steps too steep cut them apart. With `reuse` false, a step onto an
--- earlier path costs as much as a step beside one, so the route keeps
--- away from the paths already laid.
-local function route(paths: Network, from: Place, to: Place, reuse: boolean): Route?
+-- if steps steeper than `steepest` cut them apart. With `reuse` false, a
+-- step onto an earlier path costs as much as a step beside one, so the
+-- route keeps away from the paths already laid.
+local function route(
+  paths: Network,
+  from: Place,
+  to: Place,
+  reuse: boolean,
+  steepest: number
+): Route?
   local size, height, trails = paths.size, paths.height, paths.trails
   local startX, startZ = math.floor(from.x), math.floor(from.z)
   local goalX = math.floor(from.x + across(size, from.x, to.x))
@@ -134,7 +143,7 @@ local function route(paths: Network, from: Place, to: Place, reuse: boolean): Ro
       return nil
     end
     local rise = math.abs(height(x + 0.5, z + 0.5) - height(fromX + 0.5, fromZ + 0.5))
-    if rise > MAX_RISE then
+    if rise > steepest then
       return nil
     end
     local cost = 1 + RISE_COST * rise
@@ -157,9 +166,17 @@ local function route(paths: Network, from: Place, to: Place, reuse: boolean): Ro
 end
 
 -- Route a link between two places and lay its path, or return false if
--- steep ground cuts them apart.
-local function join(paths: Network, from: number, to: number, reuse: boolean): boolean
-  local found = route(paths, paths.places[from], paths.places[to], reuse)
+-- steep ground cuts them apart. A mountain trail takes steps up to
+-- TRAIL_RISE, and other paths up to MAX_RISE.
+local function join(
+  paths: Network,
+  from: number,
+  to: number,
+  reuse: boolean,
+  trail: boolean?
+): boolean
+  local steepest = if trail then TRAIL_RISE else MAX_RISE
+  local found = route(paths, paths.places[from], paths.places[to], reuse, steepest)
   if not found then
     return false
   end
@@ -245,7 +262,8 @@ end
 -- a link, the next shortest one is tried instead, and a place no route
 -- reaches stays out. The place at `last`, such as a summit, joins after
 -- all the others, from the nearest of them, so no path runs through it.
-local function connect(paths: Network, last: number?)
+-- Places marked in `skip` stay out.
+local function connect(paths: Network, last: number?, skip: { [number]: boolean })
   local places = paths.places
   local joined = joinedPlaces(paths)
   local cut: { [number]: boolean } = {}
@@ -255,7 +273,7 @@ local function connect(paths: Network, last: number?)
       for from, a in ipairs(places) do
         for to, b in ipairs(places) do
           local key = from * (#places + 1) + to
-          local allowed = to ~= last or lastToo
+          local allowed = (to ~= last or lastToo) and not skip[to]
           if joined[from] and not joined[to] and allowed and not cut[key] then
             table.insert(candidates, {
               from = from,
@@ -577,10 +595,12 @@ end
 return {
   RESOLUTION = RESOLUTION,
   MAX_RISE = MAX_RISE,
+  TRAIL_RISE = TRAIL_RISE,
   CLEARING = CLEARING,
   HUB_RING = HUB_RING,
   network = network,
   meeting = meeting,
+  join = join,
   gather = gather,
   connect = connect,
   smooth = smooth,

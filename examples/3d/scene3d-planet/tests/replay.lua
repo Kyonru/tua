@@ -1,7 +1,9 @@
 -- Replay a walk across the planet's east edge: stand the hiker on open
 -- ground just before it, walk east, and check that the hiker comes back on
 -- the west side, on the ground, with the camera and the drawn ground
--- following without a jump. verify() also checks that the heights and the
+-- following without a jump. Then try the cliff around the peak at its
+-- foot: the start's stamina, even with a jump, does not get the hiker up,
+-- and two more pips do. verify() also checks that the heights and the
 -- collider repeat across the edges, that paths join the places along
 -- gentle steps with no tree on them, that the generator's level design
 -- rules hold on many seeds, and that a seed always builds the same planet.
@@ -10,6 +12,19 @@ local Paths = require("paths")
 local Planet = require("planet")
 
 local START, STOP = 10, 110
+-- The frame the crossing is checked at, once the hiker has stopped.
+local SETTLED = 115
+-- The frames of the two tries at the gate: with the start's stamina and a
+-- jump, and with two more pips. The replay ends at GATE_END.
+local GATE_TRY, GATE_GEAR, GATE_END = 120, 460, 800
+-- How tall a climb up the gate can be, as Planet.climbAt measures it. Over
+-- sixty seeds the climbs measure 4.8 to 5.1. At the lowest of them the
+-- start's two pips with the best jump got the hiker 4.3 units above the
+-- foot and one more pip 5.6, while at the tallest foot two more pips got
+-- them up. The first try below gets up a gate 3.2 units tall but not one
+-- 3.6 tall.
+local GATE_BLOCKS = 4.6
+local GATE_OPENS = 5.3
 -- The seeds whose layouts the level design rules are checked on. Seed 107
 -- lays its paths twice: the first time they meet nowhere.
 local RULE_SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 107 }
@@ -19,9 +34,10 @@ local HUB_WALK = 60
 local LONE_PEAK = 4
 -- The most a path's drawn line turns from one step to the next on average,
 -- in degrees, and how far it strays from the cells the search found. The
--- cells alone turn about 16 degrees a step.
+-- cells alone turn about 16 degrees a step. A line strays most where it
+-- rounds a hook, such as the last bend into the gate's foot.
 local SMOOTH_TURN = 8
-local LINE_STRAY = 1.5
+local LINE_STRAY = 2
 
 local function game()
   return package.loaded.__tua_replay_game
@@ -76,15 +92,94 @@ end
 
 local row
 local records = {}
+-- The hiker at the end of the crossing, and whether they stood on the
+-- ground inside the gate during the first try at it.
+local crossed
+local climbedEarly = false
 
 local function chunkAt(planet, x, z)
   local per = planet.size / Planet.CHUNK
   return planet.chunks[math.floor(z / Planet.CHUNK) * per + math.floor(x / Planet.CHUNK) + 1]
 end
 
+-- Stand the hiker at the gate's foot, rested, with the camera behind them,
+-- so up walks toward the cliff.
+local function standAtFoot(running)
+  local planet, hiker = running.planet, running.hiker
+  local gate = planet.gate
+  local foot, top = planet.places[gate.foot], planet.places[gate.top]
+  local feet = {
+    x = foot.x,
+    y = Planet.height(planet, foot.x, foot.z) + 0.05,
+    z = foot.z,
+  }
+  -- On a slope the hiker's capsule reaches into the ground, so lift them
+  -- until they fit and let them drop.
+  local lifted = 0
+  while not hiker.body:place(feet, Hiker.FILTER) do
+    lifted = lifted + 1
+    assert(lifted <= 20, "the hiker fits at the gate's foot")
+    feet.y = feet.y + 0.05
+  end
+  hiker.feet = hiker.body:shape().feet
+  hiker.velocity = {
+    x = 0,
+    y = 0,
+    z = 0,
+  }
+  hiker.mode = "air"
+  hiker.wall = nil
+  hiker.tired = false
+  hiker.stamina = hiker.staminaMax
+  local towardX = Planet.across(foot.x, top.x)
+  local towardZ = Planet.across(foot.z, top.z)
+  running.orbit.yaw = math.atan2(-towardX, -towardZ)
+  running.view.target = Hiker.chest(hiker)
+end
+
+-- Where the hiker is, and whether they stand inside the gate, past the
+-- middle of its cliff. A climber can reach past the middle; only standing
+-- there counts as getting up.
+local function where(running)
+  local planet, hiker = running.planet, running.hiker
+  local feet = hiker.feet
+  return {
+    x = feet.x,
+    y = feet.y,
+    z = feet.z,
+    mode = hiker.mode,
+    wraps = running.view.wraps,
+    up = hiker.mode == "ground" and Planet.inside(planet.gate.center, feet.x, feet.z),
+  }
+end
+
+local function climbGate(context, running)
+  local frame = context.frame
+  if frame > GATE_TRY and frame < GATE_GEAR and where(running).up then
+    climbedEarly = true
+  end
+  if frame == GATE_TRY or frame == GATE_GEAR then
+    if frame == GATE_GEAR then
+      Hiker.addStamina(running.hiker)
+      Hiker.addStamina(running.hiker)
+    end
+    standAtFoot(running)
+  elseif frame == GATE_TRY + 5 or frame == GATE_GEAR + 5 then
+    context.key("up", true)
+  elseif frame == GATE_TRY + 15 then
+    -- A jump as the hiker nears the cliff, which reaches highest.
+    context.key("space", true)
+  elseif frame == GATE_TRY + 17 then
+    context.key("space", false)
+  elseif frame == GATE_GEAR - 1 or frame == GATE_END - 5 then
+    context.key("up", false)
+  end
+end
+
 local function beforeFrame(context)
   local running = game()
   local frame = context.frame
+  climbGate(context, running)
   if frame == 2 then
     local planet, hiker = running.planet, running.hiker
     row = crossing(planet)
@@ -109,7 +204,10 @@ local function beforeFrame(context)
   elseif frame == STOP then
     context.key("up", false)
   end
-  if frame >= START then
+  if frame == SETTLED then
+    crossed = where(running)
+  end
+  if frame >= START and frame <= STOP then
     local planet = running.planet
     local feet, eye = running.hiker.feet, running.camera.eye
     table.insert(records, {
@@ -126,14 +224,14 @@ local function beforeFrame(context)
 end
 
 local function verifyCrossing(running)
-  local planet, hiker = running.planet, running.hiker
+  local planet = running.planet
   local size = planet.size
-  assert(running.view.wraps == 1, "the hiker crossed one edge")
-  assert(hiker.feet.x > 0 and hiker.feet.x < 4, "the hiker came back on the west side")
-  assert(math.abs(hiker.feet.z - row) < 0.3, "the hiker kept walking east")
-  assert(hiker.mode == "ground", "the hiker stands on the ground")
-  local ground = Planet.height(planet, hiker.feet.x, hiker.feet.z)
-  assert(math.abs(hiker.feet.y - ground) < 0.4, "the hiker stands on the ground under them")
+  assert(crossed.wraps == 1, "the hiker crossed one edge")
+  assert(crossed.x > 0 and crossed.x < 4, "the hiker came back on the west side")
+  assert(math.abs(crossed.z - row) < 0.3, "the hiker kept walking east")
+  assert(crossed.mode == "ground", "the hiker stands on the ground")
+  local ground = Planet.height(planet, crossed.x, crossed.z)
+  assert(math.abs(crossed.y - ground) < 0.4, "the hiker stands on the ground under them")
   -- Every frame moves the hiker a step east, across the edge too, and the
   -- camera keeps its place behind them.
   local crossed = 0
@@ -219,6 +317,8 @@ local function joinsAll(layout)
   for _, link in ipairs(layout.links) do
     group[find(link.from)] = find(link.to)
   end
+  -- A climb joins the gate's foot to its top.
+  group[find(layout.gate.foot)] = find(layout.gate.top)
   for index = 2, #layout.places do
     if find(index) ~= find(1) then
       return false
@@ -277,8 +377,11 @@ end
 -- to the summit.
 local function verifyHubs(layout)
   assert(#layout.places >= 4, "the generator finds places for paths to join")
-  assert(joinsAll(layout), "the paths join every place")
-  assert(Paths.meeting(layout.links, Planet.PEAK_PLACE) == 1, "one path climbs to the summit")
+  assert(joinsAll(layout), "the paths and the gate join every place")
+  local gate = layout.gate
+  assert(Paths.meeting(layout.links, gate.foot) == 1, "one path ends at the gate's foot")
+  local trails = Paths.meeting(layout.links, gate.summit)
+  assert(trails == 1, "a trail climbs from the gate to the summit")
   assert(#layout.hubs >= 1, "paths meet at a hub")
   for _, hub in ipairs(layout.hubs) do
     assert(Paths.leaving(layout.paths, hub, Paths.HUB_RING) >= 3, "three paths leave each hub")
@@ -293,6 +396,25 @@ local function verifyHubs(layout)
   assert(walk ~= nil and walk <= HUB_WALK, "the start's path soon reaches a hub")
 end
 
+-- A cliff as a gate between regions, passable with a new ability: the
+-- gate rings the summit and its trail and leaves every other place
+-- outside. Nowhere around it can the start's stamina climb it, and at its
+-- foot, where the path ends, four pips can.
+local function verifyGate(layout)
+  local gate = layout.gate
+  for index, place in ipairs(layout.places) do
+    local above = index == gate.top or index == gate.summit
+    assert(Planet.inside(gate.center, place.x, place.z) == above, "the gate rings the summit")
+  end
+  for turn = 0, 179 do
+    local climb = Planet.climbAt(layout, turn * math.pi / 90)
+    assert(climb >= GATE_BLOCKS, "the start's stamina climbs the gate nowhere")
+  end
+  local foot, center = layout.places[gate.foot], gate.center
+  local angle = math.atan2(Planet.across(center.z, foot.z), Planet.across(center.x, foot.x))
+  assert(Planet.climbAt(layout, angle) <= GATE_OPENS, "four pips climb the gate at its foot")
+end
+
 -- The level design rules hold on every seed checked, not only the one the
 -- replay walks on.
 local function verifyRules()
@@ -301,6 +423,7 @@ local function verifyRules()
     local layout = Planet.layout(seed)
     verifyPeak(layout)
     verifyHubs(layout)
+    verifyGate(layout)
   end
   print(("TUA_PLANET_RULES\t%d\t%.3f"):format(#RULE_SEEDS, os.clock() - started))
 end
@@ -353,14 +476,18 @@ local function verifyPaths(planet)
       trees = true,
     },
   }
+  local summit = planet.gate.summit
   for _, link in ipairs(planet.links) do
+    -- The trail to the summit climbs a mountain and may be steeper.
+    local trail = link.from == summit or link.to == summit
+    local steepest = trail and Paths.TRAIL_RISE or Paths.MAX_RISE
     local points = link.route
     for index = 2, #points do
       local a, b = points[index - 1], points[index]
       local dx, dz = math.abs(b[1] - a[1]), math.abs(b[2] - a[2])
       assert(dx <= 1 and dz <= 1 and dx + dz > 0, "a path steps between neighboring cells")
       local rise = math.abs(Planet.height(planet, b[1], b[2]) - Planet.height(planet, a[1], a[2]))
-      assert(rise <= Paths.MAX_RISE, "a path takes no step steeper than its limit")
+      assert(rise <= steepest, "a path takes no step steeper than its limit")
     end
     for _, at in ipairs(link.line) do
       local x, z = at[1] % size, at[2] % size
@@ -418,9 +545,42 @@ local function verifySeed(planet)
   print(("TUA_PLANET_BUILD\t%.3f"):format(seconds))
 end
 
+-- The start's stamina, with a jump, does not get the hiker up the gate at
+-- its foot, and two more pips do; and no tree or rock stands near the
+-- gate to help a climber up.
+local function verifyClimb(running)
+  assert(not climbedEarly, "the start's stamina does not climb the gate")
+  assert(where(running).up, "two more pips climb the gate")
+  local planet = running.planet
+  local gate = planet.gate
+  local helpers = {
+    mask = {
+      trees = true,
+      props = true,
+    },
+  }
+  -- Spheres along the ground from 2 units outside the middle of the cliff
+  -- to 2 inside.
+  for turn = 0, 119 do
+    local angle = turn * math.pi / 60
+    for step = -2, 2 do
+      local distance = gate.radius + step
+      local x = gate.center.x + math.cos(angle) * distance
+      local z = gate.center.z + math.sin(angle) * distance
+      local center = {
+        x = x % planet.size,
+        y = Planet.height(planet, x, z) + 0.5,
+        z = z % planet.size,
+      }
+      assert(#planet.world:overlapSphere(center, 0.8, helpers) == 0, "nothing helps a climber up")
+    end
+  end
+end
+
 local function verify()
   local running = game()
   verifyCrossing(running)
+  verifyClimb(running)
   verifyRepeats(running.planet)
   verifyRules()
   verifyPaths(running.planet)

@@ -18,18 +18,43 @@ local SIZE = 96
 local CHUNK = 16
 local MARGIN = 8
 local LOW = 0
-local HIGH = 16
+-- The hills and the peak rise up to RELIEF units, and the gate lifts the
+-- ground around the summit GATE_HEIGHT more.
+local RELIEF = 16
 local PEAK_RADIUS = 30
+-- The gate: a cliff GATE_HEIGHT units tall all the way around the peak,
+-- GATE_RADIUS units from the middle of its rise. Every sample inside it
+-- stands GATE_HEIGHT higher, so each facet between a sample outside and
+-- one inside rises that much within a unit or so: steeper than the hiker
+-- can walk, and never a ledge to rest on.
+local GATE_RADIUS = 13
+local GATE_HEIGHT = 4.8
+-- Within GATE_SMOOTH units of the gate the ground follows the peak's own
+-- smooth slope, without hills or terraces, and it blends back into the
+-- hills by GATE_APRON units, so the climb is about the same height all
+-- the way around.
+local GATE_SMOOTH = 2
+local GATE_APRON = 4
+-- The foot of the gate is where its climb is lowest within this angle of
+-- the direction toward the start.
+local FOOT_SPREAD = math.rad(60)
+local STEEP = math.tan(math.rad(50))
+local HIGH = RELIEF + GATE_HEIGHT
+local TERRACE_HARDNESS = 0.6
+-- Trees and rocks stand at least this far from the middle of the gate's
+-- cliff, which leaves two units between the foot of its steep faces and
+-- the edge of the largest rock, so none helps a climber up.
+local GATE_CLEAR = 3.5
 -- The hiker starts this far from the middle of the peak, on its lower
 -- slopes.
 local START_DISTANCE = 34
--- Places the paths join besides the start and the peak, and how far apart
+-- Places the paths join besides the start and the gate, and how far apart
 -- every two places stand.
 local PLACES = 4
 local PLACE_GAP = 26
--- The peak is the second place. Its path is a spur from the nearest place,
--- so no path crosses the summit.
-local PEAK_PLACE = 2
+-- The foot of the gate, on the side that faces the start, is the second
+-- place. Its path is a spur from the nearest place and ends at the cliff.
+local FOOT_PLACE = 2
 -- The place nearest the start links to this many others, so paths meet
 -- near the start and a player who follows one comes back to a hub they
 -- have seen.
@@ -108,6 +133,17 @@ export type Chunk = {
   offsetZ: number,
 }
 
+-- The cliff around the peak, and the places, by their index, at its foot
+-- and at its top on the side that faces the start, and at the summit.
+export type Gate = {
+  center: ScenePoint,
+  radius: number,
+  height: number,
+  foot: number,
+  top: number,
+  summit: number,
+}
+
 -- A planet's ground and the places its paths join, without the world that
 -- draws them: enough to check the generator's rules on many seeds.
 export type Layout = {
@@ -117,9 +153,11 @@ export type Layout = {
   peak: ScenePoint,
   start: ScenePoint,
   startYaw: number,
-  -- The places the paths join, the start first and the peak second, the
-  -- links between them, the hubs where three or more paths meet, and how
-  -- much of the ground the paths and the hubs' clearings cover.
+  gate: Gate,
+  -- The places the paths join: the start, the gate's foot, the others,
+  -- and last the gate's top and the summit; the links between them, the
+  -- hubs where three or more paths meet, and how much of the ground the
+  -- paths and the hubs' clearings cover.
   places: { Paths.Place },
   links: { Paths.Link },
   hubs: { Paths.Place },
@@ -139,6 +177,7 @@ export type Planet = {
   rocks: number,
   -- Hidden colliders placed again past an edge.
   copies: number,
+  gate: Gate,
   places: { Paths.Place },
   links: { Paths.Link },
   hubs: { Paths.Place },
@@ -167,6 +206,13 @@ local function across(a: number, b: number): number
   return (b - a + SIZE / 2) % SIZE - SIZE / 2
 end
 
+-- How much the peak rises at a distance from the middle of its rise, from
+-- 0 at its foot to 1 in the middle.
+local function riseAt(distance: number): number
+  local up = math.max(0, 1 - distance / PEAK_RADIUS)
+  return up * up * (3 - 2 * up)
+end
+
 -- The ground's height from 0 to 1: rolling hills, and one main peak that
 -- rises above everything else, so climbing is progress.
 local function shapeAt(x: number, z: number, seed: number, rise: ScenePoint): number
@@ -175,19 +221,49 @@ local function shapeAt(x: number, z: number, seed: number, rise: ScenePoint): nu
     + 0.15 * loop(x, z, 5, seed + 2)
   hills = math.max(0, math.min(1, (hills - 0.5) * 1.8 + 0.5))
   local dx, dz = across(rise.x, x), across(rise.z, z)
-  local up = math.max(0, 1 - math.sqrt(dx * dx + dz * dz) / PEAK_RADIUS)
-  up = up * up * (3 - 2 * up)
+  local up = riseAt(math.sqrt(dx * dx + dz * dz))
   return math.min(1, 0.34 * hills + 0.7 * up * (0.75 + 0.25 * hills))
 end
 
+-- How far a point lies from the middle of the peak's rise.
+local function fromRise(rise: ScenePoint, x: number, z: number): number
+  local dx, dz = across(rise.x, x), across(rise.z, z)
+  return math.sqrt(dx * dx + dz * dz)
+end
+
+-- Whether a point lies inside the gate, past the middle of its cliff.
+local function inside(rise: ScenePoint, x: number, z: number): boolean
+  return fromRise(rise, x, z) < GATE_RADIUS
+end
+
+-- How much the ground at a distance from the middle of the peak's rise
+-- follows the peak's smooth slope instead of the hills: all of it within
+-- GATE_SMOOTH units of the gate, none past GATE_APRON, and smoothly less
+-- between.
+local function nearGate(distance: number): number
+  local beyond = math.abs(distance - GATE_RADIUS) - GATE_SMOOTH
+  local near = math.max(0, math.min(1, 1 - beyond / (GATE_APRON - GATE_SMOOTH)))
+  return near * near * (3 - 2 * near)
+end
+
 -- The heights as a raster for Scene3D.heightmap: one sample a unit, from
--- MARGIN units before the map to MARGIN units past it.
+-- MARGIN units before the map to MARGIN units past it, with the gate's
+-- lift.
 local function heights(seed: number, rise: ScenePoint): SceneHeightRaster
   local width = SIZE + 2 * MARGIN + 1
   local values: { number } = {}
   for row = 0, width - 1 do
     for column = 0, width - 1 do
-      values[row * width + column + 1] = shapeAt(column - MARGIN, row - MARGIN, seed, rise)
+      local x, z = column - MARGIN, row - MARGIN
+      local y = shapeAt(x, z, seed, rise)
+      -- Near the gate, the peak's slope as shapeAt makes it over middling
+      -- hills, at half their height.
+      local distance = fromRise(rise, x, z)
+      local smooth = 0.34 * 0.5 + 0.7 * riseAt(distance) * (0.75 + 0.25 * 0.5)
+      y = y + (smooth - y) * nearGate(distance)
+      local lift = if distance < GATE_RADIUS then GATE_HEIGHT else 0
+      y = y * RELIEF + lift
+      values[row * width + column + 1] = y / HIGH
     end
   end
   return {
@@ -200,16 +276,36 @@ local function heights(seed: number, rise: ScenePoint): SceneHeightRaster
   }
 end
 
--- The top of the main peak: the highest sample of the shape. Where the
--- hills on the peak's flank are high, it lies a few units from the middle
--- of the peak's rise.
-local function summit(raster: SceneHeightRaster): (number, number)
+-- How hard the terraces are at each sample: the usual hardness, and none
+-- where the ground follows the peak's smooth slope near the gate, so its
+-- cliff keeps one steep face instead of shelves the hiker could rest on.
+local function hardness(rise: ScenePoint): SceneHeightRaster
+  local width = SIZE + 2 * MARGIN + 1
+  return {
+    width = width,
+    height = width,
+    maxValue = 1,
+    get = function(_, column: number, row: number): number
+      local distance = fromRise(rise, column - MARGIN, row - MARGIN)
+      return TERRACE_HARDNESS * (1 - nearGate(distance))
+    end,
+  }
+end
+
+-- The top of the main peak: the highest point of the ground on whole
+-- units inside the gate, after its terraces. Where the hills on the peak's
+-- flank are high, it lies a few units from the middle of the peak's rise.
+local function summit(field: SceneHeightfield, rise: ScenePoint): (number, number)
   local top, topX, topZ = -math.huge, 0, 0
-  for z = 0, SIZE - 1 do
-    for x = 0, SIZE - 1 do
-      local value = raster:get(x + MARGIN, z + MARGIN)
-      if value > top then
-        top, topX, topZ = value, x, z
+  local reach = math.ceil(GATE_RADIUS)
+  for dz = -reach, reach do
+    for dx = -reach, reach do
+      local x, z = (math.floor(rise.x) + dx) % SIZE, (math.floor(rise.z) + dz) % SIZE
+      if inside(rise, x, z) then
+        local value = field:surface(x, z)
+        if value > top then
+          top, topX, topZ = value, x, z
+        end
       end
     end
   end
@@ -306,7 +402,8 @@ local function plant(planet: Planet, builders: { lowpoly.Builder }, random: Rand
     local roll = random:random()
     local seed = random:random(1, 100000)
     local grove = loop(x, z, 12, planet.seed + 5) > 0.56
-    local clear = Paths.coverAt(planet.paths, x, z) == 0
+    local fromGate = math.abs(fromRise(planet.gate.center, x, z) - GATE_RADIUS)
+    local clear = Paths.coverAt(planet.paths, x, z) == 0 and fromGate > GATE_CLEAR
     if not clear then
       continue
     end
@@ -363,19 +460,20 @@ local function shiftFor(x: number): number
   return wrap(x) - x
 end
 
--- The places the paths join: the start, the peak, and a few spots on gentle
--- ground below the rocks, each well apart from the others across the
--- edges.
-local function choosePlaces(planet: Layout, random: RandomGenerator): { Paths.Place }
+-- The places the paths join: the start, the gate's foot, and a few spots
+-- on gentle ground below the rocks, each well apart from the others across
+-- the edges.
+local function choosePlaces(
+  planet: Layout,
+  foot: Paths.Place,
+  random: RandomGenerator
+): { Paths.Place }
   local places: { Paths.Place } = {
     {
       x = planet.start.x,
       z = planet.start.z,
     },
-    {
-      x = planet.peak.x,
-      z = planet.peak.z,
-    },
+    foot,
   }
   for _ = 1, 400 do
     if #places >= PLACES + 2 then
@@ -399,15 +497,56 @@ local function choosePlaces(planet: Layout, random: RandomGenerator): { Paths.Pl
   return places
 end
 
--- The place nearest the start, besides the peak. Its paths meet there or
--- soon after, so the first path the hiker follows reaches a hub.
+-- The tallest climb up the gate along a line from outside it toward the
+-- middle of the peak's rise at an angle: the most the ground rises across
+-- ground too steep to stand on, without a stretch gentle enough to rest.
+local function climbAt(planet: Layout, angle: number): number
+  local center = planet.gate.center
+  local dx, dz = math.cos(angle), math.sin(angle)
+  local step = 0.05
+  local outer = GATE_RADIUS + GATE_APRON
+  local below = height(planet, center.x + dx * outer, center.z + dz * outer)
+  local tallest, run = 0, 0
+  for index = 1, math.floor(2 * GATE_APRON / step) do
+    local distance = outer - index * step
+    local x, z = center.x + dx * distance, center.z + dz * distance
+    local y = height(planet, x, z)
+    if grade(planet, x, z) > STEEP then
+      run = run + y - below
+      tallest = math.max(tallest, run)
+    else
+      run = 0
+    end
+    below = y
+  end
+  return tallest
+end
+
+-- The angle, from the middle of the peak's rise, of the lowest climb up
+-- the gate within FOOT_SPREAD of the direction toward the start.
+local function footAngle(planet: Layout): number
+  local center = planet.gate.center
+  local toward = math.atan2(across(center.z, planet.start.z), across(center.x, planet.start.x))
+  local best, bestAngle = math.huge, toward
+  for turn = -12, 12 do
+    local angle = toward + FOOT_SPREAD * turn / 12
+    local climb = climbAt(planet, angle)
+    if climb < best then
+      best, bestAngle = climb, angle
+    end
+  end
+  return bestAngle
+end
+
+-- The place nearest the start, besides the gate's foot. Its paths meet
+-- there or soon after, so the first path the hiker follows reaches a hub.
 local function chooseHub(planet: Layout): number?
   local best: number, hub: number? = math.huge, nil
   for index, place in ipairs(planet.places) do
     local dx = across(planet.start.x, place.x)
     local dz = across(planet.start.z, place.z)
     local distance = dx * dx + dz * dz
-    if index > PEAK_PLACE and distance < best then
+    if index > FOOT_PLACE and distance < best then
       best, hub = distance, index
     end
   end
@@ -427,14 +566,15 @@ local function layout(seed: number): Layout
     originZ = -MARGIN,
     terrace = {
       step = 1.2,
-      hardness = 0.6,
+      hardness = TERRACE_HARDNESS,
       base = 0.6,
+      hardnessMap = hardness(rise),
     },
   })
   local away = random:random() * TAU
   local startX = wrap(rise.x + math.cos(away) * START_DISTANCE)
   local startZ = wrap(rise.z + math.sin(away) * START_DISTANCE)
-  local peakX, peakZ = summit(raster)
+  local peakX, peakZ = summit(field, rise)
   local planet: Layout = {
     seed = seed,
     size = SIZE,
@@ -443,6 +583,14 @@ local function layout(seed: number): Layout
     start = point(startX, 0, startZ),
     -- Facing the peak.
     startYaw = math.atan2(across(startX, peakX), across(startZ, peakZ)),
+    gate = {
+      center = rise,
+      radius = GATE_RADIUS,
+      height = GATE_HEIGHT,
+      foot = FOOT_PLACE,
+      top = 0,
+      summit = 0,
+    },
     -- Filled in below, once the ground is in place.
     places = {},
     links = {},
@@ -454,24 +602,49 @@ local function layout(seed: number): Layout
   }
   planet.peak = point(peakX, height(planet, peakX, peakZ), peakZ)
   planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
-  planet.places = choosePlaces(planet, random)
+  -- The foot and the top of the gate where it is easiest to climb, on the
+  -- side that faces the start.
+  local angle = footAngle(planet)
+  local function onLine(distance: number): Paths.Place
+    return {
+      x = wrap(rise.x + math.cos(angle) * distance),
+      z = wrap(rise.z + math.sin(angle) * distance),
+    }
+  end
+  planet.places = choosePlaces(planet, onLine(GATE_RADIUS + 2), random)
+  local hub = chooseHub(planet)
+  table.insert(planet.places, onLine(GATE_RADIUS - 2))
+  planet.gate.top = #planet.places
+  table.insert(planet.places, {
+    x = peakX,
+    z = peakZ,
+  })
+  planet.gate.summit = #planet.places
   local function ground(x: number, z: number): number
     return height(planet, x, z)
   end
   -- The paths from the place nearest the start go first, then the rest
-  -- join the network by the shortest links, and the peak last. Routes that
+  -- join the network by the shortest links, and the gate's foot last. A
+  -- path of its own climbs from the gate's top to the summit. Routes that
   -- share a path can leave no place where three paths meet; then the place
   -- nearest the start takes one more link, and the paths are laid again.
-  local hub = chooseHub(planet)
-  local skip = {
-    [PEAK_PLACE] = true,
+  local gate = planet.gate
+  local above = {
+    [gate.top] = true,
+    [gate.summit] = true,
   }
-  for count = HUB_PATHS, #planet.places - 2 do
+  local hubSkip = {
+    [FOOT_PLACE] = true,
+    [gate.top] = true,
+    [gate.summit] = true,
+  }
+  for count = HUB_PATHS, #planet.places - 4 do
     local paths = Paths.network(SIZE, ground, planet.places)
     if hub then
-      Paths.gather(paths, hub, count, skip)
+      Paths.gather(paths, hub, count, hubSkip)
     end
-    Paths.connect(paths, PEAK_PLACE)
+    Paths.connect(paths, FOOT_PLACE, above)
+    Paths.join(paths, gate.top, gate.summit, true, true)
     Paths.smooth(paths)
     planet.links = paths.links
     planet.paths = Paths.cover(SIZE, paths.links)
@@ -506,6 +679,7 @@ local function create(seed: number): Planet
     trees = 0,
     rocks = 0,
     copies = 0,
+    gate = ground.gate,
     places = ground.places,
     links = ground.links,
     hubs = ground.hubs,
@@ -587,7 +761,7 @@ return {
   CHUNK = CHUNK,
   MARGIN = MARGIN,
   PEAK_RADIUS = PEAK_RADIUS,
-  PEAK_PLACE = PEAK_PLACE,
+  FOOT_PLACE = FOOT_PLACE,
   HUB_PATHS = HUB_PATHS,
   layout = layout,
   create = create,
@@ -598,4 +772,6 @@ return {
   grade = grade,
   across = across,
   shapeAt = shapeAt,
+  inside = inside,
+  climbAt = climbAt,
 }
