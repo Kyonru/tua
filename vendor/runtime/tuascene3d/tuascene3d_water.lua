@@ -345,6 +345,19 @@ local function create(spec, indexedMesh)
   local meshCells = gridCells(waves)
   local vertices, indices = surfaceGeometry(meshCells)
   local mesh = indexedMesh(canvas, vertices, indices, true)
+  -- A curved camera bends the water only at its vertices, so the flat fan's
+  -- long triangles would cut straight below the bent shore. Under a curve
+  -- the water uses a grid with a vertex about every two units.
+  local curvedCells = math.max(16, math.min(64, math.ceil(math.max(rx, rz))))
+  local function useCells(cells)
+    if cells ~= meshCells then
+      -- Build the new surface before releasing the old one.
+      local nextVertices, nextIndices = surfaceGeometry(cells)
+      local replacement = indexedMesh(canvas, nextVertices, nextIndices, true)
+      mesh:release()
+      mesh, meshCells = replacement, cells
+    end
+  end
   local center = { x = cx, y = level + rise, z = cz }
   local pose = { position = center }
   local function impulse(x, z, strength)
@@ -504,6 +517,11 @@ local function create(spec, indexedMesh)
     return canvas
   end
   local function draw(self, frame, sun)
+    local cells = gridCells(waves)
+    if frame.camera.curve then
+      cells = math.max(cells, curvedCells)
+    end
+    useCells(cells)
     texture(self, frame.camera.eye, sun)
     frame:mesh(mesh, pose)
     if shore then
@@ -545,19 +563,11 @@ local function create(spec, indexedMesh)
     target:send("swellCenter", swellCenter)
   end
   -- Change the shore settings in place. The wash keeps its place in time,
-  -- and the surface switches between a flat fan and a wave grid as needed.
+  -- and the next draw switches between a flat fan and a wave grid as needed.
   local function setShore(_, settings)
     assert(live, "water surface was released")
     assert(shore, "setShore needs a surface created with shore settings")
     local changed = readShore(settings)
-    local cells = gridCells(changed.waves)
-    if cells ~= meshCells then
-      -- Build the new surface before releasing the old one.
-      local nextVertices, nextIndices = surfaceGeometry(cells)
-      local replacement = indexedMesh(canvas, nextVertices, nextIndices, true)
-      mesh:release()
-      mesh, meshCells = replacement, cells
-    end
     shore, waves = changed, changed.waves
     washTime = washTime % shore.period
     rise = shore.rise * washLevel(washTime / shore.period)

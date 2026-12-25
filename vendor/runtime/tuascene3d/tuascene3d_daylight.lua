@@ -435,7 +435,7 @@ float sunlight(highp vec3 pointWS, highp vec3 normal) {
 }
 ]]
 local lit = sway .. [[
-extern highp vec3 eye, rightAxis, upAxis, forwardAxis;
+extern highp vec3 eye, rightAxis, upAxis, forwardAxis, curve;
 extern highp vec3 origin, scale;
 extern highp vec4 rotation;
 extern highp vec2 center, pixelScale;
@@ -456,7 +456,10 @@ vec4 position(mat4 projection, vec4 vertex) {
         float phase = dot(pointWS.xz, vec2(.7, .55)) + time * wind.y * 6.;
         pointWS.x += .5 * wind.x * sin(phase) * height * height;
     }
-    vec3 delta = pointWS - eye;
+    // The world's curve lowers where the point is drawn; its lighting and
+    // shadow stay on the flat world.
+    highp vec2 away = pointWS.xz - curve.xy;
+    vec3 delta = pointWS - vec3(0., curve.z * dot(away, away), 0.) - eye;
     float depth = dot(delta, forwardAxis);
     float w = mix(1.,depth,perspective);
     vec2 screen = center * w + pixelScale * vec2(dot(delta,rightAxis), -dot(delta,upAxis));
@@ -786,6 +789,7 @@ function Sun:draw(camera, target, far)
   })
   shader:send("nearPlane", camera.near)
   shader:send("perspective", camera.perspective and 1 or 0)
+  shader:send("curve", camera:_curveUniform())
   shader:send("orthoFar", far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())

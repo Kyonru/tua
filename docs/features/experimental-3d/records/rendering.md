@@ -31,6 +31,13 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `depth` | `number` | signed forward distance |
 | `visible` | `boolean` | inside viewport and clipping range |
 
+## SceneCurvature {#scenecurvature}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `radius` | `number` | world radius the drawn ground bends around; smaller bends more |
+| `center?` | `ScenePoint` | the point on X/Z that stays where it is, defaults to the point the camera looks at |
+
 ## ScenePointLight {#scenepointlight}
 
 | Field | Type | Meaning |

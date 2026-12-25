@@ -211,6 +211,13 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   from its edge; steering holds your own view for two seconds, and outside
   every zone the camera returns to it. The island's settings pages now turn
   with comma and period, as well as Page Up and Page Down.
+- Bend the drawn world like a small planet with
+  `camera:setCurvature({ radius = 120 })`. Every Scene3D vertex shader
+  lowers what it draws with the square of its distance from the point the
+  camera looks at, or from a `center`. Positions, collision, rays, lighting
+  and shadows stay flat; `camera:project` and culling follow the bend.
+  Still water draws as a grid instead of a fan under a curve, so it stays
+  above its bed.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

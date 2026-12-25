@@ -279,6 +279,134 @@ local function verifyTilt()
   target:release()
 end
 
+-- A curve lowers where things are drawn and nothing else: boxes through the
+-- scene shader and models through the daylight shader, while rays and the
+-- sun's shadow map stay flat.
+local function verifyCurvature()
+  local view = facingPlusZ({ projection = "orthographic", span = 5 })
+  view:setViewport(0, 0, 100, 100)
+  local target = g.newCanvas(100, 100)
+  local world = scene.world()
+  local box = world:addBox({
+    center = { x = 0, y = 0, z = 5 },
+    size = { x = 1, y = 1, z = 1 },
+    color = { 1, 0, 0 },
+  })
+  local function red(y)
+    g.setCanvas(target)
+    g.clear(0, 0, 1, 1)
+    world:draw(view, "solid")
+    g.setCanvas()
+    local pixels = target:newImageData()
+    local value = pixels:getPixel(50, y)
+    pixels:release()
+    return value > 0.4
+  end
+  -- Flat, the front face covers rows 40 to 60.
+  assert(red(45) and not red(65))
+  -- The front face, 3.5 from the point the camera looks at, drops
+  -- 3.5^2 / 16 units: 15.3 rows at 20 rows per unit.
+  view:setCurvature({ radius = 8 })
+  assert(not red(45) and red(65))
+  assert(math.abs(view:project({ x = 0, y = 0, z = 4.5 }).y - 65.3125) < 1e-6)
+  assert(world:raycast(view:screenRay(50.5, 45.5), 10).instance == box)
+  view:setCurvature({ radius = 8, center = { x = 0, y = 0, z = 5 } })
+  assert(red(45) and not red(65))
+  view:setCurvature(nil)
+  assert(red(45))
+  world:release()
+  target:release()
+
+  local lit = scene.world({ lighting = "daylight", shadowResolution = 64 })
+  local camera = facingPlusZ({ projection = "orthographic", span = 4 })
+  camera:setViewport(0, 0, 96, 96)
+  local canvas = g.newCanvas(96, 96)
+  local buffer = g.newMesh({
+    { "VertexPosition", "float", 3 },
+    { "VertexTexCoord", "float", 2 },
+    { "VertexNormal", "float", 3 },
+  }, {
+    { -0.5, -1, 0, 0, 0, 0, 0, -1 },
+    { 0.5, -1, 0, 1, 0, 0, 0, -1 },
+    { 0, 1, 0, 0.5, 1, 0, 0, -1 },
+  }, "triangles", "static")
+  local asset = scene.adoptMesh(buffer, { x = 1, y = 1, z = 0 })
+  lit:addModel({ parts = { { mesh = asset } } }, { position = { x = 0, y = 0, z = 3 } })
+  -- The first row the triangle covers, and the sun's shadow map.
+  local function draw()
+    canvas:renderTo(function()
+      g.clear(0, 0, 0, 0)
+    end)
+    lit:draw(camera, "solid", nil, canvas)
+    local pixels = canvas:newImageData()
+    local top
+    for y = 0, 95 do
+      if select(4, pixels:getPixel(48, y)) > 0.5 then
+        top = y
+        break
+      end
+    end
+    pixels:release()
+    local shadow = lit.sun.map:newImageData()
+    local bytes = shadow:getString()
+    shadow:release()
+    return top, bytes
+  end
+  local flatTop, flatShadow = draw()
+  -- The model stands 2 from the point the camera looks at, so it drops
+  -- 2^2 / 8 units: 12 rows at 24 rows per unit.
+  camera:setCurvature({ radius = 4 })
+  local bentTop, bentShadow = draw()
+  assert(flatTop and bentTop and math.abs(bentTop - flatTop - 12) <= 1, "the model must drop")
+  assert(bentShadow == flatShadow, "the shadow map must stay flat")
+  lit:release()
+  asset:release()
+  canvas:release()
+
+  -- A still pond draws as a fan of long triangles, which bend only at their
+  -- corners. Under a curve it must still cover its deep bed.
+  local sea = scene.world()
+  local depths = {}
+  for i = 1, 31 * 31 do
+    depths[i] = -3
+  end
+  local bed = scene.heightfield({
+    originX = -30,
+    originZ = -30,
+    cellsX = 30,
+    cellsZ = 30,
+    spacingX = 2,
+    spacingZ = 2,
+  }, depths)
+  sea:addTerrain(bed, { color = { 1, 0.2, 0.2 } })
+  local pond = scene.waterSurface({
+    center = { x = 0, y = 0, z = 0 },
+    size = { x = 60, z = 60 },
+  })
+  local above = scene.camera({ projection = "perspective", fovY = math.rad(60) })
+  above:setViewport(0, 0, 96, 96)
+  above:lookAt({ x = 0, y = 20, z = 20 }, { x = 0, y = 0, z = 0 })
+  above:setCurvature({ radius = 10 })
+  local picture = g.newCanvas(96, 96)
+  picture:renderTo(function()
+    g.clear(0, 0, 0, 1)
+  end)
+  sea:draw(above, "solid", function(frame)
+    frame:water(pond)
+  end, picture)
+  local pixels = picture:newImageData()
+  for _, spot in ipairs({ { 8, 0 }, { -8, 0 }, { 0, -8 }, { 6, 6 } }) do
+    local screen = above:project({ x = spot[1], y = 0, z = spot[2] })
+    assert(screen.visible, "the pond's spot is in view")
+    local r, green, b = pixels:getPixel(math.floor(screen.x), math.floor(screen.y))
+    assert(not (r > 0.6 and green < 0.4 and b < 0.4), "the curved pond must cover its bed")
+  end
+  pixels:release()
+  picture:release()
+  pond:release()
+  sea:release()
+end
+
 local function verifyTexturedMaterial(stackMode)
   local view = facingPlusZ({ projection = "orthographic", span = 5 })
   view:setViewport(0, 0, 100, 100)
@@ -2194,6 +2322,7 @@ function love.load()
     verifyTexturedMaterial(false)
     verifyTexturedMaterial(true)
     verifyTilt()
+    verifyCurvature()
     verifyMeshSway()
     verifyRampMaterial(0)
     verifyRampMaterial(math.pi)

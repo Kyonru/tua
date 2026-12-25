@@ -41,6 +41,48 @@ end
 
 For an off-center horizon, call `camera:setProjectionOffset(dx, dy)`. Both values are logical pixels relative to the viewport center, positive right and down. Projection, picking and the solid renderer share the offset. Set both to zero to center the lens. Set a new offset after resize if it should track a fraction of the new viewport.
 
+## Bend the world like a small planet
+
+`camera:setCurvature({ radius = 120 })` draws the world as if it lay on a
+sphere of that radius. The ground drops away with the square of its
+distance on X and Z from a center, so the horizon falls away on every
+side, the way a small planet's does. A smaller radius bends more. Pass
+`nil` for a flat world again.
+
+```tua
+camera:lookAt(eye, hiker)
+camera:setCurvature({ radius = 120 })
+```
+
+- **Choose the center.** Without a `center`, the curve follows the point
+  the last `lookAt` aimed at. The player stays on top of the bend and is
+  drawn where a flat world draws them. To fix the curve to one place, such
+  as the middle of a level, pass a `center` with an `x` and a `z`.
+- **Only drawing bends.** Boxes, meshes, models, foliage, sprites, lines,
+  water and particles bend in their vertex shaders. Positions, collision,
+  raycasts, lighting and the sun's shadows stay on the flat world, so the
+  rest of a game needs no change. `camera:project` and
+  `camera:sphereVisible` use the bent position, so screen labels follow
+  what is drawn and culling keeps bent objects in view.
+- **Give large faces enough vertices.** The curve moves vertices, and a
+  face stays flat between them. A box or mesh face tens of units across
+  bends only at its corners and can cut below the ground around it. Height
+  fields, rivers and model meshes are fine enough as they are. A water
+  surface switches to a grid with a vertex about every two units, up to
+  64 by 64 cells, while the camera has a curve.
+- **Clicks use the flat world.** `camera:screenRay` returns the flat ray.
+  Near the center a click lands under the pointer. Far from it, the world
+  is drawn lower than the ray expects, so on a strong curve the hit lands
+  a little nearer the camera than the point under the pointer.
+- **Choose the radius.** A point at distance d from the center drops
+  d² / (2 × radius) units. With a radius of 120, ground 30 units away
+  drops 3.75 units. The curve hides what lies beyond its horizon, so
+  choose a radius that keeps the main landmark in view, or make the
+  landmark tall enough.
+- **Cost.** The curve adds a few operations to each vertex and nothing to
+  each pixel. Still water draws more triangles under a curve: a grid
+  instead of a fan of 32.
+
 ## Animate the lens and stack screen effects
 
 For a low-resolution pixel view, tilt-shift or depth of field, use the built-in

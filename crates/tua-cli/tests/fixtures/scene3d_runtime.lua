@@ -1892,6 +1892,42 @@ local sight = lens:screenRay(after.x, after.y).direction
 assert(math.abs(sight.x / sight.z - 0.5) < 1e-8)
 assert(not pcall(lens.setFovY, lens, math.pi))
 
+-- A curve lowers where points are drawn by the square of their distance on
+-- X/Z from the point the camera looks at. Rays stay flat.
+local round = facingPlusZ({ projection = "perspective", fovY = math.rad(55) })
+round:setViewport(0, 0, 100, 100)
+local ahead = { x = 0, y = 0, z = 10 }
+local straightRay = round:screenRay(50, 20).direction
+-- The camera looks at z = 1, so a point at z = 10 drops 9^2 / (2 * 50).
+local lowered = round:project({ x = 0, y = -0.81, z = 10 })
+local focusSpot = round:project({ x = 0, y = 0, z = 1 })
+-- At z = 20 the top of the view is 10.4 high; the curve drops it 3.61.
+local overhead = { x = 0, y = 11, z = 20 }
+assert(not round:sphereVisible(overhead, 0.2))
+round:setCurvature({ radius = 50 })
+local dropped = round:project(ahead)
+assert(math.abs(dropped.x - lowered.x) < 1e-9 and math.abs(dropped.y - lowered.y) < 1e-9)
+assert(math.abs(round:project({ x = 0, y = 0, z = 1 }).y - focusSpot.y) < 1e-9)
+assert(round:sphereVisible(overhead, 0.2))
+local curvedRay = round:screenRay(50, 20).direction
+assert(curvedRay.y == straightRay.y and curvedRay.z == straightRay.z)
+round:setCurvature({ radius = 50, center = { x = 0, y = 5, z = 10 } })
+assert(math.abs(round:project(ahead).y - round:project({ x = 0, y = 0, z = 10 }).y) < 1e-9)
+local level = round:project({ x = 0, y = 0, z = 10 })
+round:setCurvature(nil)
+assert(round:project(ahead).y == level.y)
+assert(not round:sphereVisible(overhead, 0.2))
+for _, settings in ipairs({
+  { radius = 0 },
+  { radius = -1 },
+  { radius = math.huge },
+  { radius = 0 / 0 },
+  { radius = 5, center = { x = 0 } },
+  "flat",
+}) do
+  assert(not pcall(round.setCurvature, round, settings))
+end
+
 local lifetime = scene.world()
 local authored = { center = { x = 0, y = 0, z = 0 }, size = { x = 4, y = 2, z = 1 } }
 local moving = lifetime:addBox(authored)

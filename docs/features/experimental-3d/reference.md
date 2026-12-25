@@ -127,13 +127,14 @@ Set the viewport before picking. A frame is valid only inside the solid draw cal
 | Member | Returns | Behavior |
 | --- | --- | --- |
 | `setFog(profile: SceneFogProfile?)` | — | snapshot a three-stop distance palette, or disable it |
-| `sphereVisible(center: ScenePoint, radius: number, maxDepth: number?)` | `boolean` | Test a conservative sphere against this view and optional depth limit. |
-| `project(position: ScenePoint)` | [`SceneProjection`](records/rendering.md#sceneprojection) | Screen coordinates and forward depth. Behind the perspective eye, x and y are absent. |
+| `sphereVisible(center: ScenePoint, radius: number, maxDepth: number?)` | `boolean` | Test a conservative sphere, where the curve draws it, against this view and optional depth limit. |
+| `project(position: ScenePoint)` | [`SceneProjection`](records/rendering.md#sceneprojection) | Screen coordinates and forward depth of where the point is drawn, curve included. Behind the perspective eye, x and y are absent. |
 | `setFovY(radians: number)` | — | Change perspective lens immediately for drawing and picking. |
 | `lookAt(eye: ScenePoint, target: ScenePoint)` | — | Aim from eye toward target in world space. |
 | `setProjectionOffset(x: number, y: number)` | — | offset from the viewport center in logical pixels |
 | `setViewport(x: number, y: number, width: number, height: number)` | — | Set logical origin and dimensions. |
-| `screenRay(x: number, y: number)` | [`SceneRay`](records/queries.md#sceneray) | Ray through the given logical pixel. |
+| `screenRay(x: number, y: number)` | [`SceneRay`](records/queries.md#sceneray) | Ray through the given logical pixel, in the flat world. |
+| `setCurvature(settings: SceneCurvature?)` | — | Bend the drawn world down with the square of its distance from a center, like a small planet. `nil` makes it flat again. [Guide](cameras.md#bend-the-world-like-a-small-planet) |
 | `setResolution(height: number?)` | — | Draw the solid scene this many pixels tall, from 8 to 4096, with sharp upscaling. `nil` restores full resolution. [Guide](lens.md#draw-the-scene-with-large-pixels) |
 | `setTiltShift(settings: SceneTiltShift?)` | — | Copy the settings and blur above and below a sharp screen band. `nil` turns it off. [Guide](lens.md#blur-above-and-below-a-band) |
 | `setDepthOfField(settings: SceneDepthOfField?)` | — | Copy the settings and blur by distance from the focus depth. `nil` turns it off. [Guide](lens.md#blur-by-distance) |

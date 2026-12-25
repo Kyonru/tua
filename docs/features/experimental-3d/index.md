@@ -81,6 +81,7 @@ See the [build and run instructions](../../getting-started/examples.md#examplesf
 | What are you building? | Guide |
 | --- | --- |
 | An overhead view and a perspective view that pick the same object | [Cameras, picking and screen effects](cameras.md) |
+| A world whose horizon falls away like a small planet's | [Bend the world like a small planet](cameras.md#bend-the-world-like-a-small-planet) |
 | A chunky pixel-art view, a miniature tilt-shift look, a camera focus on the player or outlined distant silhouettes | [Pixel view, tilt-shift, depth of field and outlines](lens.md) |
 | A bridge over a walkable slope or a pond with walking wakes | [Placement, terrain and water](surfaces.md) |
 | A river or waterfall carved into a heightmap | [Carve rivers and waterfalls](surfaces.md#carve-rivers-and-waterfalls) |

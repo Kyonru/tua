@@ -117,12 +117,17 @@
 ---@field endDepth? number distance where lines end, defaults to none
 ---@field fade? number depth over which lines fade in after startDepth and out before endDepth, defaults to 0
 
+---@class SceneCurvature
+---@field radius number world radius the drawn ground bends around; smaller bends more
+---@field center? ScenePoint the point on X/Z that stays where it is, defaults to the point the camera looks at
+
 ---@class SceneCamera
 ---@field setResolution fun(self: SceneCamera, height?: number) render solid draws this many pixels tall with sharp upscaling, or nil for full resolution
 ---@field setTiltShift fun(self: SceneCamera, settings?: SceneTiltShift) blur above and below a sharp screen band, or nil to disable
 ---@field setDepthOfField fun(self: SceneCamera, settings?: SceneDepthOfField) blur by distance from a focus depth, or nil to disable
 ---@field setOutline fun(self: SceneCamera, settings?: SceneOutline) draw lines along silhouettes, or nil to disable
 ---@field setFog fun(self: SceneCamera, profile?: SceneFogProfile) snapshot a three-stop distance palette, or disable it
+---@field setCurvature fun(self: SceneCamera, settings?: SceneCurvature) bend the drawn world down away from a center like a small planet, or nil for a flat world
 ---@field sphereVisible fun(self: SceneCamera, center: ScenePoint, radius: number, maxDepth?: number): boolean
 ---@field project fun(self: SceneCamera, position: ScenePoint): SceneProjection
 ---@field setFovY fun(self: SceneCamera, radians: number)
@@ -818,6 +823,58 @@ function Camera:setOutline(settings)
   lensChanged(self)
 end
 
+-- Bend the drawn world down with the square of its distance on X/Z from a
+-- center, as if it lay on a sphere of this radius: the horizon falls away
+-- like a small planet's. Only drawing bends; positions, collision, shadows
+-- and rays stay flat. Without a center the curve follows the point the
+-- camera looks at, so that point stays where it is drawn.
+function Camera:setCurvature(settings)
+  if settings == nil then
+    self.curve = nil
+    return
+  end
+  assert(isRecord(settings), "curvature expects a settings table or nil")
+  local radius = settings.radius
+  assert(finite(radius) and radius > 0, "curvature radius must be finite and positive")
+  local center = settings.center
+  assert(
+    center == nil or isRecord(center) and finite(center.x) and finite(center.z),
+    "curvature center needs a finite x and z"
+  )
+  self.curve = {
+    bend = 1 / (2 * radius),
+    x = center and center.x,
+    z = center and center.z,
+  }
+end
+
+local FLAT = { 0, 0, 0 }
+
+local function curveCenter(camera)
+  local curve, focus = camera.curve, camera.focus or camera.eye
+  return curve.x or focus.x, curve.z or focus.z
+end
+
+-- The curve as the shaders take it: its center on X/Z, then how far a point
+-- one unit away drops.
+function Camera:_curveUniform()
+  if self.curve == nil then
+    return FLAT
+  end
+  local x, z = curveCenter(self)
+  return { x, z, self.curve.bend }
+end
+
+-- How far the curve lowers a point at x, z where it is drawn.
+local function curveDrop(camera, x, z)
+  if camera.curve == nil then
+    return 0
+  end
+  local cx, cz = curveCenter(camera)
+  local dx, dz = x - cx, z - cz
+  return camera.curve.bend * (dx * dx + dz * dz)
+end
+
 function Camera:setFovY(radians)
   assert(self.perspective, "setFovY needs a perspective camera")
   self.halfHeight = perspectiveHalfHeight(radians)
@@ -834,6 +891,7 @@ function Camera:lookAt(eye, target)
   local forward = unit(offset(checkPoint(target), checkPoint(eye), -1))
   local up = math.abs(forward.y) > 0.9999 and point(0, 0, -1) or point(0, 1, 0)
   self.eye = point(eye.x, eye.y, eye.z)
+  self.focus = point(target.x, target.y, target.z)
   self.forward = forward
   self.viewElevation = math.asin(math.max(-1, math.min(1, -forward.y)))
   self.viewAzimuth = (forward.x == 0 and forward.z == 0) and 0 or atan2(-forward.x, -forward.z)
@@ -873,6 +931,15 @@ local function sphereDepth(camera, x, y, z, radius, maxDepth)
       planes[i + 4] = camera.perspective and math.sqrt(1 + planes[i] ^ 2) or 1
     end
     camera.planes = planes
+  end
+  if camera.curve then
+    -- Drop the sphere with its center and grow it by how much more its far
+    -- side drops, so a bent object near an edge is never culled.
+    local cx, cz = curveCenter(camera)
+    local away = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
+    local bend = camera.curve.bend
+    y = y - bend * away * away
+    radius = radius + bend * radius * (2 * away + radius)
   end
   x, y, z = x - camera.eye.x, y - camera.eye.y, z - camera.eye.z
   local f, r, u = camera.forward, camera.right, camera.up
@@ -915,7 +982,9 @@ local function screenPosition(camera, relative, depth)
 end
 
 function Camera:project(position)
-  local relative = offset(checkPoint(position), self.eye, -1)
+  checkPoint(position)
+  local drawn = point(position.x, position.y - curveDrop(self, position.x, position.z), position.z)
+  local relative = offset(drawn, self.eye, -1)
   local depth = dot(relative, self.forward)
   if self.perspective and depth <= 0 then
     return { depth = depth, visible = false }
@@ -2175,7 +2244,12 @@ extern float perspective, nearPlane, orthoFar;
 varying highp float waterDistance;
 varying highp vec3 waterOffset;
 #endif
+// The world's curve: the center it bends around on X/Z, then how far a
+// point one unit away drops, 0 for a flat world.
+extern highp vec3 curve;
 vec4 projectWorld(mat4 transformProjection, vec3 position3d) {
+  highp vec2 away = position3d.xz - curve.xy;
+  position3d.y -= curve.z * dot(away, away);
   vec3 delta = position3d - eye;
   float z = dot(delta, forwardAxis);
 #ifdef SCENE_FOG
@@ -3718,6 +3792,7 @@ local function bindView(shader, camera, target)
   shader:send("pixelScale", { horizontalScale, verticalScale })
   shader:send("nearPlane", camera.near)
   shader:send("perspective", camera.perspective and 1 or 0)
+  shader:send("curve", camera:_curveUniform())
 end
 
 local function bindFog(shader, fog)
