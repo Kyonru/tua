@@ -75,6 +75,8 @@ shake:stop()
         "Motion.bob({ group = Motion.group() }):update(0.1)",
         "Motion.damp(0).target = false",
         "Motion.group():update(false)",
+        "Motion.hitStop():trigger('brief')",
+        "Motion.hitStop().remaining = 1",
         "Spring.new(0)",
         "Verlet.new()",
     ] {
@@ -86,6 +88,10 @@ shake:stop()
             &["tuamotion", "tuaspring"][..],
         ),
         ("return IK.chain({ lengths = { 10 } })", &["tuaik"][..]),
+        (
+            "return Motion.hitStop():update(0.1)",
+            &["tuamotion", "tuamotion_effects"][..],
+        ),
         (
             "return Motion.constraints()",
             &["tuamotion", "tuaverlet"][..],

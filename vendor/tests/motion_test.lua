@@ -12,6 +12,21 @@ local function distance(x, y, tx, ty)
   return math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2)
 end
 
+local impact = Motion.hitStop()
+impact:trigger(0.05)
+near(impact:update(0.02), 0)
+impact:trigger(0.01)
+near(impact.remaining, 0.03)
+impact:trigger(0.04)
+near(impact:update(0.05), 0.01)
+near(impact:update(0.02), 0.02)
+impact:trigger(0.5)
+near(Motion.hitStop():update(0.1), 0.1)
+impact:reset()
+near(impact:update(0.1), 0.1)
+assert(not pcall(impact.trigger, impact, -1))
+assert(not pcall(impact.update, impact, math.huge))
+
 -- The transition composes exactly for constant targets, including near critical damping.
 for _, z in ipairs({ 0, 0.5, 0.999999, 1, 1.000001, 2, 100 }) do
   local options = { frequency = 4, damping = z, threshold = 0 }

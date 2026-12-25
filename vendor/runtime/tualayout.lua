@@ -70,6 +70,63 @@ local function checkParents(transform)
   end
 end
 
+-- A tilt turns the local plane about its vertical axis (yaw), then about
+-- its horizontal axis (pitch), around the pivot and after scaling. A
+-- positive yaw sends the right edge away from the viewer and a positive
+-- pitch sends the top edge away. With a perspective distance, the viewer
+-- stands that far in front of the pivot and farther points shrink toward
+-- it; without one the tilt only foreshortens.
+local function tilted(t)
+  if t.perspective ~= nil and finite(t.perspective, "perspective") <= 0 then
+    error("Layout perspective must be positive", 3)
+  end
+  return (t.yaw or 0) ~= 0 or (t.pitch or 0) ~= 0
+end
+
+-- The local axes after the tilt, and the plane's normal.
+local function axes(t)
+  local cy, sy = math.cos(t.yaw or 0), math.sin(t.yaw or 0)
+  local cp, sp = math.cos(t.pitch or 0), math.sin(t.pitch or 0)
+  return cy, sy * sp, sy * cp, 0, cp, -sp, -sy, cy * sp, cy * cp
+end
+
+local function tilt(x, y, t)
+  local ux, uy, uz, vx, vy, vz = axes(t)
+  local px, py, pz = x * ux + y * vx, x * uy + y * vy, x * uz + y * vz
+  local distance = t.perspective
+  if distance then
+    local depth = distance + pz
+    if depth <= 0 then
+      return nil, nil
+    end
+    return px * distance / depth, py * distance / depth
+  end
+  return px, py
+end
+
+local function untilt(x, y, t)
+  local ux, uy, uz, vx, vy, vz, nx, ny, nz = axes(t)
+  -- At a quarter turn the plane projects to a line, even in perspective.
+  if math.abs(nz) < 1e-12 then
+    return nil, nil
+  end
+  local distance = t.perspective
+  if distance then
+    -- Follow the ray from the viewer through the point to the plane.
+    local across = nx * x + ny * y + nz * distance
+    if math.abs(across) < 1e-12 then
+      return nil, nil
+    end
+    local s = nz * distance / across
+    if s <= 0 then
+      return nil, nil
+    end
+    local qx, qy, qz = x * s, y * s, distance * (s - 1)
+    return qx * ux + qy * uy + qz * uz, qx * vx + qy * vy + qz * vz
+  end
+  return (x * vy - vx * y) / nz, (ux * y - uy * x) / nz
+end
+
 local function inverse(x, y, t)
   if t.parent then
     x, y = inverse(x, y, t.parent)
@@ -87,6 +144,12 @@ local function inverse(x, y, t)
     local c, s = math.cos(t.angle), math.sin(t.angle)
     x, y = x * c + y * s, y * c - x * s
   end
+  if tilted(t) then
+    x, y = untilt(x, y, t)
+    if not x then
+      return nil, nil
+    end
+  end
   x, y = x / sx + (t.pivotX or 0), y / sy + (t.pivotY or 0)
   if t.clip and not t.clip:contains(x, y) then
     return nil, nil
@@ -94,11 +157,44 @@ local function inverse(x, y, t)
   return x, y
 end
 
+-- One transform forward, from its local space to its parent's. Nil when a
+-- tilt puts the point behind the viewer.
+local function forward(x, y, t)
+  local sx = t.scaleX or 1
+  local sy = t.scaleY or sx
+  x, y = (x - (t.pivotX or 0)) * sx, (y - (t.pivotY or 0)) * sy
+  if tilted(t) then
+    x, y = tilt(x, y, t)
+    if not x then
+      return nil, nil
+    end
+  end
+  if t.angle and t.angle ~= 0 then
+    local c, s = math.cos(t.angle), math.sin(t.angle)
+    x, y = x * c - y * s, x * s + y * c
+  end
+  return x + (t.x or 0), y + (t.y or 0)
+end
+
 function Layout.toLocal(x, y, transform)
   if transform.parent then
     checkParents(transform)
   end
   return inverse(x, y, transform)
+end
+
+-- The opposite of toLocal: where a local point is drawn in root
+-- coordinates. Clips do not apply.
+function Layout.fromLocal(x, y, transform)
+  if transform.parent then
+    checkParents(transform)
+  end
+  local t = transform
+  while t and x do
+    x, y = forward(x, y, t)
+    t = t.parent
+  end
+  return x, y
 end
 
 local function available(target, index, eligible)
@@ -133,18 +229,13 @@ local function center(target)
   if t and t.parent then
     checkParents(t)
   end
-  while t do
+  while t and x do
     local sx = t.scaleX or 1
     local sy = t.scaleY or sx
-    if sx == 0 or sy == 0 then
+    if sx == 0 or sy == 0 or math.abs(math.cos(t.yaw or 0) * math.cos(t.pitch or 0)) < 1e-12 then
       return nil, nil
     end
-    x, y = (x - (t.pivotX or 0)) * sx, (y - (t.pivotY or 0)) * sy
-    if t.angle and t.angle ~= 0 then
-      local c, s = math.cos(t.angle), math.sin(t.angle)
-      x, y = x * c - y * s, x * s + y * c
-    end
-    x, y = x + (t.x or 0), y + (t.y or 0)
+    x, y = forward(x, y, t)
     t = t.parent
   end
   return x, y

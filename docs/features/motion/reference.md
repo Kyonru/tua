@@ -14,6 +14,21 @@ module and its effects runtime. Dynamic indexing or passing the whole module
 to another function keeps all families available. `IK` and `Tween` remain
 independent.
 
+## Hit stop
+
+`Motion.hitStop()` returns an independent `HitStop`. Pass finite,
+nonnegative seconds to its methods.
+
+| Member | Behavior |
+| --- | --- |
+| `:trigger(seconds)` | Keep the longer of the remaining pause and the new duration. Simultaneous hits do not add up. |
+| `:update(dt)` | Consume the pause and return the unfrozen part of `dt`. Call once per frame and share the result. |
+| `remaining` | Seconds still frozen, initially zero. Read only. |
+| `:reset()` | Cancel the pause immediately. |
+
+Only systems that receive the returned delta pause. The clock advances
+explicitly, independently of `Motion.update` and effect groups.
+
 ## Named effects
 
 Pass options alone for a standalone offset, or a target with the listed

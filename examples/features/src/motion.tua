@@ -34,7 +34,11 @@ local rootX, rootY = strand:position(1)
 assert(rootX == 64 and rootY == 48)
 
 local clock = FixedStep.new(120)
-clock:update(1 / 60, tick)
+-- The first half of the frame freezes the simulation on impact.
+local impact = Motion.hitStop()
+impact:trigger(1 / 60)
+clock:update(impact:update(1 / 30), tick)
+assert(clock:tickCount() == 2)
 local x, y = cord:position(endPoint)
 local tx, ty = arm:tip()
 assert(math.abs((x - tx) ^ 2 + (y - ty) ^ 2 - 256) < 0.001)

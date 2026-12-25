@@ -55,6 +55,10 @@ function Motion.group()
   return require("tuamotion_effects").group()
 end
 
+function Motion.hitStop()
+  return require("tuamotion_effects").hitStop()
+end
+
 function Motion.update(dt)
   require("tuamotion_effects").default:update(dt)
 end

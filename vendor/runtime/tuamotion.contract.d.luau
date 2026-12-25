@@ -137,7 +137,14 @@ export type MotionPreset<Target, Absent, Options, Standalone, Managed> =
   & ((options: Options & Absent & { read group: MotionGroup }) -> Managed)
 
 export type DampedMotion = MotionEffect & { target: number }
+export type HitStop = {
+  read remaining: number,
+  trigger: (self: HitStop, seconds: number) -> (),
+  update: (self: HitStop, dt: number) -> number,
+  reset: (self: HitStop) -> (),
+}
 declare Motion: {
+  hitStop: () -> HitStop,
   spring: (position: number, options: SpringOptions?) -> ScalarSpring,
   spring2: (x: number, y: number, options: SpringOptions?) -> VectorSpring2,
   spring3: (x: number, y: number, z: number, options: SpringOptions?) -> VectorSpring3,

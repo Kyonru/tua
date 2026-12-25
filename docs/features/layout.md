@@ -543,16 +543,25 @@ It receives the one-based index.
 
 For a custom shape or drawing order, call `Layout.toLocal(x, y, transform)`
 and test the returned point yourself. It returns `nil, nil` outside any clip
-or at zero scale on either axis. A parent cycle raises an error.
+or when a zero scale or edge-on tilt collapses the surface. A parent cycle
+raises an error.
+
+Use `Layout.fromLocal(x, y, transform)` to project a local point into root
+coordinates. It ignores clips, so you can project the corners of a mesh
+before clipping it. For perspective, both directions return `nil, nil` when
+the point is at or behind the viewer or the viewing ray misses the plane.
+Use the same transform to draw a mesh and pick its visible face.
 
 All fields of `LayoutTransform` are optional. Drawing subtracts the pivot,
-scales, rotates and finally places the pivot at `x, y` in the parent.
+scales, applies yaw then pitch, rotates in the screen plane and places the pivot at `x, y` in the parent.
 
 | Fields | Meaning | Default |
 | --- | --- | --- |
 | `x`, `y` | Pivot position in the parent | 0, 0 |
 | `pivotX`, `pivotY` | Pivot in local coordinates | 0, 0 |
 | `scaleX`, `scaleY` | Horizontal and vertical scale. Negative values mirror the shape | 1, same as `scaleX` |
+| `yaw`, `pitch` | Tilt in radians. Positive yaw turns the right edge away and positive pitch turns the top edge away | 0, 0 |
+| `perspective` | Positive finite viewer distance from the pivot in scaled units. Farther points shrink toward the pivot | Orthographic |
 | `angle` | Radians, clockwise when y increases downwards | 0 |
 | `clip` | A `LayoutRect` in this transform's local coordinates | No clipping |
 | `parent` | Another transform whose clip also applies | Root coordinates |

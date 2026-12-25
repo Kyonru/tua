@@ -38,6 +38,7 @@ return panel:contains(10, 10)
         "inspect",
         "pick",
         "toLocal",
+        "fromLocal",
         "neighbor",
         "rect",
         "row",

@@ -19,6 +19,31 @@ local function delta(dt)
   assert(check(dt) >= 0, "motion delta must be nonnegative")
 end
 
+-- Consume only the frozen part of a frame. A second impact can extend
+-- the pause without adding the durations of simultaneous contacts.
+local HitStop = {}
+HitStop.__index = HitStop
+
+function Effects.hitStop()
+  return setmetatable({ remaining = 0 }, HitStop)
+end
+
+function HitStop:trigger(seconds)
+  delta(seconds)
+  self.remaining = math.max(self.remaining, seconds)
+end
+
+function HitStop:update(dt)
+  delta(dt)
+  local frozen = math.min(dt, self.remaining)
+  self.remaining = self.remaining - frozen
+  return dt - frozen
+end
+
+function HitStop:reset()
+  self.remaining = 0
+end
+
 local tau = 2 * math.pi
 local presets = {
   oscillate = { field = "value", amplitude = 1, frequency = 1 },

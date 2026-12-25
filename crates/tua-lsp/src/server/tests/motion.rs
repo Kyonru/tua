@@ -19,6 +19,9 @@ local bound = Motion.bob({ y = 1 })
 bound:pause()
 local grouped = Motion.shake({ group = Motion.group() })
 grouped:stop()
+local freeze = Motion.hitStop()
+freeze:trigger(0.04)
+local remaining = freeze.remaining
 follow:setTarget(x, false)
 "#;
     project.write(
@@ -49,6 +52,7 @@ follow:setTarget(x, false)
                 "cloth",
                 "constraints",
                 "group",
+                "hitStop",
                 "shake",
                 "bob",
                 "damp",
@@ -68,6 +72,8 @@ follow:setTarget(x, false)
         ),
         (10, "bound:", &["pause", "resume", "reset", "stop"][..]),
         (11, "grouped:", &["pause", "resume", "reset", "stop"][..]),
+        (12, "freeze:", &["trigger", "update", "reset"][..]),
+        (13, "freeze.", &["remaining"][..]),
         (3, "arm:", &["solve", "joint", "tip"][..]),
         (4, "chain:", &["solve", "joint", "tip"][..]),
         (

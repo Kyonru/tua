@@ -25,6 +25,9 @@ export type LayoutTransform = {
   x: number?,
   y: number?,
   angle: number?,
+  yaw: number?,
+  pitch: number?,
+  perspective: number?,
   scaleX: number?,
   scaleY: number?,
   pivotX: number?,
@@ -203,6 +206,7 @@ export type LayoutFan = LayoutGroup & {
 
 declare Layout: {
   inspect: (root: LayoutNode, viewport: LayoutRect) -> LayoutInspection,
+  fromLocal: (x: number, y: number, transform: Readonly<LayoutTransform>) -> (number?, number?),
   toLocal: (x: number, y: number, transform: Readonly<LayoutTransform>) -> (number?, number?),
   pick: (targets: Readonly<{ LayoutTarget }>, x: number, y: number, eligible: LayoutEligible?) -> number?,
   neighbor: (targets: Readonly<{ LayoutTarget }>, index: number, direction: LayoutDirection, eligible: LayoutEligible?, override: (number | false)?) -> number?,

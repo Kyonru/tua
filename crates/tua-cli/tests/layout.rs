@@ -79,6 +79,7 @@ fn layout_is_typed_optional_and_runs_on_emitted_lua() {
         "return Layout.wrap({ gap = false })",
         "return Layout.pick({{ bounds = 1 }}, 1, 2)",
         "return Layout.toLocal(1, 2, { scaleX = 'large' })",
+        "return Layout.fromLocal(1, 2, { perspective = 'near' })",
         "return Layout.neighbor({}, 2, 'back')",
         "return Layout.grid({ cellWidth = 4, cellHeight = 4 }):neighbor(1, 'left', nil, true)",
         "return Layout.neighbor({}, 1, 'up', function(i: number): number return i end)",

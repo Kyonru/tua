@@ -60,6 +60,35 @@ Each applies only its own change. Overwriting an animated field with an
 absolute position every frame would erase the previous offset and cause
 drift. Keep that base position separate.
 
+## Hold an impact for a moment
+
+Pass the time left after a hit stop to the parts of the game that should
+freeze. For example, pause the simulation on impact while sparks and
+camera shake continue.
+
+```tua
+local impact = Motion.hitStop()
+local simulation = FixedStep.new(120)
+local elapsed = 0
+
+local function step(dt: number)
+  elapsed += dt
+end
+
+local function onHit()
+  impact:trigger(0.05)
+end
+
+function love.update(dt: number)
+  simulation:update(impact:update(dt), step)
+  Motion.update(dt)
+end
+```
+
+Call `onHit` once per impact. The next update starts consuming the pause.
+If the pause ends partway through a frame, the simulation gets the rest
+of that frame. See the [hit stop reference](reference.md#hit-stop).
+
 ## Pause effects with a scene
 
 Use a group when effects should follow the same clock or share a cleanup
