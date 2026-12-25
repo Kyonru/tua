@@ -482,6 +482,52 @@ local function verifyCurvature()
   open:release()
 end
 
+-- The sun's shadow map and a target of the same size share LÖVE's pooled
+-- depth buffer. The map renders before the scene clears its depth, so the
+-- shadow's depths never hide the scene: the ground covers the same pixels
+-- whatever the map's size.
+local function verifyShadowMapSize()
+  local field = scene.heightfield({
+    originX = -5,
+    originZ = -5,
+    cellsX = 10,
+    cellsZ = 10,
+    spacingX = 1,
+    spacingZ = 1,
+  }, function()
+    return 0
+  end)
+  local mesh = scene.groundMesh(field, { bands = { { color = { 0, 1, 0 } } } })
+  local function covered(shadowResolution)
+    local world = scene.world({ lighting = "daylight", shadowResolution = shadowResolution })
+    world:addModel({ parts = { { mesh = mesh } } }, { position = { x = 0, y = 0, z = 0 } })
+    local view = scene.camera({ projection = "orthographic", span = 12 })
+    view:setViewport(0, 0, 64, 64)
+    view:lookAt({ x = 0, y = 10, z = 0.001 }, { x = 0, y = 0, z = 0 })
+    local target = g.newCanvas(64, 64)
+    target:renderTo(function()
+      g.clear(1, 0, 0, 1)
+    end)
+    world:draw(view, "solid", nil, target)
+    local pixels = target:newImageData()
+    local count = 0
+    for y = 0, 63 do
+      for x = 0, 63 do
+        if select(2, pixels:getPixel(x, y)) > 0.5 then
+          count = count + 1
+        end
+      end
+    end
+    pixels:release()
+    target:release()
+    world:release()
+    return count
+  end
+  local matching, larger = covered(64), covered(128)
+  assert(matching == larger, ("a 64-pixel map hid ground: %d of %d"):format(matching, larger))
+  mesh:release()
+end
+
 local function verifyTexturedMaterial(stackMode)
   local view = facingPlusZ({ projection = "orthographic", span = 5 })
   view:setViewport(0, 0, 100, 100)
@@ -2398,6 +2444,7 @@ function love.load()
     verifyTexturedMaterial(true)
     verifyTilt()
     verifyCurvature()
+    verifyShadowMapSize()
     verifyMeshSway()
     verifyMeshSway(0)
     verifyMeshSway(1)

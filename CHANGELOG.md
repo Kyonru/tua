@@ -315,6 +315,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 - `tua dev` now runs games whose `main` ends with `return`, such as those that
   hand their state to a replay test. It puts its install call on that line,
   before the `return`, instead of refusing to start.
+- A Scene3D daylight scene drawn into a target the size of its shadow map no
+  longer loses ground and models. LÖVE gave the shadow map and the target the
+  same depth buffer, and the shadow map rendered after the scene cleared it;
+  it now renders first.
 - Scene3D daylight models no longer show stripes of shadow on faces turned
   away from the sun. Those faces are now fully in their own shadow, with the
   shadow fading in over the last few degrees before the face turns away.

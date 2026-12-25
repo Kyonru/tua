@@ -3978,6 +3978,12 @@ end
 
 local function renderSolid(world, camera, target, items, paint, preserveColor, background, depthTarget, foliage, ramp, waters)
   local g = love.graphics
+  -- Render the sun's shadow map before the scene clears its depth. A map
+  -- the size of the target shares LÖVE's pooled depth buffer with it, so
+  -- rendered later it would leave the shadow's depths in the scene.
+  if world.sun then
+    world.sun:prepare(#world.visible > 0 and solidMesh(world) or nil)
+  end
   local shoreTarget = waters and #waters > 0 and shoreDepth(world, target, depthTarget) or nil
   if depthTarget or shoreTarget then
     g.setCanvas({ target, depthstencil = depthTarget or shoreTarget })
@@ -4019,7 +4025,6 @@ local function renderSolid(world, camera, target, items, paint, preserveColor, b
     world[key] = shader
   end
   if world.sun then
-    world.sun:prepare(#world.visible > 0 and solidMesh(world) or nil)
     world.sun:bindReceiver(shader)
   end
   if ramp then shader:send("rampEnabled", false) end
