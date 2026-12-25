@@ -11,7 +11,7 @@
  "iid": "c824c527-f35a-5e5b-8dc3-2bd311cb8027",
  "jsonVersion": "1.5.3",
  "appBuildId": 473703,
- "nextUid": 43,
+ "nextUid": 48,
  "identifierStyle": "Capitalize",
  "toc": [],
  "worldLayout": "Free",
@@ -1344,6 +1344,210 @@
       "regex": null,
       "acceptFileTypes": null,
       "defaultOverride": null,
+      "textLanguageMode": null,
+      "symmetricalRef": false,
+      "autoChainRef": false,
+      "allowOutOfLevelRef": false,
+      "allowedRefs": "OnlySame",
+      "allowedRefsEntityUid": null,
+      "allowedRefTags": [],
+      "tilesetUid": null
+     }
+    ]
+   },
+   {
+    "identifier": "CameraZone",
+    "uid": 43,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": false,
+    "doc": "Inside it the camera eases to this view. Stretch it over the place it covers.",
+    "width": 96,
+    "height": 96,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": 16,
+    "maxWidth": null,
+    "minHeight": 16,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1,
+    "fillOpacity": 0.08,
+    "lineOpacity": 1,
+    "hollow": true,
+    "color": "#E8C547",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.5,
+    "pivotY": 0.5,
+    "fieldDefs": [
+     {
+      "identifier": "Heading",
+      "doc": "Which way the camera looks, in degrees clockwise from the map's right edge.",
+      "__type": "Float",
+      "uid": 44,
+      "type": "F_Float",
+      "isArray": false,
+      "canBeNull": false,
+      "arrayMinLength": null,
+      "arrayMaxLength": null,
+      "editorDisplayMode": "NameAndValue",
+      "editorDisplayScale": 1,
+      "editorDisplayPos": "Above",
+      "editorLinkStyle": "CurvedArrow",
+      "editorDisplayColor": null,
+      "editorAlwaysShow": false,
+      "editorShowInWorld": true,
+      "editorCutLongValues": true,
+      "editorTextSuffix": "°",
+      "editorTextPrefix": null,
+      "useForSmartColor": false,
+      "exportToToc": false,
+      "searchable": false,
+      "min": null,
+      "max": null,
+      "regex": null,
+      "acceptFileTypes": null,
+      "defaultOverride": {
+       "id": "V_Float",
+       "params": [
+        270
+       ]
+      },
+      "textLanguageMode": null,
+      "symmetricalRef": false,
+      "autoChainRef": false,
+      "allowOutOfLevelRef": false,
+      "allowedRefs": "OnlySame",
+      "allowedRefsEntityUid": null,
+      "allowedRefTags": [],
+      "tilesetUid": null
+     },
+     {
+      "identifier": "Pitch",
+      "doc": "How far the camera looks down, in degrees above the horizon.",
+      "__type": "Float",
+      "uid": 45,
+      "type": "F_Float",
+      "isArray": false,
+      "canBeNull": false,
+      "arrayMinLength": null,
+      "arrayMaxLength": null,
+      "editorDisplayMode": "NameAndValue",
+      "editorDisplayScale": 1,
+      "editorDisplayPos": "Above",
+      "editorLinkStyle": "CurvedArrow",
+      "editorDisplayColor": null,
+      "editorAlwaysShow": false,
+      "editorShowInWorld": true,
+      "editorCutLongValues": true,
+      "editorTextSuffix": "°",
+      "editorTextPrefix": null,
+      "useForSmartColor": false,
+      "exportToToc": false,
+      "searchable": false,
+      "min": 7,
+      "max": 83,
+      "regex": null,
+      "acceptFileTypes": null,
+      "defaultOverride": {
+       "id": "V_Float",
+       "params": [
+        35
+       ]
+      },
+      "textLanguageMode": null,
+      "symmetricalRef": false,
+      "autoChainRef": false,
+      "allowOutOfLevelRef": false,
+      "allowedRefs": "OnlySame",
+      "allowedRefsEntityUid": null,
+      "allowedRefTags": [],
+      "tilesetUid": null
+     },
+     {
+      "identifier": "Distance",
+      "doc": "How far the camera stands from the hiker, in world units.",
+      "__type": "Float",
+      "uid": 46,
+      "type": "F_Float",
+      "isArray": false,
+      "canBeNull": false,
+      "arrayMinLength": null,
+      "arrayMaxLength": null,
+      "editorDisplayMode": "NameAndValue",
+      "editorDisplayScale": 1,
+      "editorDisplayPos": "Above",
+      "editorLinkStyle": "CurvedArrow",
+      "editorDisplayColor": null,
+      "editorAlwaysShow": false,
+      "editorShowInWorld": true,
+      "editorCutLongValues": true,
+      "editorTextSuffix": null,
+      "editorTextPrefix": null,
+      "useForSmartColor": false,
+      "exportToToc": false,
+      "searchable": false,
+      "min": 12,
+      "max": 60,
+      "regex": null,
+      "acceptFileTypes": null,
+      "defaultOverride": {
+       "id": "V_Float",
+       "params": [
+        28
+       ]
+      },
+      "textLanguageMode": null,
+      "symmetricalRef": false,
+      "autoChainRef": false,
+      "allowOutOfLevelRef": false,
+      "allowedRefs": "OnlySame",
+      "allowedRefsEntityUid": null,
+      "allowedRefTags": [],
+      "tilesetUid": null
+     },
+     {
+      "identifier": "Blend",
+      "doc": "How far inside the zone, in world units, its view takes over.",
+      "__type": "Float",
+      "uid": 47,
+      "type": "F_Float",
+      "isArray": false,
+      "canBeNull": false,
+      "arrayMinLength": null,
+      "arrayMaxLength": null,
+      "editorDisplayMode": "NameAndValue",
+      "editorDisplayScale": 1,
+      "editorDisplayPos": "Above",
+      "editorLinkStyle": "CurvedArrow",
+      "editorDisplayColor": null,
+      "editorAlwaysShow": false,
+      "editorShowInWorld": true,
+      "editorCutLongValues": true,
+      "editorTextSuffix": null,
+      "editorTextPrefix": null,
+      "useForSmartColor": false,
+      "exportToToc": false,
+      "searchable": false,
+      "min": 0,
+      "max": null,
+      "regex": null,
+      "acceptFileTypes": null,
+      "defaultOverride": {
+       "id": "V_Float",
+       "params": [
+        2
+       ]
+      },
       "textLanguageMode": null,
       "symmetricalRef": false,
       "autoChainRef": false,
@@ -5016,6 +5220,264 @@
        ],
        "__worldX": 440,
        "__worldY": 296
+      },
+      {
+       "__identifier": "CameraZone",
+       "__grid": [
+        34,
+        18
+       ],
+       "__pivot": [
+        0.5,
+        0.5
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#E8C547",
+       "iid": "479a204a-2c24-503a-b433-bf7cf160bb6a",
+       "width": 128,
+       "height": 144,
+       "defUid": 43,
+       "px": [
+        544,
+        296
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "Heading",
+         "__type": "Float",
+         "__value": 180,
+         "__tile": null,
+         "defUid": 44,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            180
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Pitch",
+         "__type": "Float",
+         "__value": 20,
+         "__tile": null,
+         "defUid": 45,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            20
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Distance",
+         "__type": "Float",
+         "__value": 20,
+         "__tile": null,
+         "defUid": 46,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            20
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Blend",
+         "__type": "Float",
+         "__value": 2.5,
+         "__tile": null,
+         "defUid": 47,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            2.5
+           ]
+          }
+         ]
+        }
+       ],
+       "__worldX": 544,
+       "__worldY": 296
+      },
+      {
+       "__identifier": "CameraZone",
+       "__grid": [
+        24,
+        18
+       ],
+       "__pivot": [
+        0.5,
+        0.5
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#E8C547",
+       "iid": "5c648f6f-bfc4-5623-8f2d-6db6a818d496",
+       "width": 96,
+       "height": 96,
+       "defUid": 43,
+       "px": [
+        384,
+        288
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "Heading",
+         "__type": "Float",
+         "__value": 270,
+         "__tile": null,
+         "defUid": 44,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            270
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Pitch",
+         "__type": "Float",
+         "__value": 55,
+         "__tile": null,
+         "defUid": 45,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            55
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Distance",
+         "__type": "Float",
+         "__value": 42,
+         "__tile": null,
+         "defUid": 46,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            42
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Blend",
+         "__type": "Float",
+         "__value": 1.5,
+         "__tile": null,
+         "defUid": 47,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            1.5
+           ]
+          }
+         ]
+        }
+       ],
+       "__worldX": 384,
+       "__worldY": 288
+      },
+      {
+       "__identifier": "CameraZone",
+       "__grid": [
+        33,
+        28
+       ],
+       "__pivot": [
+        0.5,
+        0.5
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#E8C547",
+       "iid": "f1bde355-6b2b-51c5-9d1d-f91be7842a72",
+       "width": 112,
+       "height": 112,
+       "defUid": 43,
+       "px": [
+        536,
+        456
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "Heading",
+         "__type": "Float",
+         "__value": 211.5,
+         "__tile": null,
+         "defUid": 44,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            211.5
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Pitch",
+         "__type": "Float",
+         "__value": 25,
+         "__tile": null,
+         "defUid": 45,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            25
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Distance",
+         "__type": "Float",
+         "__value": 22,
+         "__tile": null,
+         "defUid": 46,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            22
+           ]
+          }
+         ]
+        },
+        {
+         "__identifier": "Blend",
+         "__type": "Float",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 47,
+         "realEditorValues": [
+          {
+           "id": "V_Float",
+           "params": [
+            2
+           ]
+          }
+         ]
+        }
+       ],
+       "__worldX": 536,
+       "__worldY": 456
       }
      ]
     },

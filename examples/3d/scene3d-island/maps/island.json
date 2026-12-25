@@ -53,7 +53,8 @@
         "Keeper": { "prefab": "keeper", "heading": "Heading" },
         "Mooring": { "prefab": "mooring", "heading": "Heading" },
         "Start": { "prefab": "start", "heading": "Heading" },
-        "SeaGlass": { "prefab": "glass", "numbers": ["Order"] }
+        "SeaGlass": { "prefab": "glass", "numbers": ["Order"] },
+        "CameraZone": { "prefab": "view", "heading": "Heading", "numbers": ["Pitch", "Distance", "Blend"], "area": true }
       }
     },
     "terrace": {

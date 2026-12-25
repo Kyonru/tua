@@ -689,6 +689,14 @@ local function game()
   return package.loaded.__tua_replay_game
 end
 
+-- The game's own update, kept before the replay wraps it, so a check can
+-- run the game on after the replayed frames.
+local gameUpdate
+
+local function setup()
+  gameUpdate = love.update
+end
+
 -- Stand the hiker on the dock, `along` units from the shore end.
 local function standOnDock(along)
   local running = game()
@@ -960,6 +968,103 @@ local function verifyReshape()
   Menu.accept(menu)
 end
 
+-- Camera zones placed in LDtk turn the view as the hiker walks in. A zone
+-- holds none of the view at its edge and all of it Blend units inside, and
+-- outside every zone the player's own view stays. In the running game the
+-- zones wait two seconds after the player steers, then ease the camera
+-- over, and walking out eases it back to the player's view.
+local function verifyZones()
+  local Views = require("views")
+  local Hiker = require("hiker")
+  local Island = require("island")
+  local level = require("generated.island.level")
+  local function close(a, b, within)
+    return math.abs(a - b) < (within or 1e-9)
+  end
+  local function inside(zone, x, z)
+    local area = assert(zone.area)
+    return area.minX < x and x < area.maxX and area.minZ < z and z < area.maxZ
+  end
+  local falls
+  for _, zone in ipairs(level.placed.view) do
+    if inside(zone, 12, -3.5) then
+      falls = zone
+    end
+  end
+  assert(falls, "a zone covers the stream's mouth")
+  local area = assert(falls.area)
+  local blend = assert(falls.numbers).Blend
+  local own = {
+    yaw = 0.39,
+    pitch = 0.6,
+    distance = 28,
+  }
+  local view, hold = Views.at(own, 12, -3.5)
+  assert(hold == 1, "the middle of the falls zone holds the whole view")
+  assert(close(Views.turn(math.pi / 2, view.yaw), 0), "the camera looks west up the stream")
+  assert(close(view.pitch, math.rad(20)) and close(view.distance, 20), "the falls view")
+  local edge, none = Views.at(own, area.minX, -3.5)
+  assert(none == 0 and edge == own, "the zone's edge holds none of the view")
+  local half, some = Views.at(own, area.minX + blend / 2, -3.5)
+  assert(close(some, 0.5), "halfway into the blend holds half the view")
+  local expected = own.yaw + Views.turn(own.yaw, math.pi / 2) * 0.5
+  assert(close(Views.turn(expected, half.yaw), 0), "and turns halfway")
+  local away, outside = Views.at(own, 0, 8)
+  assert(outside == 0 and away == own, "outside every zone the player's view stays")
+
+  local running = game()
+  local orbit, zones, hiker = running.orbit, running.zones, running.hiker
+  running.menu.page = 1
+  -- The terraces are off by now, so the hiker drops from a little above
+  -- the sloping ground and lands while the game runs.
+  local function stand(x, z)
+    assert(
+      Hiker.leave(hiker, {
+        x = x,
+        y = Island.height(x, z) + 0.4,
+        z = z,
+      }, false),
+      "the hiker stands at " .. x .. ", " .. z
+    )
+  end
+  local function run(seconds)
+    for _ = 1, math.floor(seconds * 60 + 0.5) do
+      gameUpdate(1 / 60)
+    end
+  end
+  local function settled(label)
+    local target, held = Views.at(zones.own, hiker.feet.x, hiker.feet.z)
+    assert(close(Views.turn(target.yaw, orbit.yaw), 0, 0.05), label .. ": the yaw")
+    assert(close(target.pitch, orbit.pitch, 0.05), label .. ": the pitch")
+    assert(close(target.distance, orbit.distance, 0.5), label .. ": the distance")
+    return held
+  end
+  -- Beside the stream, inside the zone's blend. Once the camera has been
+  -- left alone, the player turns it to a view of their own, and the zone
+  -- waits before taking the view back.
+  assert(zones.enabled, "camera zones start on")
+  stand(10.5, -1.6)
+  run(3)
+  orbit.yaw, orbit.pitch, orbit.distance = -2, 0.9, 34
+  run(1)
+  assert(
+    orbit.yaw == -2 and orbit.pitch == 0.9 and orbit.distance == 34,
+    "the zone waits while the player has just steered"
+  )
+  run(5)
+  assert(settled("in the falls zone") > 0.9, "the falls zone holds the view")
+  assert(close(Views.turn(math.pi / 2, orbit.yaw), 0, 0.1), "the camera turned to the falls")
+  -- Walking out returns the camera to the player's own view.
+  local start = running.island.start
+  stand(start.x, start.z)
+  run(5)
+  assert(settled("back at the start") == 0, "no zone holds the start")
+  assert(
+    close(Views.turn(-2, orbit.yaw), 0, 0.05) and close(orbit.distance, 34, 0.5),
+    "the camera returned to the player's view"
+  )
+end
+
 local function verify()
   local island = require("island")
   assert(island.height(0, 0) > 2, "the hill rises in the middle")
@@ -981,8 +1086,9 @@ local function verify()
   verifySun()
   verifyHiker()
   verifyProfiles()
-  -- Last, because it moves the running game's hiker.
+  -- Last, because they move the running game's hiker.
   verifyReshape()
+  verifyZones()
 end
 
 -- Input polls once per update, so each tap holds its key for one frame,
@@ -1003,13 +1109,14 @@ local TAPS = {
   -- Outlines off and on again.
   [152] = "o",
   [154] = "o",
-  -- Page Down opens the lens page. Pick tilt-shift and select it, turn to
+  -- Period opens the lens page. Pick tilt-shift and select it, turn to
   -- the light page and step the profile, then turn to the sea page.
-  [170] = "pagedown",
+  [170] = ".",
   [172] = "down",
   [174] = "return",
-  [176] = "pagedown",
+  [176] = ".",
   [178] = "right",
+  -- Page Down still turns pages where a keyboard has it.
   [180] = "pagedown",
   -- On the sea page, turn the swells off, then pick the wind, calm it a
   -- step and raise it again before going back to play.
@@ -1110,4 +1217,4 @@ local function beforeFrame(context)
   end
 end
 
-return { verify = verify, beforeFrame = beforeFrame }
+return { setup = setup, verify = verify, beforeFrame = beforeFrame }

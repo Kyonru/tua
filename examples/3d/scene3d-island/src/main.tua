@@ -9,8 +9,9 @@
 -- left face button turns the engine off and on.
 -- On a gamepad, L1 and R1 turn between play and pages of lens, light, sea,
 -- terrain and view settings, where the D-pad picks and changes a setting. The
--- keyboard changes the lens and light settings with their own keys, and Page
--- Up and Page Down open the same pages.
+-- keyboard changes the lens and light settings with their own keys, and
+-- comma and period open the same pages, as do Page Up and Page Down where a
+-- keyboard has them.
 local Island = require("island")
 local island = Island.create()
 local lens = require("lens")
@@ -23,6 +24,7 @@ local Sea = require("sea")
 local SeaGlass = require("seaglass")
 local Lighting = require("lighting")
 local Sunlight = require("sunlight")
+local Views = require("views")
 
 local TURN_SPEED = 1.8
 local TILT_SPEED = 0.9
@@ -35,6 +37,10 @@ local SUN_TURN = 1.2
 local SUN_RAISE = 0.6
 -- Radians per second that the wind turns while its row is held.
 local WIND_TURN = 1.2
+-- Seconds after the player last turned, tilted or zoomed the camera before
+-- the camera zones take the view back, and how quickly they ease it.
+local ZONE_DELAY = 2
+local ZONE_EASE = 1.2
 
 local camera = Scene3D.camera({ projection = "perspective", fovY = math.rad(32) })
 local settings = lens.defaults()
@@ -70,6 +76,24 @@ local orbit = {
   pitch = 0.6,
   distance = 28,
 }
+-- The camera zones placed in LDtk turn the camera as the hiker walks into
+-- them. Outside them it returns to the player's own view: the one they
+-- chose last by steering, or the boat's swing behind it. `aimed` is the
+-- orbit as the last frame left it, so a change since then is the player's.
+local zones = {
+  enabled = true,
+  idle = ZONE_DELAY,
+  own = {
+    yaw = orbit.yaw,
+    pitch = orbit.pitch,
+    distance = orbit.distance,
+  },
+  aimed = {
+    yaw = orbit.yaw,
+    pitch = orbit.pitch,
+    distance = orbit.distance,
+  },
+}
 local target: ScenePoint = Hiker.chest(hiker)
 -- A clicked point keeps the focus until the hiker walks. Nil follows the
 -- hiker.
@@ -91,8 +115,8 @@ local controls = input({
     jump = { "key:space", "button:a" },
     turnLeft = { "key:q", "axis:triggerleft+" },
     turnRight = { "key:e", "axis:triggerright+" },
-    previousPage = { "key:pageup", "button:leftshoulder" },
-    nextPage = { "key:pagedown", "button:rightshoulder" },
+    previousPage = { "key:,", "key:pageup", "button:leftshoulder" },
+    nextPage = { "key:.", "key:pagedown", "button:rightshoulder" },
     openMenu = { "button:start" },
     accept = { "key:return", "key:kpenter", "button:a" },
     cancel = { "key:backspace", "button:b" },
@@ -661,6 +685,19 @@ local menu = Menu.create({
         end,
       },
       {
+        label = "Camera zones",
+        key = "",
+        value = function()
+          return zones.enabled and "On" or "Off"
+        end,
+        active = function()
+          return zones.enabled
+        end,
+        change = function()
+          zones.enabled = not zones.enabled
+        end,
+      },
+      {
         label = "HUD in play",
         key = "Tab",
         value = function()
@@ -955,6 +992,32 @@ function love.update(dt: number)
     end
     x, y = 0, 0
   end
+  local aimed = zones.aimed
+  local steered = orbit.yaw ~= aimed.yaw
+    or orbit.pitch ~= aimed.pitch
+    or orbit.distance ~= aimed.distance
+  if steered or riding then
+    zones.own = {
+      yaw = orbit.yaw,
+      pitch = orbit.pitch,
+      distance = orbit.distance,
+    }
+    zones.idle = 0
+  else
+    zones.idle = zones.idle + dt
+  end
+  if zones.enabled and zones.idle >= ZONE_DELAY then
+    local view = Views.at(zones.own, hiker.feet.x, hiker.feet.z)
+    local ease = 1 - math.exp(-ZONE_EASE * dt)
+    orbit.yaw = orbit.yaw + Views.turn(orbit.yaw, view.yaw) * ease
+    orbit.pitch = orbit.pitch + (view.pitch - orbit.pitch) * ease
+    orbit.distance = orbit.distance + (view.distance - orbit.distance) * ease
+  end
+  zones.aimed = {
+    yaw = orbit.yaw,
+    pitch = orbit.pitch,
+    distance = orbit.distance,
+  }
   -- Move relative to the camera: up walks away from it. Only the play page
   -- walks and jumps.
   local c, s = math.cos(orbit.yaw), math.sin(orbit.yaw)
@@ -1084,20 +1147,20 @@ function love.draw()
   if not playing then
     hints = gamepad
         and "D-pad choose and change · Bottom select · Right back · L1 R1 pages · L2 R2 turn · Menu quit"
-      or "Arrows choose and change · Enter select · Backspace back · Page Up Page Down pages · Esc quit"
+      or "Arrows choose and change · Enter select · Backspace back · Comma Period pages · Esc quit"
   elseif talk.active then
     hints = gamepad and "D-pad choose a reply · Bottom continue · Right leave"
       or "Up Down choose a reply · Enter or Space continue · Backspace leave"
   elseif riding then
     hints = gamepad
         and "D-pad drive and steer · Left engine · Bottom step off · L2 R2 turn · L1 R1 settings · Menu quit"
-      or "Arrows drive and steer · X engine · Enter step off · Q E turn · Drag orbit · Wheel zoom · Page Down settings · Esc quit"
+      or "Arrows drive and steer · X engine · Enter step off · Q E turn · Drag orbit · Wheel zoom · Period settings · Esc quit"
   elseif gamepad then
     hints =
       "D-pad walk · Bottom jump/glide · L2 R2 turn · L2+R2+D-pad tilt · L1 R1 settings · Menu quit"
   else
     hints =
-      "Arrows walk · Space jump/glide · Q E turn · Q+E+Arrows tilt · Drag orbit · Wheel zoom · Click focus · H hiker · Page Down settings · Esc quit"
+      "Arrows walk · Space jump/glide · Q E turn · Q+E+Arrows tilt · Drag orbit · Wheel zoom · Click focus · H hiker · Period settings · Esc quit"
   end
   -- Rows of a page, with keyboard keys on keycaps and the menu's selection.
   local function rows(index: number, keys: boolean, selection: boolean): Hud.Panel
@@ -1131,7 +1194,7 @@ function love.draw()
   for index, page in ipairs(menu.pages) do
     titles[index] = page.title
   end
-  local turnKeys = gamepad and { "L1", "R1" } or { "Page Up", "Page Down" }
+  local turnKeys = gamepad and { "L1", "R1" } or { ",", "." }
   local frame = ("%.1f ms"):format(love.timer.getAverageDelta() * 1000)
   local top = Hud.tabs(titles, menu.page, turnKeys, frame)
   Hud.draw(if playing then nil else rows(menu.page, not gamepad, true), nil, hints, top)
@@ -1151,5 +1214,7 @@ return {
   boat = boat,
   talk = talk,
   menu = menu,
+  orbit = orbit,
+  zones = zones,
   glass = glass,
 }

@@ -60,7 +60,8 @@ and the tilt-shift band stay on the hiker.
 | Shift + arrows | Light page | Move the sun around the island or up and down |
 | Wheel | View page | Zoom |
 | **Tab** | View page | Hide or show the HUD during play |
-| **Page Up**, **Page Down** | L1, R1 | Turn between play and the Lens, Light, Sea, Terrain and View pages |
+| — | View page | Turn the camera zones off or on |
+| **,** (comma), **.** (period) | L1, R1 | Turn between play and the Lens, Light, Sea, Terrain and View pages; Page Up and Page Down work too |
 | **Esc** | Menu, or L1 + Select | Quit |
 | Click | — | Focus on the clicked point |
 | **H** | — | Focus on the hiker again |

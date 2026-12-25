@@ -1,0 +1,84 @@
+-- Camera zones: rectangles placed in maps/island.ldtk, each with the view
+-- the camera takes inside it. A zone's share of the view grows from nothing
+-- at its edge to all of it `Blend` units inside, so the camera turns as the
+-- hiker walks in. Outside every zone the player's own view stays.
+local level = require("generated.island.level")
+
+export type View = {
+  yaw: number,
+  pitch: number,
+  distance: number,
+}
+
+-- A zone's numeric field, or the default when it has none.
+local function field(zone: level.Placement, name: string, default: number): number
+  local numbers = zone.numbers
+  return if numbers then numbers[name] or default else default
+end
+
+-- The turn from one yaw to another, the short way round.
+local function turn(from: number, to: number): number
+  return (to - from + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- A zone's share of the view at x, z, eased so it starts and ends gently.
+local function share(zone: level.Placement, x: number, z: number): number
+  local area = zone.area
+  if area == nil then
+    return 0
+  end
+  local inside = math.min(x - area.minX, area.maxX - x, z - area.minZ, area.maxZ - z)
+  if inside <= 0 then
+    return 0
+  end
+  local blend = field(zone, "Blend", 0)
+  local t = if blend > 0 then math.min(1, inside / blend) else 1
+  return t * t * (3 - 2 * t)
+end
+
+-- The zone's view as the island's orbit holds it. At yaw 0 the camera
+-- stands south of the hiker and looks north, along a heading of 270
+-- degrees clockwise from the map's right edge.
+local function zoneView(zone: level.Placement): View
+  local heading = math.rad(zone.headingDegrees or 270)
+  return {
+    yaw = math.atan2(-math.cos(heading), -math.sin(heading)),
+    pitch = math.rad(field(zone, "Pitch", 35)),
+    distance = field(zone, "Distance", 28),
+  }
+end
+
+-- The view to take at x, z: the player's own view, turned toward each
+-- zone's view by its share. Overlapping zones share the turn by their
+-- weights. Also returns how much the zones hold, from 0 to 1. The zones come
+-- from `level.placed`, so a saved level's zones apply at once.
+local function at(own: View, x: number, z: number): (View, number)
+  local total, east, south, pitch, distance = 0, 0, 0, 0, 0
+  for _, zone in ipairs(level.placed.view) do
+    local weight = share(zone, x, z)
+    if weight > 0 then
+      local view = zoneView(zone)
+      total = total + weight
+      east = east + weight * math.sin(view.yaw)
+      south = south + weight * math.cos(view.yaw)
+      pitch = pitch + weight * view.pitch
+      distance = distance + weight * view.distance
+    end
+  end
+  if total == 0 then
+    return own, 0
+  end
+  local hold = math.min(1, total)
+  local yaw = math.atan2(east, south)
+  return {
+    yaw = own.yaw + turn(own.yaw, yaw) * hold,
+    pitch = own.pitch + (pitch / total - own.pitch) * hold,
+    distance = own.distance + (distance / total - own.distance) * hold,
+  },
+    hold
+end
+
+return {
+  at = at,
+  turn = turn,
+}

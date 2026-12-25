@@ -206,7 +206,11 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   the east side's walls to the sea.
 - Give LDtk placements the rectangle a resizable entity covers with
   `"area": true` on its rule: each placement's `area` holds its `minX`,
-  `minZ`, `maxX` and `maxZ` in world units.
+  `minZ`, `maxX` and `maxZ` in world units. The island places three camera
+  zones this way. Walking in turns the camera toward the zone's view, blended
+  from its edge; steering holds your own view for two seconds, and outside
+  every zone the camera returns to it. The island's settings pages now turn
+  with comma and period, as well as Page Up and Page Down.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

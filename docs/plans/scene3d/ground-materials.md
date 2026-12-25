@@ -4,8 +4,8 @@ icon: lucide/globe
 
 # Ground materials and a small planet
 
-**Status: phases 1 to 4 are done on the Mac and wait for a run on the
-handheld; phase 5 is in progress.**
+**Status: phases 1 to 5 are done on the Mac and wait for a run on the
+handheld; phase 6, curvature, is next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -325,7 +325,7 @@ An ease-out of each step's place, `1 - (1 - t)²`, comes within 0.04 of it in
 every channel, and the island's replay frames changed by at most 8 of 255
 levels.
 
-### 5. Rivers, waterfalls and camera zones (in progress)
+### 5. Rivers, waterfalls and camera zones (done on the Mac)
 
 - The importer builds river and waterfall meshes from LDtk paths, fitted to
   the terrain.
@@ -393,9 +393,16 @@ Work list:
     and bends between the trees, so none stands in its bed.
   - [x] Screenshots, the replay and a run on the Mac.
   - [ ] A run on the handheld when it is connected.
-- Camera zones, in later commits:
-  - [ ] Zones placed in LDtk as rectangles with camera settings, blended
-    by distance from their edges as the player walks.
+- Camera zones, in one commit:
+  - [x] Zones placed in LDtk as rectangles with camera settings, blended
+    by distance from their edges as the player walks. The importer gives
+    a placement its rectangle with `"area": true`; the blending is the
+    island's own code until a second game needs it. Steering keeps the
+    player's view for two seconds, and outside every zone the camera
+    returns to it.
+  - [x] The replay checks the blend, the wait after steering, the turn to
+    the falls and the return; ignoring the player's steering fails it.
+  - [ ] A run on the handheld when it is connected.
 
 ### 6. Curvature
 

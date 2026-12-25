@@ -39,7 +39,7 @@ When using a Tua compiler built in this checkout, run
 | X, aboard | Left face button, aboard | Turn the engine off or on |
 | Q, E | L2, R2 | Turn the camera around the hiker |
 | Q + E + arrows | L2 + R2 + D-pad | Tilt the camera up toward a top view or down toward the water, or turn it |
-| Page Up, Page Down | L1, R1 | Turn between play and the settings pages |
+| Comma, Period | L1, R1 | Turn between play and the settings pages; Page Up and Page Down work too |
 | — | Start | Open the last settings page, or go back to play |
 | Esc | Menu, or L1 + Select | Quit |
 | Click | — | Focus on the clicked point |
@@ -78,6 +78,7 @@ keyboard, the lens, light and view settings also have their own keys:
 | Terrain | Paint | — | By pixel, or by facet for the trail colored a whole triangle at a time |
 | View | Distance | Mouse wheel | Hold to zoom |
 | View | Camera height | Q + E + arrows | Hold to tilt the camera |
+| View | Camera zones | — | On or off. On, the camera turns to each zone's view |
 | View | HUD in play | Tab | Shown or hidden. Settings pages always show |
 | View | Quit | Esc | Select to quit |
 
@@ -139,7 +140,7 @@ for what each setting costs.
 | `src/lowpoly.tua` | Builds faceted meshes: triangles, cones, boxes, roofs and lumpy blobs colored from a palette image |
 | `src/island.tua` | Builds the island from its level: the ground from the height map and colors, the trees, rocks, cabin, dock and sea pillar where they are placed, the hiker and glider models, hidden colliders, water, the stream and the places of the sea glass. Reshapes the island when the level or its images are saved, or the terraces change |
 | `maps/island.json` | The level manifest: the height map and its range, the ground colors by height, the terraces, the stream, the water height, and which LDtk objects become which placements |
-| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start, the 5 pieces of sea glass and the stream's bends. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing layer paints the trail over the ground, and its Ground layer paints the path |
+| `maps/island.ldtk` | For [LDtk](https://ldtk.io) 1.5.3. Its Objects layer places 46 trees, 8 rocks, the cabin, dock, sea pillar, keeper, mooring, the hiker's start, the 5 pieces of sea glass, the stream's bends and 3 camera zones. Its Terrain layer paints where the hillsides keep their slope, step into ramps, or step into walls. Its Drawing layer paints the trail over the ground, and its Ground layer paints the path |
 | `maps/island-height.png` | The island's shape: a 45 × 45 16-bit grayscale height map, one pixel per grid corner, black at −2.4 and white at 10.8 |
 | `maps/island-ground.png` | The trail, painted in its own colors on a transparent 704 × 704 image, 16 pixels to a world unit. The Drawing layer uses it as a tileset |
 | `maps/island-sand.png`, `maps/island-grass.png`, `maps/island-rock.png` | The ground's textures: 32 × 32 grays that repeat seamlessly and darken the band colors with grains, tufts of grass and layers of rock |
@@ -151,6 +152,7 @@ for what each setting costs.
 | `src/keeper.tdialogue` | The keeper's conversation |
 | `src/talk.tua` | Plays the conversation, reveals its lines and lends the boat |
 | `src/seaglass.tua` | Places the sea glass, finds the pieces the hiker reaches with a sensor sphere, and spins the rest |
+| `src/views.tua` | The camera zones: blends each zone's view by how far inside it the hiker stands |
 | `src/lens.tua` | The lens settings |
 | `src/sunlight.tua` | Moves the sun and warms its color near the horizon |
 | `src/lighting.tua` | The lighting profiles and the settings that change them |
@@ -210,6 +212,18 @@ and the running game reload it. The
 [texture guide](../../../docs/features/levels/authoring.md#paint-the-grounds-texture-in-ldtk)
 explains the layers that hold tiles.
 
+Three camera zones, CameraZone objects in the Objects layer, turn the
+camera as the hiker walks in: toward the falls from the sea on the east
+beach, high over the island on the crag, and back at the island along the
+dock. Each zone's fields give the way the camera looks, in degrees
+clockwise from the map's right edge, how far it looks down, how far it
+stands, and how many units inside the zone its view takes over. The
+manifest maps them with `"area": true`, so each placement carries the
+rectangle it covers; stretch a zone in LDtk to change where it holds.
+Turning, tilting or zooming the camera gives you your own view; two
+seconds later the zone eases the camera back to its view, and outside
+every zone the camera returns to yours. The View page turns the zones off.
+
 Open `maps/island.ldtk` in LDtk to move, add or remove trees, rocks and the
 other objects, or to paint terraces and paths. Its level shows `preview.png` as the
 background, so build the game once before opening it. Each object's fields set its size, turn or lump
@@ -255,7 +269,10 @@ terraces reshape the ground, its collider, the water depths and the sea
 glass, that the hiker stands on the new ground and a swimmer stays put,
 that rejected settings keep the old ground, that turning terraces off
 restores the painted slopes exactly, that the paint draws in its own layer
-by pixel, and that the painted terraces come back exactly. It walks the hiker under each
+by pixel, and that the painted terraces come back exactly. It checks that
+a camera zone blends its view in from its edge, waits two seconds after
+the player steers, then turns the camera to the falls, and returns it to
+the player's view outside every zone. It walks the hiker under each
 lighting profile and counts the shadow passes: one per frame for Dynamic,
 none for the others. `python3 scripts/render-island-figures.py` renders the
 figures in the lens guide from `tests/figures.lua`, the shore figure in the
