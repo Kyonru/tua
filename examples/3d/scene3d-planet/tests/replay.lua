@@ -2,14 +2,21 @@
 -- ground just before it, walk east, and check that the hiker comes back on
 -- the west side, on the ground, with the camera and the drawn ground
 -- following without a jump. verify() also checks that the heights and the
--- collider repeat across the edges, that the peak is the highest ground,
--- that paths join the places along gentle steps with no tree on them, and
--- that a seed always builds the same planet.
+-- collider repeat across the edges, that paths join the places along
+-- gentle steps with no tree on them, that the generator's level design
+-- rules hold on many seeds, and that a seed always builds the same planet.
 local Hiker = require("hiker")
 local Paths = require("paths")
 local Planet = require("planet")
 
 local START, STOP = 10, 110
+-- The seeds whose layouts the level design rules are checked on. Seed 107
+-- lays its paths twice: the first time they meet nowhere.
+local RULE_SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 107 }
+-- The most route steps from the start to the first hub.
+local HUB_WALK = 60
+-- How much lower all ground far from the peak lies than its top.
+local LONE_PEAK = 4
 
 local function game()
   return package.loaded.__tua_replay_game
@@ -171,35 +178,141 @@ local function verifyRepeats(planet)
   end
 end
 
-local function verifyPeak(planet)
-  local highest, hx, hz = -math.huge, 0, 0
-  for z = 0, planet.size - 1 do
-    for x = 0, planet.size - 1 do
-      local y = Planet.height(planet, x, z)
-      if y > highest then
-        highest, hx, hz = y, x, z
+-- One main peak, so climbing is progress: the peak is the highest
+-- ground, it rises above the hills, and all ground farther than the
+-- peak's radius from it lies at least LONE_PEAK units lower.
+local function verifyPeak(layout)
+  local peak = layout.peak
+  local top = Planet.height(layout, peak.x, peak.z)
+  assert(top > 10, "the peak rises above the hills")
+  local radius = Planet.PEAK_RADIUS
+  for z = 0, layout.size - 1 do
+    for x = 0, layout.size - 1 do
+      local y = Planet.height(layout, x, z)
+      assert(y <= top + 1e-6, "the peak is the highest ground")
+      local dx, dz = Planet.across(peak.x, x), Planet.across(peak.z, z)
+      if dx * dx + dz * dz > radius * radius then
+        assert(y <= top - LONE_PEAK, "no other ground rivals the peak")
       end
     end
   end
-  local dx = Planet.across(planet.peak.x, hx)
-  local dz = Planet.across(planet.peak.z, hz)
-  assert(dx * dx + dz * dz < 8 * 8, "the highest ground is on the peak")
-  assert(highest > 10, "the peak rises above the hills")
+end
+
+-- Whether the links join every place into one network, so the paths from
+-- any place lead to all the others.
+local function joinsAll(layout)
+  local group = {}
+  local function find(place)
+    while group[place] ~= place do
+      place = group[place]
+    end
+    return place
+  end
+  for index = 1, #layout.places do
+    group[index] = index
+  end
+  for _, link in ipairs(layout.links) do
+    group[find(link.from)] = find(link.to)
+  end
+  for index = 2, #layout.places do
+    if find(index) ~= find(1) then
+      return false
+    end
+  end
+  return true
+end
+
+-- How many route steps the hiker walks from the start to the nearest hub,
+-- or nil if no path reaches one.
+local function walkToHub(layout)
+  local size = layout.size
+  local function cell(x, z)
+    return (math.floor(z) % size) * size + math.floor(x) % size
+  end
+  local neighbors = {}
+  for _, link in ipairs(layout.links) do
+    local route = link.route
+    for index = 2, #route do
+      local a = cell(route[index - 1][1], route[index - 1][2])
+      local b = cell(route[index][1], route[index][2])
+      neighbors[a] = neighbors[a] or {}
+      neighbors[b] = neighbors[b] or {}
+      neighbors[a][b] = true
+      neighbors[b][a] = true
+    end
+  end
+  local hubs = {}
+  for _, hub in ipairs(layout.hubs) do
+    hubs[cell(hub.x, hub.z)] = true
+  end
+  local first = cell(layout.start.x, layout.start.z)
+  local steps = {
+    [first] = 0,
+  }
+  local queue, head = { first }, 1
+  while head <= #queue do
+    local at = queue[head]
+    head = head + 1
+    if hubs[at] then
+      return steps[at]
+    end
+    for beside in pairs(neighbors[at] or {}) do
+      if steps[beside] == nil then
+        steps[beside] = steps[at] + 1
+        table.insert(queue, beside)
+      end
+    end
+  end
+  return nil
+end
+
+-- Paths that meet at hubs, so following one leads back: the paths join
+-- every place, a round clearing marks each place where three or more of
+-- them meet, the start's path soon reaches one, and only one path climbs
+-- to the summit.
+local function verifyHubs(layout)
+  assert(#layout.places >= 4, "the generator finds places for paths to join")
+  assert(joinsAll(layout), "the paths join every place")
+  assert(Paths.meeting(layout.links, Planet.PEAK_PLACE) == 1, "one path climbs to the summit")
+  assert(#layout.hubs >= 1, "paths meet at a hub")
+  for _, hub in ipairs(layout.hubs) do
+    assert(Paths.leaving(layout.paths, hub, Paths.HUB_RING) >= 3, "three paths leave each hub")
+    for turn = 0, 7 do
+      local angle = turn * math.pi / 4
+      local x = hub.x + math.cos(angle) * (Paths.CLEARING - 0.3)
+      local z = hub.z + math.sin(angle) * (Paths.CLEARING - 0.3)
+      assert(Paths.coverAt(layout.paths, x, z) > 0.5, "a round clearing marks each hub")
+    end
+  end
+  local walk = walkToHub(layout)
+  assert(walk ~= nil and walk <= HUB_WALK, "the start's path soon reaches a hub")
+end
+
+-- The level design rules hold on every seed checked, not only the one the
+-- replay walks on.
+local function verifyRules()
+  local started = os.clock()
+  for _, seed in ipairs(RULE_SEEDS) do
+    local layout = Planet.layout(seed)
+    verifyPeak(layout)
+    verifyHubs(layout)
+  end
+  print(("TUA_PLANET_RULES\t%d\t%.3f"):format(#RULE_SEEDS, os.clock() - started))
 end
 
 -- Paths join the start and the places along steps between neighboring
 -- cells, none steeper than a path takes. Their material map repeats with
--- the map past each edge, and no tree stands on them.
+-- the map past each edge, and no tree stands on them or in a hub's
+-- clearing.
 local function verifyPaths(planet)
   local size = planet.size
-  assert(#planet.places >= 4, "the generator found places for paths to join")
-  assert(#planet.routes >= #planet.places - 2, "paths join the places the ground allows")
   local onPath = {
     mask = {
       trees = true,
     },
   }
-  for _, points in ipairs(planet.routes) do
+  for _, link in ipairs(planet.links) do
+    local points = link.route
     for index = 2, #points do
       local a, b = points[index - 1], points[index]
       local dx, dz = math.abs(b[1] - a[1]), math.abs(b[2] - a[2])
@@ -216,6 +329,15 @@ local function verifyPaths(planet)
       }
       assert(#planet.world:overlapSphere(center, 0.5, onPath) == 0, "no tree stands on a path")
     end
+  end
+  for _, hub in ipairs(planet.hubs) do
+    local center = {
+      x = hub.x,
+      y = Planet.height(planet, hub.x, hub.z) + 1,
+      z = hub.z,
+    }
+    local trees = planet.world:overlapSphere(center, Paths.CLEARING - 0.4, onPath)
+    assert(#trees == 0, "no tree stands in a hub's clearing")
   end
   local start = planet.start
   assert(Paths.coverAt(planet.paths, start.x, start.z) > 0.5, "a path leaves the start")
@@ -248,7 +370,8 @@ local function verifySeed(planet)
   local seconds = os.clock() - started
   assert(again.trees == planet.trees and again.rocks == planet.rocks, "a seed plants the same")
   assert(again.peak.x == planet.peak.x and again.peak.z == planet.peak.z)
-  assert(#again.routes == #planet.routes, "a seed lays the same paths")
+  assert(#again.links == #planet.links, "a seed lays the same paths")
+  assert(#again.hubs == #planet.hubs, "a seed makes the same hubs")
   Planet.release(again)
   print(("TUA_PLANET_BUILD\t%.3f"):format(seconds))
 end
@@ -257,7 +380,7 @@ local function verify()
   local running = game()
   verifyCrossing(running)
   verifyRepeats(running.planet)
-  verifyPeak(running.planet)
+  verifyRules()
   verifyPaths(running.planet)
   verifySeed(running.planet)
 end

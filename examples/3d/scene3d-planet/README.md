@@ -7,9 +7,10 @@ from the hiker, so the world falls away on every side like a small planet,
 and the far side of the map stays below the horizon. One peak rises above
 the rolling hills. Trees stand in groves on the gentle ground, pines higher
 up and round trees lower down, with open meadows between them and rocks up
-to the snow. Dirt paths join a few places along the gentlest ground, and
-one climbs to the peak. The hiker is the island example's: it walks, jumps, glides on
-a leaf and climbs steep faces until its stamina runs out.
+to the snow. Dirt paths join a few places along the gentlest ground and
+meet at round clearings, and one climbs to the peak. The hiker is the
+island example's: it walks, jumps, glides on a leaf and climbs steep faces
+until its stamina runs out.
 
 ![The hiker at the start of a dirt path on a meadow of the planet, below the terraced peak, with the ground curving away at the horizon](../../../docs/assets/experimental-3d/planet/planet-walk.png)
 
@@ -37,19 +38,28 @@ When using a Tua compiler built in this checkout, run
 - `src/planet.tua` makes the heights from noise that repeats every 96
   units: each axis walks once around a circle in two of the four
   dimensions of LÖVE's simplex noise, so a point and the same point a map
-  width away get the same height. A smooth bump makes the peak. The heights
+  width away get the same height. A smooth bump makes the peak, and its
+  highest point is the summit the peak's path climbs to. The heights
   go through `Scene3D.heightmap` with terraces, as a raster that reaches 8
   units past each edge with the heights from the other side, so the hidden
   collider has the same ground on both sides of an edge. The ground's
   style sets `wrap` to the map's size, so its band wobble, dry patches and
   speckle repeat with the map and meet without a seam at the edges.
 - `src/paths.tua` joins the start, the peak and up to four places on gentle
-  ground with dirt paths. A spanning tree by distance across the edges
-  picks the links, the peak last, so its path ends there. Each link follows
-  the gentlest route that
+  ground with dirt paths. The place nearest the start links first to its
+  three nearest places, along routes that keep apart, so its paths leave
+  it in different directions. The other places then join by the shortest
+  links across the edges, and the peak last, so one path ends at its
+  summit. Each link follows the gentlest route that
   [`Grid`'s A\* search](../../../docs/features/square-grids.md#movement-ranges-and-routes)
-  finds over whole-unit cells, with no step steeper than 0.7 units, and
-  draws into the ground's material map. Trees and rocks keep off the paths.
+  finds over whole-unit cells, with no step steeper than 0.7 units. A step
+  onto an earlier path costs less and a step beside one costs more, so
+  later paths join earlier ones instead of running beside them.
+- Where three or more paths meet, a round clearing marks a hub, so a
+  player who follows any path comes back to a junction they know. If the
+  routes meet nowhere, the place nearest the start takes another link and
+  the paths are laid again. The paths and clearings draw into the ground's
+  material map, and trees and rocks keep off them.
 - The map draws as 36 chunks of 16 by 16 units, each from
   [`Scene3D.groundMesh(field, style, region)`](../../../docs/features/experimental-3d/surfaces.md#build-a-large-ground-in-chunks).
   Every tree and rock is built into the chunk it stands in. Each frame,
@@ -71,8 +81,8 @@ When using a Tua compiler built in this checkout, run
   horizon, in the fog.
 
 The [ground materials plan](../../../docs/plans/scene3d/ground-materials.md)
-lists what comes next: level design rules such as paths that meet at
-hubs and cliffs that open with a new ability.
+lists what comes next: level design rules such as cliffs that open with a
+new ability, and landmarks that draw a lost player back.
 
 ## Test
 
@@ -81,5 +91,9 @@ across the map's east edge in stock LÖVE and opens a window. It checks that
 the hiker comes back on the west side, on the ground, that the camera stays
 behind them on every frame, and that the ground on both sides of the edge
 draws beside them. It also checks that the heights and the collider repeat
-across the edges, that the highest ground is on the peak, and that a seed
-always builds the same planet.
+across the edges, that paths take gentle steps with no tree on them, and
+that a seed always builds the same planet. On nine seeds it checks the
+level design rules: the peak is the highest ground and nothing far from it
+comes close; the paths join every place; at least three paths leave each
+hub's clearing; the start's path reaches a hub within 60 steps; and one
+path climbs to the summit.

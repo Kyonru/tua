@@ -10,10 +10,24 @@ local RESOLUTION = 2
 -- each side of that line, so the map's pixels blend into a smooth edge.
 local HALF_WIDTH = 0.8
 local SOFTNESS = 0.6
+-- The radius of the round clearing at a hub, where paths meet. Paths
+-- meet at a hub when at least three cross a ring HUB_RING units around
+-- it, a little past its clearing, and places where paths meet within
+-- MERGE units of each other make one hub.
+local CLEARING = 2.2
+local HUB_RING = 4.5
+local MERGE = 4
 -- The steepest step between neighboring cells a path takes, in world
 -- units, and how much each unit of rise adds to a step's cost.
 local MAX_RISE = 0.7
 local RISE_COST = 5
+-- A step onto an earlier path costs this share of a step over grass, so a
+-- later path joins it rather than cutting a new way. A step beside one,
+-- within BESIDE units, costs BESIDE_COST more, so two paths do not run
+-- side by side.
+local REUSE = 0.6
+local BESIDE = 2.5
+local BESIDE_COST = 2
 
 export type Place = {
   x: number,
@@ -23,6 +37,26 @@ export type Place = {
 -- A route through cell centers, in world units. Its points can lie past the
 -- map's edges, a map width from where they wrap to.
 export type Route = { { number } }
+
+-- Two places, by their index in the list of places, and the route between
+-- them, from the first to the second.
+export type Link = {
+  from: number,
+  to: number,
+  route: Route,
+}
+
+export type Network = {
+  size: number,
+  -- The ground's height at any point, wrapped into the map.
+  height: (x: number, z: number) -> number,
+  places: { Place },
+  links: { Link },
+  -- Whether a path covers a cell (2) or runs beside it (1), by
+  -- z * size + x for the cell's corner inside the map.
+  trails: { [number]: number },
+  search: GridSearch,
+}
 
 export type Cover = {
   -- Pixels across the map, which repeats after this many in both directions.
@@ -36,16 +70,55 @@ local function across(size: number, a: number, b: number): number
   return (b - a + size / 2) % size - size / 2
 end
 
--- The gentlest route from one place to the nearest copy of another, or nil
--- if steps too steep cut them apart. `height(x, z)` reads the ground,
--- wrapping any point into the map.
-local function route(
-  search: GridSearch,
+-- The squared distance between two places across the edges.
+local function apart(size: number, a: Place, b: Place): number
+  local dx, dz = across(size, a.x, b.x), across(size, a.z, b.z)
+  return dx * dx + dz * dz
+end
+
+local function network(
   size: number,
   height: (x: number, z: number) -> number,
-  from: Place,
-  to: Place
-): Route?
+  places: { Place }
+): Network
+  return {
+    size = size,
+    height = height,
+    places = places,
+    links = {},
+    trails = {},
+    search = Grid.search({
+      diagonals = true,
+      minStepCost = REUSE,
+    }),
+  }
+end
+
+-- Mark the cells within `radius` units of a route's point as path, and
+-- those within BESIDE units more as beside a path.
+local function lay(paths: Network, x: number, z: number, radius: number)
+  local size = paths.size
+  local reach = radius + BESIDE
+  for cz = math.floor(z - reach), math.floor(z + reach) do
+    for cx = math.floor(x - reach), math.floor(x + reach) do
+      local dx, dz = cx + 0.5 - x, cz + 0.5 - z
+      local distance = math.sqrt(dx * dx + dz * dz)
+      local key = (cz % size) * size + cx % size
+      if distance <= radius then
+        paths.trails[key] = 2
+      elseif distance <= reach and paths.trails[key] == nil then
+        paths.trails[key] = 1
+      end
+    end
+  end
+end
+
+-- The gentlest route from one place to the nearest copy of another, or nil
+-- if steps too steep cut them apart. With `reuse` false, a step onto an
+-- earlier path costs as much as a step beside one, so the route keeps
+-- away from the paths already laid.
+local function route(paths: Network, from: Place, to: Place, reuse: boolean): Route?
+  local size, height, trails = paths.size, paths.height, paths.trails
   local startX, startZ = math.floor(from.x), math.floor(from.z)
   local goalX = math.floor(from.x + across(size, from.x, to.x))
   local goalZ = math.floor(from.z + across(size, from.z, to.z))
@@ -58,69 +131,177 @@ local function route(
     if rise > MAX_RISE then
       return nil
     end
-    return 1 + RISE_COST * rise
+    local cost = 1 + RISE_COST * rise
+    local trail = trails[(z % size) * size + x % size]
+    if trail == 2 and reuse then
+      return cost * REUSE
+    elseif trail then
+      return cost + BESIDE_COST
+    end
+    return cost
   end
-  if not search:find(startX, startZ, goalX, goalZ, math.huge, enter) then
+  if not paths.search:find(startX, startZ, goalX, goalZ, math.huge, enter) then
     return nil
   end
   local points: Route = {}
-  search:path(goalX, goalZ, function(x: number, z: number)
+  paths.search:path(goalX, goalZ, function(x: number, z: number)
     table.insert(points, { x + 0.5, z + 0.5 })
   end)
   return points
 end
 
--- Join every place to the network along the shortest links first, as a
--- spanning tree by distance across the edges, and route each link. The
--- place at `last`, such as a summit, joins after all the others, from the
--- nearest of them, so no path runs through it.
-local function connect(
-  size: number,
-  height: (x: number, z: number) -> number,
-  places: { Place },
-  last: number?
-): { Route }
-  local search = Grid.search({
-    diagonals = true,
+-- Route a link between two places and lay its path, or return false if
+-- steep ground cuts them apart.
+local function join(paths: Network, from: number, to: number, reuse: boolean): boolean
+  local found = route(paths, paths.places[from], paths.places[to], reuse)
+  if not found then
+    return false
+  end
+  table.insert(paths.links, {
+    from = from,
+    to = to,
+    route = found,
   })
-  local joined: { [number]: boolean } = {
-    [1] = true,
-  }
-  local routes: { Route } = {}
-  for left = #places - 1, 1, -1 do
-    local best, bestFrom, bestTo = math.huge, 0, 0
-    for i, a in ipairs(places) do
-      if joined[i] then
-        for j, b in ipairs(places) do
-          if not joined[j] and (j ~= last or left == 1) then
-            local dx, dz = across(size, a.x, b.x), across(size, a.z, b.z)
-            local distance = dx * dx + dz * dz
-            if distance < best then
-              best, bestFrom, bestTo = distance, i, j
-            end
+  for _, at in ipairs(found) do
+    lay(paths, at[1], at[2], 0.5)
+  end
+  return true
+end
+
+-- How many links end at a place: the paths that meet there.
+local function meeting(links: { Link }, place: number): number
+  local count = 0
+  for _, link in ipairs(links) do
+    if link.from == place or link.to == place then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+type Candidate = {
+  from: number,
+  to: number,
+  distance: number,
+}
+
+local function nearestFirst(a: Candidate, b: Candidate): boolean
+  if a.distance ~= b.distance then
+    return a.distance < b.distance
+  end
+  if a.from ~= b.from then
+    return a.from < b.from
+  end
+  return a.to < b.to
+end
+
+-- The places that links already join, or the first place if there are no
+-- links yet.
+local function joinedPlaces(paths: Network): { [number]: boolean }
+  local joined: { [number]: boolean } = {}
+  for _, link in ipairs(paths.links) do
+    joined[link.from] = true
+    joined[link.to] = true
+  end
+  if next(joined) == nil then
+    joined[1] = true
+  end
+  return joined
+end
+
+-- Link a hub to its nearest places, until `count` paths meet there or no
+-- other place can be reached. The links keep away from one another, so
+-- each leaves the hub on its own path. Places marked in `skip`, such as
+-- a summit, are left for connect.
+local function gather(paths: Network, hub: number, count: number, skip: { [number]: boolean })
+  local candidates: { Candidate } = {}
+  for to, place in ipairs(paths.places) do
+    if to ~= hub and not skip[to] then
+      table.insert(candidates, {
+        from = hub,
+        to = to,
+        distance = apart(paths.size, paths.places[hub], place),
+      })
+    end
+  end
+  table.sort(candidates, nearestFirst)
+  for _, candidate in ipairs(candidates) do
+    if meeting(paths.links, hub) >= count then
+      return
+    end
+    join(paths, hub, candidate.to, false)
+  end
+end
+
+-- Join every other place to the network along the shortest links first,
+-- as a spanning tree by distance across the edges. When steep ground cuts
+-- a link, the next shortest one is tried instead, and a place no route
+-- reaches stays out. The place at `last`, such as a summit, joins after
+-- all the others, from the nearest of them, so no path runs through it.
+local function connect(paths: Network, last: number?)
+  local places = paths.places
+  local joined = joinedPlaces(paths)
+  local cut: { [number]: boolean } = {}
+  local function grow(lastToo: boolean)
+    while true do
+      local candidates: { Candidate } = {}
+      for from, a in ipairs(places) do
+        for to, b in ipairs(places) do
+          local key = from * (#places + 1) + to
+          local allowed = to ~= last or lastToo
+          if joined[from] and not joined[to] and allowed and not cut[key] then
+            table.insert(candidates, {
+              from = from,
+              to = to,
+              distance = apart(paths.size, a, b),
+            })
           end
         end
       end
-    end
-    joined[bestTo] = true
-    local found = route(search, size, height, places[bestFrom], places[bestTo])
-    if found then
-      table.insert(routes, found)
+      table.sort(candidates, nearestFirst)
+      local linked = false
+      for _, candidate in ipairs(candidates) do
+        if join(paths, candidate.from, candidate.to, true) then
+          joined[candidate.to] = true
+          linked = true
+          break
+        end
+        cut[candidate.from * (#places + 1) + candidate.to] = true
+      end
+      if not linked then
+        return
+      end
     end
   end
-  return routes
+  grow(false)
+  grow(true)
 end
 
--- How much of each map pixel the routes cover, from 0 to 1, over one copy
--- of the map.
-local function cover(size: number, routes: { Route }): Cover
+-- Raise a map pixel's cover for a point `distance` units from the middle
+-- of a mark `half` units wide on each side, fading over SOFTNESS.
+local function mark(paths: Cover, px: number, pz: number, distance: number, half: number)
+  local pixels = paths.pixels
+  local value = math.max(0, math.min(1, 0.5 + (half - distance) / SOFTNESS))
+  local at = (pz % pixels) * pixels + (px % pixels) + 1
+  if value > paths.values[at] then
+    paths.values[at] = value
+  end
+end
+
+-- How much of each map pixel the links' routes cover, from 0 to 1, over
+-- one copy of the map.
+local function cover(size: number, links: { Link }): Cover
   local pixels = size * RESOLUTION
-  local values: { number } = {}
+  local paths: Cover = {
+    pixels = pixels,
+    values = {},
+  }
   for index = 1, pixels * pixels do
-    values[index] = 0
+    paths.values[index] = 0
   end
   local reach = HALF_WIDTH + SOFTNESS
-  for _, points in ipairs(routes) do
+  for _, link in ipairs(links) do
+    local points = link.route
     for index = 2, #points do
       local ax, az = points[index - 1][1], points[index - 1][2]
       local bx, bz = points[index][1], points[index][2]
@@ -135,20 +316,30 @@ local function cover(size: number, routes: { Route }): Cover
           local x, z = (px + 0.5) / RESOLUTION, (pz + 0.5) / RESOLUTION
           local t = math.max(0, math.min(1, ((x - ax) * dx + (z - az) * dz) / length2))
           local ex, ez = x - (ax + dx * t), z - (az + dz * t)
-          local distance = math.sqrt(ex * ex + ez * ez)
-          local value = math.max(0, math.min(1, 0.5 + (HALF_WIDTH - distance) / SOFTNESS))
-          local at = (pz % pixels) * pixels + (px % pixels) + 1
-          if value > values[at] then
-            values[at] = value
-          end
+          mark(paths, px, pz, math.sqrt(ex * ex + ez * ez), HALF_WIDTH)
         end
       end
     end
   end
-  return {
-    pixels = pixels,
-    values = values,
-  }
+  return paths
+end
+
+-- Add a round clearing at each place to the cover.
+local function clearings(paths: Cover, places: { Place })
+  local around = CLEARING + SOFTNESS
+  for _, place in ipairs(places) do
+    local left = math.floor((place.x - around) * RESOLUTION)
+    local right = math.ceil((place.x + around) * RESOLUTION)
+    local top = math.floor((place.z - around) * RESOLUTION)
+    local bottom = math.ceil((place.z + around) * RESOLUTION)
+    for pz = top, bottom do
+      for px = left, right do
+        local ex = (px + 0.5) / RESOLUTION - place.x
+        local ez = (pz + 0.5) / RESOLUTION - place.z
+        mark(paths, px, pz, math.sqrt(ex * ex + ez * ez), CLEARING)
+      end
+    end
+  end
 end
 
 -- The cover at a world point, wrapping it into the map.
@@ -156,6 +347,124 @@ local function coverAt(paths: Cover, x: number, z: number): number
   local px = math.floor(x * RESOLUTION) % paths.pixels
   local pz = math.floor(z * RESOLUTION) % paths.pixels
   return paths.values[pz * paths.pixels + px + 1]
+end
+
+-- How many paths cross a ring `radius` units around a point: the separate
+-- arcs of the ring that the cover marks.
+local function leaving(paths: Cover, place: Place, radius: number): number
+  local samples = 120
+  local on: { boolean } = {}
+  for index = 1, samples do
+    local angle = 2 * math.pi * index / samples
+    local x = place.x + math.cos(angle) * radius
+    local z = place.z + math.sin(angle) * radius
+    on[index] = coverAt(paths, x, z) > 0.5
+  end
+  -- Each sample is read once and the ring closes on the same sample, so a
+  -- point on a pixel's edge cannot count differently at each end.
+  local count = 0
+  for index = 1, samples do
+    local before = on[(index - 2) % samples + 1]
+    if on[index] and not before then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+type Junction = {
+  -- The first cell found, and the others, as offsets from it across the
+  -- edges.
+  x: number,
+  z: number,
+  cells: { { number } },
+}
+
+-- Where three or more paths meet: cells that the routes step to from
+-- three or more different cells, where the cover shows at least three
+-- paths crossing a ring HUB_RING units around them. Two routes that part
+-- for a cell and meet again make such cells too, but only two paths cross
+-- the ring there. Cells within MERGE units of each other are one hub, at
+-- the cell nearest their middle. `drawn` is the routes' cover, before any
+-- clearing.
+local function hubs(paths: Network, drawn: Cover): { Place }
+  local size = paths.size
+  local function key(at: { number }): number
+    return (math.floor(at[2]) % size) * size + math.floor(at[1]) % size
+  end
+  local neighbors: { [number]: { [number]: boolean } } = {}
+  local counts: { [number]: number } = {}
+  local function step(a: number, b: number)
+    local around = neighbors[a] or {}
+    neighbors[a] = around
+    if a ~= b and not around[b] then
+      around[b] = true
+      counts[a] = (counts[a] or 0) + 1
+    end
+  end
+  for _, link in ipairs(paths.links) do
+    local route = link.route
+    for index = 2, #route do
+      local a, b = key(route[index - 1]), key(route[index])
+      step(a, b)
+      step(b, a)
+    end
+  end
+  -- Visit the cells in route order, so the hubs come out the same each
+  -- time.
+  local junctions: { Junction } = {}
+  local seen: { [number]: boolean } = {}
+  for _, link in ipairs(paths.links) do
+    for _, at in ipairs(link.route) do
+      local cell = key(at)
+      if (counts[cell] or 0) >= 3 and not seen[cell] then
+        seen[cell] = true
+        local x, z = cell % size + 0.5, math.floor(cell / size) + 0.5
+        local home: Junction? = nil
+        for _, junction in ipairs(junctions) do
+          local dx, dz = across(size, junction.x, x), across(size, junction.z, z)
+          if dx * dx + dz * dz <= MERGE * MERGE then
+            home = junction
+            break
+          end
+        end
+        if home then
+          table.insert(home.cells, { across(size, home.x, x), across(size, home.z, z) })
+        else
+          table.insert(junctions, {
+            x = x,
+            z = z,
+            cells = {
+              { 0, 0 },
+            },
+          })
+        end
+      end
+    end
+  end
+  local found: { Place } = {}
+  for _, junction in ipairs(junctions) do
+    local middleX, middleZ = 0, 0
+    for _, offset in ipairs(junction.cells) do
+      middleX = middleX + offset[1] / #junction.cells
+      middleZ = middleZ + offset[2] / #junction.cells
+    end
+    local best, bestX, bestZ = math.huge, 0, 0
+    for _, offset in ipairs(junction.cells) do
+      local dx, dz = offset[1] - middleX, offset[2] - middleZ
+      if dx * dx + dz * dz < best then
+        best, bestX, bestZ = dx * dx + dz * dz, offset[1], offset[2]
+      end
+    end
+    local hub: Place = {
+      x = (junction.x + bestX) % size,
+      z = (junction.z + bestZ) % size,
+    }
+    if leaving(drawn, hub, HUB_RING) >= 3 then
+      table.insert(found, hub)
+    end
+  end
+  return found
 end
 
 -- The material map for a field that starts `margin` units before the map
@@ -177,8 +486,16 @@ end
 return {
   RESOLUTION = RESOLUTION,
   MAX_RISE = MAX_RISE,
+  CLEARING = CLEARING,
+  HUB_RING = HUB_RING,
+  network = network,
+  meeting = meeting,
+  gather = gather,
   connect = connect,
   cover = cover,
+  hubs = hubs,
+  clearings = clearings,
   coverAt = coverAt,
+  leaving = leaving,
   image = image,
 }

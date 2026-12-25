@@ -236,7 +236,7 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   axes and draws as chunks, each at its copy nearest the camera, under a
   curve that hides the far side of the map. A seed builds its hills, its
   main peak, its groves and the dirt paths that join its places along the
-  gentlest ground.
+  gentlest ground and meet at clearings, a hub near the start among them.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

@@ -30,6 +30,10 @@ local PLACE_GAP = 26
 -- The peak is the second place. Its path is a spur from the nearest place,
 -- so no path crosses the summit.
 local PEAK_PLACE = 2
+-- The place nearest the start links to this many others, so paths meet
+-- near the start and a player who follows one comes back to a hub they
+-- have seen.
+local HUB_PATHS = 3
 local TAU = 2 * math.pi
 
 -- The ground's look: height bands with speckle, dry patches on the
@@ -104,6 +108,24 @@ export type Chunk = {
   offsetZ: number,
 }
 
+-- A planet's ground and the places its paths join, without the world that
+-- draws them: enough to check the generator's rules on many seeds.
+export type Layout = {
+  seed: number,
+  size: number,
+  field: SceneHeightfield,
+  peak: ScenePoint,
+  start: ScenePoint,
+  startYaw: number,
+  -- The places the paths join, the start first and the peak second, the
+  -- links between them, the hubs where three or more paths meet, and how
+  -- much of the ground the paths and the hubs' clearings cover.
+  places: { Paths.Place },
+  links: { Paths.Link },
+  hubs: { Paths.Place },
+  paths: Paths.Cover,
+}
+
 export type Planet = {
   world: SceneWorld,
   seed: number,
@@ -117,10 +139,9 @@ export type Planet = {
   rocks: number,
   -- Hidden colliders placed again past an edge.
   copies: number,
-  -- The places the paths join, the start first and the peak second, the
-  -- routes between them and how much of the ground they cover.
   places: { Paths.Place },
-  routes: { Paths.Route },
+  links: { Paths.Link },
+  hubs: { Paths.Place },
   paths: Paths.Cover,
   material: SceneDaylightMaterial,
   colors: lowpoly.Palette,
@@ -148,25 +169,25 @@ end
 
 -- The ground's height from 0 to 1: rolling hills, and one main peak that
 -- rises above everything else, so climbing is progress.
-local function shapeAt(x: number, z: number, seed: number, peak: ScenePoint): number
+local function shapeAt(x: number, z: number, seed: number, rise: ScenePoint): number
   local hills = 0.55 * loop(x, z, 22, seed)
     + 0.3 * loop(x, z, 10, seed + 1)
     + 0.15 * loop(x, z, 5, seed + 2)
   hills = math.max(0, math.min(1, (hills - 0.5) * 1.8 + 0.5))
-  local dx, dz = across(peak.x, x), across(peak.z, z)
-  local rise = math.max(0, 1 - math.sqrt(dx * dx + dz * dz) / PEAK_RADIUS)
-  rise = rise * rise * (3 - 2 * rise)
-  return math.min(1, 0.34 * hills + 0.7 * rise * (0.75 + 0.25 * hills))
+  local dx, dz = across(rise.x, x), across(rise.z, z)
+  local up = math.max(0, 1 - math.sqrt(dx * dx + dz * dz) / PEAK_RADIUS)
+  up = up * up * (3 - 2 * up)
+  return math.min(1, 0.34 * hills + 0.7 * up * (0.75 + 0.25 * hills))
 end
 
 -- The heights as a raster for Scene3D.heightmap: one sample a unit, from
 -- MARGIN units before the map to MARGIN units past it.
-local function heights(seed: number, peak: ScenePoint): SceneHeightRaster
+local function heights(seed: number, rise: ScenePoint): SceneHeightRaster
   local width = SIZE + 2 * MARGIN + 1
   local values: { number } = {}
   for row = 0, width - 1 do
     for column = 0, width - 1 do
-      values[row * width + column + 1] = shapeAt(column - MARGIN, row - MARGIN, seed, peak)
+      values[row * width + column + 1] = shapeAt(column - MARGIN, row - MARGIN, seed, rise)
     end
   end
   return {
@@ -179,19 +200,40 @@ local function heights(seed: number, peak: ScenePoint): SceneHeightRaster
   }
 end
 
+-- The top of the main peak: the highest sample of the shape. Where the
+-- hills on the peak's flank are high, it lies a few units from the middle
+-- of the peak's rise.
+local function summit(raster: SceneHeightRaster): (number, number)
+  local top, topX, topZ = -math.huge, 0, 0
+  for z = 0, SIZE - 1 do
+    for x = 0, SIZE - 1 do
+      local value = raster:get(x + MARGIN, z + MARGIN)
+      if value > top then
+        top, topX, topZ = value, x, z
+      end
+    end
+  end
+  return topX, topZ
+end
+
 -- The same point moved into the map.
 local function wrap(x: number): number
   return x % SIZE
 end
 
-local function height(planet: Planet, x: number, z: number): number
-  local y = planet.field:surface(wrap(x), wrap(z))
+-- Anything with the planet's ground, such as a layout or a planet.
+type Ground = {
+  field: SceneHeightfield,
+}
+
+local function height(ground: Ground, x: number, z: number): number
+  local y = ground.field:surface(wrap(x), wrap(z))
   return y
 end
 
 -- How steep the ground is at a point, as the tangent of its slope.
-local function grade(planet: Planet, x: number, z: number): number
-  local _, gx, gz = planet.field:surface(wrap(x), wrap(z))
+local function grade(ground: Ground, x: number, z: number): number
+  local _, gx, gz = ground.field:surface(wrap(x), wrap(z))
   return math.sqrt(gx * gx + gz * gz)
 end
 
@@ -324,7 +366,7 @@ end
 -- The places the paths join: the start, the peak, and a few spots on gentle
 -- ground below the rocks, each well apart from the others across the
 -- edges.
-local function choosePlaces(planet: Planet, random: RandomGenerator): { Paths.Place }
+local function choosePlaces(planet: Layout, random: RandomGenerator): { Paths.Place }
   local places: { Paths.Place } = {
     {
       x = planet.start.x,
@@ -357,16 +399,28 @@ local function choosePlaces(planet: Planet, random: RandomGenerator): { Paths.Pl
   return places
 end
 
-local function create(seed: number): Planet
-  local world = Scene3D.world({
-    lighting = "daylight",
-    shadowResolution = 2048,
-  })
-  world.sun:setDirection({ x = 0.6, y = -0.65, z = 0.35 })
-  world.sun:setColor({ 1, 0.95, 0.86 }, 1.05)
+-- The place nearest the start, besides the peak. Its paths meet there or
+-- soon after, so the first path the hiker follows reaches a hub.
+local function chooseHub(planet: Layout): number?
+  local best: number, hub: number? = math.huge, nil
+  for index, place in ipairs(planet.places) do
+    local dx = across(planet.start.x, place.x)
+    local dz = across(planet.start.z, place.z)
+    local distance = dx * dx + dz * dz
+    if index > PEAK_PLACE and distance < best then
+      best, hub = distance, index
+    end
+  end
+  return hub
+end
+
+-- The ground, the places and the paths a seed gives.
+local function layout(seed: number): Layout
   local random = love.math.newRandomGenerator(seed)
-  local peak = point(random:random() * SIZE, 0, random:random() * SIZE)
-  local field = Scene3D.heightmap(heights(seed, peak), {
+  -- The middle of the peak's rise.
+  local rise = point(random:random() * SIZE, 0, random:random() * SIZE)
+  local raster = heights(seed, rise)
+  local field = Scene3D.heightmap(raster, {
     low = LOW,
     high = HIGH,
     originX = -MARGIN,
@@ -378,8 +432,66 @@ local function create(seed: number): Planet
     },
   })
   local away = random:random() * TAU
-  local startX = wrap(peak.x + math.cos(away) * START_DISTANCE)
-  local startZ = wrap(peak.z + math.sin(away) * START_DISTANCE)
+  local startX = wrap(rise.x + math.cos(away) * START_DISTANCE)
+  local startZ = wrap(rise.z + math.sin(away) * START_DISTANCE)
+  local peakX, peakZ = summit(raster)
+  local planet: Layout = {
+    seed = seed,
+    size = SIZE,
+    field = field,
+    peak = point(peakX, 0, peakZ),
+    start = point(startX, 0, startZ),
+    -- Facing the peak.
+    startYaw = math.atan2(across(startX, peakX), across(startZ, peakZ)),
+    -- Filled in below, once the ground is in place.
+    places = {},
+    links = {},
+    hubs = {},
+    paths = {
+      pixels = 1,
+      values = { 0 },
+    },
+  }
+  planet.peak = point(peakX, height(planet, peakX, peakZ), peakZ)
+  planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
+  planet.places = choosePlaces(planet, random)
+  local function ground(x: number, z: number): number
+    return height(planet, x, z)
+  end
+  -- The paths from the place nearest the start go first, then the rest
+  -- join the network by the shortest links, and the peak last. Routes that
+  -- share a path can leave no place where three paths meet; then the place
+  -- nearest the start takes one more link, and the paths are laid again.
+  local hub = chooseHub(planet)
+  local skip = {
+    [PEAK_PLACE] = true,
+  }
+  for count = HUB_PATHS, #planet.places - 2 do
+    local paths = Paths.network(SIZE, ground, planet.places)
+    if hub then
+      Paths.gather(paths, hub, count, skip)
+    end
+    Paths.connect(paths, PEAK_PLACE)
+    planet.links = paths.links
+    planet.paths = Paths.cover(SIZE, paths.links)
+    planet.hubs = Paths.hubs(paths, planet.paths)
+    if #planet.hubs > 0 or hub == nil then
+      break
+    end
+  end
+  Paths.clearings(planet.paths, planet.hubs)
+  return planet
+end
+
+local function create(seed: number): Planet
+  local ground = layout(seed)
+  local field = ground.field
+  local world = Scene3D.world({
+    lighting = "daylight",
+    shadowResolution = 2048,
+  })
+  world.sun:setDirection({ x = 0.6, y = -0.65, z = 0.35 })
+  world.sun:setColor({ 1, 0.95, 0.86 }, 1.05)
   local colors = models.palette()
   local planet: Planet = {
     world = world,
@@ -387,32 +499,21 @@ local function create(seed: number): Planet
     size = SIZE,
     field = field,
     chunks = {},
-    peak = point(peak.x, 0, peak.z),
-    start = point(startX, 0, startZ),
-    -- Facing the peak.
-    startYaw = math.atan2(peak.x - startX, peak.z - startZ),
+    peak = ground.peak,
+    start = ground.start,
+    startYaw = ground.startYaw,
     trees = 0,
     rocks = 0,
     copies = 0,
-    -- Filled in below, once the ground is in place.
-    places = {},
-    routes = {},
-    paths = {
-      pixels = 1,
-      values = { 0 },
-    },
+    places = ground.places,
+    links = ground.links,
+    hubs = ground.hubs,
+    paths = ground.paths,
     material = {
       ramp = Scene3D.lightRamp(),
     },
     colors = colors,
   }
-  planet.peak = point(peak.x, height(planet, peak.x, peak.z), peak.z)
-  planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
-  planet.places = choosePlaces(planet, random)
-  planet.routes = Paths.connect(SIZE, function(x: number, z: number): number
-    return height(planet, x, z)
-  end, planet.places, PEAK_PLACE)
-  planet.paths = Paths.cover(SIZE, planet.routes)
   local materialMap = Paths.image(planet.paths, MARGIN)
   local style = groundStyle(materialMap)
   world:addTerrain(field, nil, {
@@ -424,7 +525,8 @@ local function create(seed: number): Planet
   for index = 1, per * per do
     builders[index] = lowpoly.builder(colors)
   end
-  plant(planet, builders, random)
+  -- Trees and rocks draw from their own stream of the seed's numbers.
+  plant(planet, builders, love.math.newRandomGenerator(seed, 1))
   for row = 0, per - 1 do
     for column = 0, per - 1 do
       local minX, minZ = column * CHUNK, row * CHUNK
@@ -483,6 +585,10 @@ return {
   SIZE = SIZE,
   CHUNK = CHUNK,
   MARGIN = MARGIN,
+  PEAK_RADIUS = PEAK_RADIUS,
+  PEAK_PLACE = PEAK_PLACE,
+  HUB_PATHS = HUB_PATHS,
+  layout = layout,
   create = create,
   release = release,
   follow = follow,
