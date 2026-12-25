@@ -1,0 +1,145 @@
+-- The planet's palette and the low-poly models built from it: trees, rocks
+-- and the hiker with its glider and shadow disc. The shapes follow the
+-- island example's.
+local lowpoly = require("lowpoly")
+
+local point = lowpoly.point
+
+local MEADOW = 1
+local GRASS = 2
+local HEATH = 3
+local ROCK = 4
+local CLIFF = 5
+local SNOW = 6
+local TRUNK = 7
+local PINE = 8
+local LEAF = 9
+local AUTUMN = 10
+local JACKET = 11
+local ROOF = 12
+local FACE = 13
+local DARK = 14
+local SHADE = 15
+local CLOVER = 16
+
+local COLORS = {
+  { 0.62, 0.83, 0.45 },
+  { 0.50, 0.75, 0.39 },
+  { 0.43, 0.63, 0.40 },
+  { 0.72, 0.66, 0.64 },
+  { 0.58, 0.52, 0.56 },
+  { 0.97, 0.97, 1.00 },
+  { 0.52, 0.35, 0.26 },
+  { 0.22, 0.52, 0.40 },
+  { 0.44, 0.72, 0.32 },
+  { 0.96, 0.64, 0.30 },
+  { 0.98, 0.52, 0.38 },
+  { 0.84, 0.38, 0.32 },
+  { 0.99, 0.82, 0.66 },
+  { 0.28, 0.25, 0.33 },
+  { 0.3, 0.3, 0.4 },
+  { 0.56, 0.79, 0.42 },
+}
+
+-- A palette swatch's color, for the ground's bands.
+local function color(index: number): { number }
+  return COLORS[index]
+end
+
+local function palette(): lowpoly.Palette
+  return lowpoly.palette(COLORS)
+end
+
+local function pine(mesh: lowpoly.Builder, base: ScenePoint, size: number, turn: number)
+  lowpoly.cone(mesh, base, 0.16 * size, 0.6 * size, 5, TRUNK, 0.1 * size, turn)
+  for tier = 0, 2 do
+    local y = base.y + (0.45 + tier * 0.55) * size
+    local radius = (0.95 - tier * 0.24) * size
+    lowpoly.cone(mesh, point(base.x, y, base.z), radius, 1.05 * size, 6, PINE, nil, turn + tier)
+  end
+end
+
+local function roundTree(
+  mesh: lowpoly.Builder,
+  base: ScenePoint,
+  size: number,
+  random: RandomGenerator,
+  autumn: boolean
+)
+  lowpoly.cone(mesh, base, 0.14 * size, 0.9 * size, 5, TRUNK, 0.09 * size)
+  local crown = point(base.x, base.y + 1.45 * size, base.z)
+  local leaves = if autumn then AUTUMN else LEAF
+  lowpoly.blob(mesh, crown, point(1.5 * size, 1.3 * size, 1.5 * size), leaves, random, 0.12)
+end
+
+local function rock(
+  mesh: lowpoly.Builder,
+  center: ScenePoint,
+  size: number,
+  random: RandomGenerator
+)
+  lowpoly.blob(mesh, center, point(size * 1.3, size, size * 1.1), ROCK, random, 0.25)
+end
+
+local function figure(mesh: lowpoly.Builder)
+  lowpoly.box(mesh, point(-0.12, 0.25, 0), point(0.16, 0.5, 0.2), DARK)
+  lowpoly.box(mesh, point(0.12, 0.25, 0), point(0.16, 0.5, 0.2), DARK)
+  lowpoly.cone(mesh, point(0, 0.45, 0), 0.3, 0.75, 6, JACKET, 0.18, 0.3)
+  lowpoly.box(mesh, point(0, 0.85, -0.26), point(0.36, 0.5, 0.24), AUTUMN)
+  local random = love.math.newRandomGenerator(5)
+  lowpoly.blob(mesh, point(0, 1.42, 0), point(0.42, 0.44, 0.42), FACE, random, 0.04)
+  lowpoly.box(mesh, point(0, 1.44, 0.2), point(0.08, 0.08, 0.08), DARK)
+  lowpoly.cone(mesh, point(0, 1.55, 0), 0.27, 0.28, 6, ROOF, 0.05)
+end
+
+local function glider(mesh: lowpoly.Builder)
+  local sides = 14
+  local center = point(0, 0.12, 0.1)
+  local rim: { ScenePoint } = {}
+  for side = 0, sides - 1 do
+    local a = side / sides * 2 * math.pi
+    local across, along = math.sin(a), math.cos(a)
+    -- A pointed tip and drooping edges.
+    local tip = math.max(0, along) ^ 6 * 0.35
+    rim[side + 1] = point(across * 0.75, 0.12 - across * across * 0.16, along * (0.55 + tip) + 0.1)
+  end
+  for side = 1, sides do
+    local a, b = rim[side], rim[side % sides + 1]
+    lowpoly.triangle(mesh, center, a, b, if side % 2 == 0 then LEAF else MEADOW)
+  end
+  lowpoly.box(mesh, point(0, -0.5, 0), point(0.05, 1.1, 0.05), TRUNK)
+end
+
+local function disc(mesh: lowpoly.Builder)
+  local sides = 10
+  local center = point(0, 0, 0)
+  for side = 0, sides - 1 do
+    local a = side / sides * 2 * math.pi
+    local b = (side + 1) / sides * 2 * math.pi
+    lowpoly.triangle(
+      mesh,
+      center,
+      point(math.cos(a) * 0.38, 0, math.sin(a) * 0.38),
+      point(math.cos(b) * 0.38, 0, math.sin(b) * 0.38),
+      SHADE
+    )
+  end
+end
+
+return {
+  MEADOW = MEADOW,
+  GRASS = GRASS,
+  HEATH = HEATH,
+  ROCK = ROCK,
+  CLIFF = CLIFF,
+  SNOW = SNOW,
+  CLOVER = CLOVER,
+  color = color,
+  palette = palette,
+  pine = pine,
+  roundTree = roundTree,
+  rock = rock,
+  figure = figure,
+  glider = glider,
+  disc = disc,
+}

@@ -703,6 +703,18 @@ scene3d-island-replay: ## Replay the Scene3D island lens example in stock LÖVE 
 		--scenario examples/3d/scene3d-island/tests/replay.lua --frames 600 --fps 60 --output "$$run_dir/scene3d-island" && \
 	echo "Scene3D island replay passed: $$run_dir"
 
+.PHONY: scene3d-planet-replay
+ifeq ($(strip $(or $(TUA_LUAU_NATIVE_DIR),$(TUA_LUAU_SPIKE_NATIVE))),)
+scene3d-planet-replay: luau-native
+scene3d-planet-replay: TUA_LUAU_NATIVE_DIR = $(LUAU_DEPS_DIR)/native/static
+endif
+scene3d-planet-replay: ## Replay a walk across the Scene3D planet's edge in stock LÖVE (opens a window; set LOVE to its path).
+	TUA_LUAU_NATIVE_DIR="$(or $(TUA_LUAU_NATIVE_DIR),$(TUA_LUAU_SPIKE_NATIVE))" $(CARGO) build --package tua-cli
+	@run_dir=$$(mktemp -d "$(CURDIR)/target/scene3d-planet-replay.XXXXXX"); \
+	python3 scripts/love_replay.py --tua "$(DEBUG_TUA)" --love "$(LOVE)" --project examples/3d/scene3d-planet \
+		--scenario examples/3d/scene3d-planet/tests/replay.lua --frames 140 --fps 60 --output "$$run_dir/scene3d-planet" && \
+	echo "Scene3D planet replay passed: $$run_dir"
+
 .PHONY: build-pause-input
 build-pause-input: ## Check formatting and compile the pause/input routing example.
 	cd examples/framework/pause-input && $(TUA) fmt --check && $(TUA) build

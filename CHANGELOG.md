@@ -228,6 +228,11 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   the whole mesh, so chunks meet without a seam. Mesh assets keep the box
   around their vertices, so a daylight world culls each part and fits the
   sun's shadow by where its facets are rather than by its origin.
+- Walk around a generated small planet in the new
+  [Scene3D planet example](examples/3d/scene3d-planet). Its map wraps on both
+  axes and draws as chunks, each at its copy nearest the camera, under a
+  curve that hides the far side of the map. A seed builds its hills, its
+  main peak and its groves.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

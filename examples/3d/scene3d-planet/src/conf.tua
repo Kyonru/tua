@@ -1,0 +1,6 @@
+function love.conf(t: any)
+  t.identity = "tua-scene3d-planet"
+  t.window.title = "Scene3D planet"
+  t.window.width = 1280
+  t.window.height = 720
+end

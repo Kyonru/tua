@@ -1,0 +1,257 @@
+-- Walk around a small generated planet. The map wraps on both axes, and the
+-- camera bends the ground down with the square of the distance from the
+-- hiker, so the world falls away on every side like a small planet. A seed
+-- builds the hills, the main peak, the trees and the rocks.
+local Hiker = require("hiker")
+local Planet = require("planet")
+local lowpoly = require("lowpoly")
+local models = require("models")
+
+local SEED = 7
+-- The map is 96 units across. At this radius flat ground falls below the
+-- horizon about 30 units ahead of the hiker, well before the map's far
+-- side, 48 units away, so the player does not see it repeat. Only the
+-- peak stands tall enough to show over the horizon from far away.
+local CURVE_RADIUS = 80
+local TURN_SPEED = 1.8
+
+local planet = Planet.create(SEED)
+local camera = Scene3D.camera({ projection = "perspective", fovY = math.rad(32) })
+camera:setCurvature({ radius = CURVE_RADIUS })
+
+local function model(builder: lowpoly.Builder, casts: boolean): SceneModelAsset
+  return {
+    parts = {
+      {
+        mesh = lowpoly.build(builder),
+        material = {
+          ramp = planet.material.ramp,
+          castShadow = casts,
+        },
+      },
+    },
+  }
+end
+
+local person = lowpoly.builder(planet.colors)
+models.figure(person)
+local disc = lowpoly.builder(planet.colors)
+models.disc(disc)
+local leaf = lowpoly.builder(planet.colors)
+models.glider(leaf)
+local hikerAssets: Hiker.Assets = {
+  hiker = model(person, true),
+  blob = model(disc, false),
+  glider = model(leaf, true),
+}
+local hiker = Hiker.create(planet.world, hikerAssets, planet.start, planet.startYaw)
+
+-- The camera stands behind the hiker, facing the peak.
+local orbit = {
+  yaw = planet.startYaw + math.pi,
+  pitch = 0.5,
+  distance = 28,
+}
+-- The point the camera looks at, following the hiker's chest, and how often
+-- the hiker has crossed an edge.
+local view = {
+  target = Hiker.chest(hiker),
+  bandCenter = 0.55,
+  wraps = 0,
+}
+
+local controls = input({
+  controls = {
+    left = { "key:left", "key:a", "button:dpleft", "axis:leftx-" },
+    right = { "key:right", "key:d", "button:dpright", "axis:leftx+" },
+    forward = { "key:up", "key:w", "button:dpup", "axis:lefty-" },
+    back = { "key:down", "key:s", "button:dpdown", "axis:lefty+" },
+    jump = { "key:space", "button:a" },
+    turnLeft = { "key:q", "axis:triggerleft+" },
+    turnRight = { "key:e", "axis:triggerright+" },
+    quit = { "key:escape", "button:guide" },
+  },
+  pairs = {
+    move = { "left", "right", "forward", "back" },
+  },
+  deadzone = 0.25,
+})
+
+local function aim()
+  local width, height = love.graphics.getDimensions()
+  camera:setViewport(0, 0, width, height)
+  local target = view.target
+  local flat = math.cos(orbit.pitch) * orbit.distance
+  local x = target.x + math.sin(orbit.yaw) * flat
+  local z = target.z + math.cos(orbit.yaw) * flat
+  local lowest = Planet.height(planet, x, z) + 1
+  camera:lookAt({
+    x = x,
+    y = math.max(lowest, target.y + math.sin(orbit.pitch) * orbit.distance),
+    z = z,
+  }, target)
+end
+
+-- A pixel view a third of the window high, a tilt-shift band that stays on
+-- the hiker, and outlines from just behind them.
+local function lens()
+  local height = love.graphics.getHeight()
+  camera:setResolution(math.floor(height / 3))
+  camera:setTiltShift({
+    center = view.bandCenter,
+    width = 0.3,
+    falloff = 0.35,
+    blur = 0.006,
+  })
+  local focus = camera:project(Hiker.chest(hiker)).depth
+  local start = math.max(0, focus + 2)
+  camera:setOutline({
+    color = { 0.2, 0.2, 0.34, 0.7 },
+    startDepth = start,
+    endDepth = start + 22,
+    fade = 10,
+  })
+end
+
+local sky: Mesh? = nil
+
+local function skyMesh(): Mesh
+  local width, height = love.graphics.getDimensions()
+  return love.graphics.newMesh({
+    { 0, 0, 0, 0, 0.46, 0.68, 0.92, 1 },
+    { width, 0, 1, 0, 0.46, 0.68, 0.92, 1 },
+    { width, height, 1, 1, 0.96, 0.89, 0.82, 1 },
+    { 0, height, 0, 1, 0.96, 0.89, 0.82, 1 },
+  }, "fan", "static")
+end
+
+local function connect()
+  local chosen: Joystick? = nil
+  for _, joystick in ipairs(love.joystick.getJoysticks()) do
+    if joystick:isGamepad() then
+      chosen = joystick
+      break
+    end
+  end
+  controls.config.joystick = chosen
+end
+
+function love.load()
+  camera:setFog({
+    startDepth = 30,
+    middleDepth = 50,
+    endDepth = 90,
+    near = { 0.86, 0.88, 0.95, 0 },
+    middle = { 0.84, 0.88, 0.96, 0.35 },
+    far = { 0.95, 0.90, 0.86, 0.95 },
+  })
+  connect()
+  aim()
+  Planet.follow(planet, view.target.x, view.target.z)
+  lens()
+  controls:attach()
+end
+
+function love.joystickadded()
+  connect()
+end
+
+function love.resize()
+  sky = nil
+end
+
+function love.update(dt: number)
+  controls:update()
+  if controls:pressed("quit") then
+    love.event.quit()
+    return
+  end
+  local x, y = controls:get("move")
+  local turning = controls:get("turnLeft") - controls:get("turnRight")
+  orbit.yaw = orbit.yaw + turning * TURN_SPEED * dt
+  -- Move relative to the camera: up walks away from it.
+  local c, s = math.cos(orbit.yaw), math.sin(orbit.yaw)
+  local intent: Hiker.Intent = {
+    x = c * x + s * y,
+    z = c * y - s * x,
+    jump = controls:pressed("jump"),
+    hold = controls:down("jump"),
+  }
+  -- The planet has no sea yet.
+  Hiker.update(hiker, intent, -math.huge, dt)
+
+  -- Past an edge, carry the hiker back into the map, and the camera's
+  -- target with them in the same update, so the view does not jump.
+  local dx = Planet.shiftFor(hiker.feet.x)
+  local dz = Planet.shiftFor(hiker.feet.z)
+  if (dx ~= 0 or dz ~= 0) and Hiker.shift(hiker, dx, dz) then
+    local target = view.target
+    view.target = {
+      x = target.x + dx,
+      y = target.y,
+      z = target.z + dz,
+    }
+    view.wraps = view.wraps + 1
+  end
+
+  local chest = Hiker.chest(hiker)
+  local follow = 1 - math.exp(-6 * dt)
+  local target = view.target
+  view.target = {
+    x = target.x + (chest.x - target.x) * follow,
+    y = target.y + (chest.y - target.y) * follow,
+    z = target.z + (chest.z - target.z) * follow,
+  }
+  aim()
+  Planet.follow(planet, view.target.x, view.target.z)
+  local screenY = camera:project(chest).y
+  if screenY then
+    local band = math.max(0.15, math.min(0.85, screenY / love.graphics.getHeight()))
+    view.bandCenter = view.bandCenter + (band - view.bandCenter) * follow
+  end
+  lens()
+end
+
+local function panel(text: string, x: number, y: number)
+  local font = love.graphics.getFont()
+  local width, height = font:getWidth(text) + 20, font:getHeight() + 12
+  love.graphics.setColor(0.12, 0.13, 0.2, 0.72)
+  love.graphics.rectangle("fill", x, y, width, height, 6, 6)
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.print(text, x + 10, y + 6)
+end
+
+function love.draw()
+  local mesh = sky or skyMesh()
+  sky = mesh
+  love.graphics.draw(mesh)
+  aim()
+  planet.world:draw(camera, "solid")
+  panel(
+    ("Seed %d · %d trees · %d rocks · edges crossed %d"):format(
+      planet.seed,
+      planet.trees,
+      planet.rocks,
+      view.wraps
+    ),
+    12,
+    12
+  )
+  local hints = "Arrows walk · Space jump/glide · Q E turn · Esc quit"
+  local font = love.graphics.getFont()
+  local width, height = love.graphics.getDimensions()
+  panel(hints, (width - font:getWidth(hints) - 20) / 2, height - font:getHeight() - 24)
+end
+
+function love.quit()
+  Planet.release(planet)
+end
+
+-- The replay test reads the game's state; LÖVE ignores this.
+return {
+  planet = planet,
+  hiker = hiker,
+  orbit = orbit,
+  view = view,
+  camera = camera,
+}

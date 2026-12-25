@@ -5,8 +5,9 @@ icon: lucide/globe
 # Ground materials and a small planet
 
 **Status: phases 1 to 6 are done on the Mac and wait for a run on the
-handheld. Phase 7, a generated small planet, is under way: the ground
-builds in chunks, and the planet example is next.**
+handheld. Phase 7, a generated small planet, is under way: the planet
+example walks across its wrapping map on the Mac, and generated paths are
+next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -453,14 +454,16 @@ it sees.
 - The curve hides distant landmarks. Choose the radius so the main landmark
   shows over the horizon, or make the landmark tall enough.
 
-The planet is a torus drawn as a planet. The map wraps on both axes, `W`
-units across, and the camera's curve stays on, so the map's far side
-falls below the horizon before the player could see it repeat. A real
-sphere waits under [Later](#later-with-evidence). Rough estimates for the
-island's default camera: a radius of 60 hides the ground about 26 units
-ahead, 120 about 43 and 240 about 66. A map 96 to 128 units across with a
-radius near 80 should keep the repeat out of sight; the example will
-settle it.
+The planet is a torus drawn as a planet, in the
+[planet example](https://github.com/Kyonru/tua/tree/main/examples/3d/scene3d-planet).
+The map wraps on both axes, `W` units across, and the camera's curve stays
+on, so the map's far side falls below the horizon before the player could
+see it repeat. A real sphere waits under [Later](#later-with-evidence).
+The example's map is 96 units across with a curve radius of 80. From its
+camera, 28 units back and 0.5 radians up, flat ground falls below the
+horizon about 30 units ahead of the hiker, well before the far side of the
+map, 48 units away. Only the peak stands tall enough to show over the
+horizon from far away, where it can switch between copies in the fog.
 
 - Each frame, every ground chunk, tree and rock draws once, at whichever
   of its copies, offset by multiples of `W`, lies nearest the point the
@@ -486,10 +489,12 @@ Work:
 - [x] Testing chunks found that a shadow map the size of the draw target
   shared LÖVE's pooled depth buffer with it and hid part of the scene. The
   shadow map now renders before the scene clears its depth.
-- [ ] The planet example, `examples/3d/scene3d-planet`: a seeded generator
+- [x] The planet example, `examples/3d/scene3d-planet`: a seeded generator
   of repeating heights through terraces and the material rules, chunks
   drawn at their nearest copies, the curve always on, the island's hiker
   wrapping at the edges, and a replay that walks across an edge.
+- [ ] Give wobble and patches a period, so a wrapping map can use them
+  without a seam at its edges.
 - [ ] Generated paths between points of interest, drawn into the material
   map.
 - [ ] The level design rules above, one at a time, each with a replay or

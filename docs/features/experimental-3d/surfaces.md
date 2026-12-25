@@ -465,7 +465,7 @@ for z = 0, 96 - CHUNK, CHUNK do
 end
 ```
 
-Place every chunk at the world origin, since its vertices are already in world units. A mesh keeps the box around its vertices, so a daylight world culls each chunk and fits the sun's shadow by where the chunk's facets are, not by its origin: the camera draws only the chunks in view. The paint and the textures follow the mesh's own coordinates, so a chunk moved with `instance:setPosition` carries its paint with it.
+Place every chunk at the world origin, since its vertices are already in world units. The [planet example](https://github.com/Kyonru/tua/tree/main/examples/3d/scene3d-planet) builds its wrapping map this way and draws each chunk at its copy nearest the camera. A mesh keeps the box around its vertices, so a daylight world culls each chunk and fits the sun's shadow by where the chunk's facets are, not by its origin: the camera draws only the chunks in view. The paint and the textures follow the mesh's own coordinates, so a chunk moved with `instance:setPosition` carries its paint with it.
 
 Each chunk builds its own palette and its own copies of the textures, paint and material map, so a painted ground in 36 chunks holds 36 copies of its paint. A region needs finite `minX`, `minZ`, `maxX` and `maxZ` and must cover the center of at least one cell. On a terraced field, the cells are those of the painted grid.
 

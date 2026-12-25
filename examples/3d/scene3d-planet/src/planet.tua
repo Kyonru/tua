@@ -1,0 +1,397 @@
+-- A small generated planet. The map wraps on both axes: walking off one
+-- edge comes back on the other. The camera's curve bends the ground away
+-- on every side, so the far side of the map falls below the horizon before
+-- it could be seen repeating. A seed chooses the hills, the main peak and
+-- where the trees and rocks stand, and the same seed builds the same
+-- planet.
+local lowpoly = require("lowpoly")
+local models = require("models")
+
+local point = lowpoly.point
+
+-- The map is SIZE units across on both axes and draws in CHUNK-unit
+-- squares. The collider reaches MARGIN units past each edge with the
+-- heights from the other side, so the hiker finds the same ground on both
+-- sides of an edge.
+local SIZE = 96
+local CHUNK = 16
+local MARGIN = 8
+local LOW = 0
+local HIGH = 16
+local PEAK_RADIUS = 30
+-- The hiker starts this far from the middle of the peak, on its lower
+-- slopes.
+local START_DISTANCE = 34
+local TAU = 2 * math.pi
+
+local GROUND: SceneGroundStyle = {
+  bands = {
+    {
+      top = 3.4,
+      color = models.color(models.MEADOW),
+      cliff = models.color(models.CLIFF),
+      speckle = {
+        color = models.color(models.CLOVER),
+        share = 0.25,
+      },
+    },
+    {
+      top = 8.6,
+      color = models.color(models.GRASS),
+      cliff = models.color(models.CLIFF),
+      speckle = {
+        color = models.color(models.HEATH),
+        share = 0.35,
+      },
+    },
+    {
+      top = 12.2,
+      color = models.color(models.ROCK),
+      cliff = models.color(models.CLIFF),
+    },
+    {
+      color = models.color(models.SNOW),
+      cliff = models.color(models.ROCK),
+    },
+  },
+  cliffAngle = math.rad(52),
+}
+
+export type Chunk = {
+  model: SceneModelInstance,
+  meshes: { SceneMeshAsset },
+  -- The middle of the chunk's square, inside the map, and the whole map
+  -- widths it is drawn away from there.
+  x: number,
+  z: number,
+  offsetX: number,
+  offsetZ: number,
+}
+
+export type Planet = {
+  world: SceneWorld,
+  seed: number,
+  size: number,
+  field: SceneHeightfield,
+  chunks: { Chunk },
+  peak: ScenePoint,
+  start: ScenePoint,
+  startYaw: number,
+  trees: number,
+  rocks: number,
+  -- Hidden colliders placed again past an edge.
+  copies: number,
+  material: SceneDaylightMaterial,
+  colors: lowpoly.Palette,
+}
+
+-- Noise that repeats every SIZE units on both axes. Each axis walks once
+-- around a circle in two of the four dimensions of LÖVE's simplex noise,
+-- so x and x + SIZE land on the same point. A bump is about `scale` world
+-- units across.
+local function loop(x: number, z: number, scale: number, seed: number): number
+  local r = SIZE / (TAU * scale)
+  local a, b = TAU * x / SIZE, TAU * z / SIZE
+  return love.math.noise(
+    r * math.cos(a) + seed * 13.1,
+    r * math.sin(a) + seed * 7.7,
+    r * math.cos(b) + seed * 3.3,
+    r * math.sin(b) + seed * 5.9
+  )
+end
+
+-- The shortest signed distance from a to b along a wrapping axis.
+local function across(a: number, b: number): number
+  return (b - a + SIZE / 2) % SIZE - SIZE / 2
+end
+
+-- The ground's height from 0 to 1: rolling hills, and one main peak that
+-- rises above everything else, so climbing is progress.
+local function shapeAt(x: number, z: number, seed: number, peak: ScenePoint): number
+  local hills = 0.55 * loop(x, z, 22, seed)
+    + 0.3 * loop(x, z, 10, seed + 1)
+    + 0.15 * loop(x, z, 5, seed + 2)
+  hills = math.max(0, math.min(1, (hills - 0.5) * 1.8 + 0.5))
+  local dx, dz = across(peak.x, x), across(peak.z, z)
+  local rise = math.max(0, 1 - math.sqrt(dx * dx + dz * dz) / PEAK_RADIUS)
+  rise = rise * rise * (3 - 2 * rise)
+  return math.min(1, 0.34 * hills + 0.7 * rise * (0.75 + 0.25 * hills))
+end
+
+-- The heights as a raster for Scene3D.heightmap: one sample a unit, from
+-- MARGIN units before the map to MARGIN units past it.
+local function heights(seed: number, peak: ScenePoint): SceneHeightRaster
+  local width = SIZE + 2 * MARGIN + 1
+  local values: { number } = {}
+  for row = 0, width - 1 do
+    for column = 0, width - 1 do
+      values[row * width + column + 1] = shapeAt(column - MARGIN, row - MARGIN, seed, peak)
+    end
+  end
+  return {
+    width = width,
+    height = width,
+    maxValue = 1,
+    get = function(_, column: number, row: number): number
+      return values[row * width + column + 1]
+    end,
+  }
+end
+
+-- The same point moved into the map.
+local function wrap(x: number): number
+  return x % SIZE
+end
+
+local function height(planet: Planet, x: number, z: number): number
+  local y = planet.field:surface(wrap(x), wrap(z))
+  return y
+end
+
+-- How steep the ground is at a point, as the tangent of its slope.
+local function grade(planet: Planet, x: number, z: number): number
+  local _, gx, gz = planet.field:surface(wrap(x), wrap(z))
+  return math.sqrt(gx * gx + gz * gz)
+end
+
+type Prop = {
+  x: number,
+  z: number,
+  gap: number,
+}
+
+-- Whether a prop at x, z keeps its gap from every other, across the edges.
+local function open(props: { Prop }, x: number, z: number, gap: number): boolean
+  for _, prop in ipairs(props) do
+    local dx, dz = across(prop.x, x), across(prop.z, z)
+    local least = math.max(gap, prop.gap)
+    if dx * dx + dz * dz < least * least then
+      return false
+    end
+  end
+  return true
+end
+
+-- A hidden collider, and copies of it past each edge it is near.
+local function addBox(planet: Planet, center: ScenePoint, size: ScenePoint, layer: string)
+  local shiftsX, shiftsZ = { 0 }, { 0 }
+  if center.x < MARGIN then
+    table.insert(shiftsX, SIZE)
+  elseif center.x > SIZE - MARGIN then
+    table.insert(shiftsX, -SIZE)
+  end
+  if center.z < MARGIN then
+    table.insert(shiftsZ, SIZE)
+  elseif center.z > SIZE - MARGIN then
+    table.insert(shiftsZ, -SIZE)
+  end
+  for _, dx in ipairs(shiftsX) do
+    for _, dz in ipairs(shiftsZ) do
+      planet.world:addBox({
+        center = point(center.x + dx, center.y, center.z + dz),
+        size = size,
+        visible = false,
+        layer = layer,
+      })
+      if dx ~= 0 or dz ~= 0 then
+        planet.copies = planet.copies + 1
+      end
+    end
+  end
+end
+
+-- Trees in groves on gentle ground, pines higher up and round trees low
+-- down, with open meadows between the groves, and rocks up to the snow.
+-- Each lands in the builder of the chunk it stands in, so it moves with
+-- that chunk.
+local function plant(planet: Planet, builders: { lowpoly.Builder }, random: RandomGenerator)
+  local props: { Prop } = {
+    {
+      x = planet.start.x,
+      z = planet.start.z,
+      gap = 3,
+    },
+  }
+  local per = SIZE / CHUNK
+  local function builderAt(x: number, z: number): lowpoly.Builder
+    return builders[math.floor(z / CHUNK) * per + math.floor(x / CHUNK) + 1]
+  end
+  for _ = 1, 1600 do
+    local x, z = random:random() * SIZE, random:random() * SIZE
+    local y = height(planet, x, z)
+    local steep = grade(planet, x, z)
+    local roll = random:random()
+    local seed = random:random(1, 100000)
+    local grove = loop(x, z, 12, planet.seed + 5) > 0.56
+    if grove and steep < 0.35 and y < 8.2 and roll < 0.7 and open(props, x, z, 2.4) then
+      local size = 0.7 + random:random() * 0.5
+      local base = point(x, y - 0.1, z)
+      if y > 3.6 then
+        models.pine(builderAt(x, z), base, size, random:random() * TAU)
+      else
+        local lumps = love.math.newRandomGenerator(seed)
+        models.roundTree(builderAt(x, z), base, size, lumps, roll < 0.12)
+      end
+      addBox(planet, point(x, y + 1.2 * size, z), point(size, 2.4 * size, size), "trees")
+      table.insert(props, {
+        x = x,
+        z = z,
+        gap = 2.4,
+      })
+      planet.trees = planet.trees + 1
+    elseif steep < 0.6 and y < 12 and roll > 0.93 and open(props, x, z, 1.6) then
+      local size = 0.4 + random:random() * 0.5
+      local center = point(x, y + size * 0.25, z)
+      models.rock(builderAt(x, z), center, size, love.math.newRandomGenerator(seed))
+      addBox(planet, center, point(size * 1.1, size, size * 0.9), "props")
+      table.insert(props, {
+        x = x,
+        z = z,
+        gap = 1.6,
+      })
+      planet.rocks = planet.rocks + 1
+    end
+  end
+end
+
+-- Draw each chunk at its copy nearest a point, such as the one the camera
+-- looks at. Returns how many chunks moved.
+local function follow(planet: Planet, x: number, z: number): number
+  local moved = 0
+  for _, chunk in ipairs(planet.chunks) do
+    local offsetX = SIZE * math.floor((x - chunk.x) / SIZE + 0.5)
+    local offsetZ = SIZE * math.floor((z - chunk.z) / SIZE + 0.5)
+    if offsetX ~= chunk.offsetX or offsetZ ~= chunk.offsetZ then
+      chunk.offsetX = offsetX
+      chunk.offsetZ = offsetZ
+      chunk.model:setPosition(point(offsetX, 0, offsetZ))
+      moved = moved + 1
+    end
+  end
+  return moved
+end
+
+-- The whole map widths that bring a point back into the map.
+local function shiftFor(x: number): number
+  return wrap(x) - x
+end
+
+local function create(seed: number): Planet
+  local world = Scene3D.world({
+    lighting = "daylight",
+    shadowResolution = 2048,
+  })
+  world.sun:setDirection({ x = 0.6, y = -0.65, z = 0.35 })
+  world.sun:setColor({ 1, 0.95, 0.86 }, 1.05)
+  local random = love.math.newRandomGenerator(seed)
+  local peak = point(random:random() * SIZE, 0, random:random() * SIZE)
+  local field = Scene3D.heightmap(heights(seed, peak), {
+    low = LOW,
+    high = HIGH,
+    originX = -MARGIN,
+    originZ = -MARGIN,
+    terrace = {
+      step = 1.2,
+      hardness = 0.6,
+      base = 0.6,
+    },
+  })
+  local away = random:random() * TAU
+  local startX = wrap(peak.x + math.cos(away) * START_DISTANCE)
+  local startZ = wrap(peak.z + math.sin(away) * START_DISTANCE)
+  local colors = models.palette()
+  local planet: Planet = {
+    world = world,
+    seed = seed,
+    size = SIZE,
+    field = field,
+    chunks = {},
+    peak = point(peak.x, 0, peak.z),
+    start = point(startX, 0, startZ),
+    -- Facing the peak.
+    startYaw = math.atan2(peak.x - startX, peak.z - startZ),
+    trees = 0,
+    rocks = 0,
+    copies = 0,
+    material = {
+      ramp = Scene3D.lightRamp(),
+    },
+    colors = colors,
+  }
+  planet.peak = point(peak.x, height(planet, peak.x, peak.z), peak.z)
+  planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
+  world:addTerrain(field, nil, {
+    visible = false,
+    layer = "ground",
+  })
+  local builders: { lowpoly.Builder } = {}
+  local per = SIZE / CHUNK
+  for index = 1, per * per do
+    builders[index] = lowpoly.builder(colors)
+  end
+  plant(planet, builders, random)
+  for row = 0, per - 1 do
+    for column = 0, per - 1 do
+      local minX, minZ = column * CHUNK, row * CHUNK
+      local ground = Scene3D.groundMesh(field, GROUND, {
+        minX = minX,
+        minZ = minZ,
+        maxX = minX + CHUNK,
+        maxZ = minZ + CHUNK,
+      })
+      local meshes = { ground }
+      local asset: SceneModelAsset = {
+        parts = {
+          {
+            mesh = ground,
+            material = planet.material,
+          },
+        },
+      }
+      local builder = builders[row * per + column + 1]
+      if #builder.indices > 0 then
+        local props = lowpoly.build(builder)
+        table.insert(meshes, props)
+        table.insert(asset.parts, {
+          mesh = props,
+          material = planet.material,
+        })
+      end
+      table.insert(planet.chunks, {
+        model = world:addModel(asset, {
+          position = point(0, 0, 0),
+        }),
+        meshes = meshes,
+        x = minX + CHUNK / 2,
+        z = minZ + CHUNK / 2,
+        offsetX = 0,
+        offsetZ = 0,
+      })
+    end
+  end
+  return planet
+end
+
+local function release(planet: Planet)
+  planet.world:release()
+  for _, chunk in ipairs(planet.chunks) do
+    for _, mesh in ipairs(chunk.meshes) do
+      mesh:release()
+    end
+  end
+  planet.colors.image:release()
+end
+
+return {
+  SIZE = SIZE,
+  CHUNK = CHUNK,
+  MARGIN = MARGIN,
+  create = create,
+  release = release,
+  follow = follow,
+  shiftFor = shiftFor,
+  height = height,
+  grade = grade,
+  across = across,
+  shapeAt = shapeAt,
+}
