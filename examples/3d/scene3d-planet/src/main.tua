@@ -227,6 +227,8 @@ function love.draw()
   love.graphics.draw(mesh)
   aim()
   planet.world:draw(camera, "solid")
+  local font = love.graphics.getFont()
+  local width, height = love.graphics.getDimensions()
   panel(
     ("Seed %d · %d trees · %d rocks · edges crossed %d"):format(
       planet.seed,
@@ -237,9 +239,9 @@ function love.draw()
     12,
     12
   )
+  local fps = ("%d fps"):format(love.timer.getFPS())
+  panel(fps, width - font:getWidth(fps) - 32, 12)
   local hints = "Arrows walk · Space jump/glide · Q E turn · Esc quit"
-  local font = love.graphics.getFont()
-  local width, height = love.graphics.getDimensions()
   panel(hints, (width - font:getWidth(hints) - 20) / 2, height - font:getHeight() - 24)
 end
 
