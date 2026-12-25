@@ -505,7 +505,11 @@ Work:
   route found with `Grid`'s A\* search on whole-unit cells, its cost
   reading wrapped heights, and draws into the material map at two pixels a
   unit, so the material edge noise repeats with the map. Trees keep off
-  the paths.
+  the paths. The search's cells make stair steps, so the drawn line is
+  smoothed: each cell on a path moves toward the middle of its neighbors
+  along the paths, eight times by half the way, with the cells where
+  paths end held still. Paths that share cells share the moves, so forks
+  still meet.
 - [ ] The level design rules above, one at a time, each with a replay or
   a check on the generator. The replay checks them on nine seeds, from
   layouts built without meshes, about a quarter of a second each.

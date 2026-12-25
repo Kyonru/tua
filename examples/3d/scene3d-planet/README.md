@@ -54,7 +54,11 @@ When using a Tua compiler built in this checkout, run
   [`Grid`'s A\* search](../../../docs/features/square-grids.md#movement-ranges-and-routes)
   finds over whole-unit cells, with no step steeper than 0.7 units. A step
   onto an earlier path costs less and a step beside one costs more, so
-  later paths join earlier ones instead of running beside them.
+  later paths join earlier ones instead of running beside them. The search
+  moves between neighboring cells, so a curve comes out as stair steps;
+  each cell on a path then moves toward the middle of its neighbors along
+  the paths a few times, which rounds the steps into smooth curves. The
+  cells where paths end stay put.
 - Where three or more paths meet, a round clearing marks a hub, so a
   player who follows any path comes back to a junction they know. If the
   routes meet nowhere, the place nearest the start takes another link and
@@ -91,8 +95,8 @@ across the map's east edge in stock LÖVE and opens a window. It checks that
 the hiker comes back on the west side, on the ground, that the camera stays
 behind them on every frame, and that the ground on both sides of the edge
 draws beside them. It also checks that the heights and the collider repeat
-across the edges, that paths take gentle steps with no tree on them, and
-that a seed always builds the same planet. On nine seeds it checks the
+across the edges, that paths take gentle steps and draw along smooth lines
+with no tree on them, and that a seed always builds the same planet. On nine seeds it checks the
 level design rules: the peak is the highest ground and nothing far from it
 comes close; the paths join every place; at least three paths leave each
 hub's clearing; the start's path reaches a hub within 60 steps; and one

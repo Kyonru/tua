@@ -472,6 +472,7 @@ local function layout(seed: number): Layout
       Paths.gather(paths, hub, count, skip)
     end
     Paths.connect(paths, PEAK_PLACE)
+    Paths.smooth(paths)
     planet.links = paths.links
     planet.paths = Paths.cover(SIZE, paths.links)
     planet.hubs = Paths.hubs(paths, planet.paths)

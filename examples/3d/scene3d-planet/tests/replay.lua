@@ -17,6 +17,11 @@ local RULE_SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 107 }
 local HUB_WALK = 60
 -- How much lower all ground far from the peak lies than its top.
 local LONE_PEAK = 4
+-- The most a path's drawn line turns from one step to the next on average,
+-- in degrees, and how far it strays from the cells the search found. The
+-- cells alone turn about 16 degrees a step.
+local SMOOTH_TURN = 8
+local LINE_STRAY = 1.5
 
 local function game()
   return package.loaded.__tua_replay_game
@@ -300,10 +305,47 @@ local function verifyRules()
   print(("TUA_PLANET_RULES\t%d\t%.3f"):format(#RULE_SEEDS, os.clock() - started))
 end
 
+-- The angle, in degrees, between each step of a line and the next.
+local function turns(line, into)
+  for index = 2, #line - 1 do
+    local ax = line[index][1] - line[index - 1][1]
+    local az = line[index][2] - line[index - 1][2]
+    local bx = line[index + 1][1] - line[index][1]
+    local bz = line[index + 1][2] - line[index][2]
+    local lengths = math.sqrt((ax * ax + az * az) * (bx * bx + bz * bz))
+    local cosine = math.max(-1, math.min(1, (ax * bx + az * bz) / lengths))
+    table.insert(into, math.deg(math.acos(cosine)))
+  end
+end
+
+-- Paths draw along smooth lines that stay near the cells the search found
+-- and end at their places.
+local function verifySmooth(planet)
+  local angles = {}
+  for _, link in ipairs(planet.links) do
+    local line, route = link.line, link.route
+    for _, ends in ipairs({ { 1, 1 }, { #line, #route } }) do
+      local drawn, found = line[ends[1]], route[ends[2]]
+      assert(drawn[1] == found[1] and drawn[2] == found[2], "a path ends at its place")
+    end
+    turns(link.line, angles)
+    for index, at in ipairs(link.route) do
+      local dx = link.line[index][1] - at[1]
+      local dz = link.line[index][2] - at[2]
+      assert(dx * dx + dz * dz <= LINE_STRAY * LINE_STRAY, "a path stays near its route")
+    end
+  end
+  local total = 0
+  for _, angle in ipairs(angles) do
+    total = total + angle
+  end
+  assert(total / #angles < SMOOTH_TURN, "paths draw along smooth lines")
+end
+
 -- Paths join the start and the places along steps between neighboring
 -- cells, none steeper than a path takes. Their material map repeats with
--- the map past each edge, and no tree stands on them or in a hub's
--- clearing.
+-- the map past each edge, and no tree stands on their drawn lines or in a
+-- hub's clearing.
 local function verifyPaths(planet)
   local size = planet.size
   local onPath = {
@@ -320,7 +362,7 @@ local function verifyPaths(planet)
       local rise = math.abs(Planet.height(planet, b[1], b[2]) - Planet.height(planet, a[1], a[2]))
       assert(rise <= Paths.MAX_RISE, "a path takes no step steeper than its limit")
     end
-    for _, at in ipairs(points) do
+    for _, at in ipairs(link.line) do
       local x, z = at[1] % size, at[2] % size
       local center = {
         x = x,
@@ -382,6 +424,7 @@ local function verify()
   verifyRepeats(running.planet)
   verifyRules()
   verifyPaths(running.planet)
+  verifySmooth(running.planet)
   verifySeed(running.planet)
 end
 

@@ -28,6 +28,10 @@ local RISE_COST = 5
 local REUSE = 0.6
 local BESIDE = 2.5
 local BESIDE_COST = 2
+-- How many times smooth moves each point of a path, and how far toward the
+-- middle of its neighbors each time.
+local SMOOTH_PASSES = 8
+local SMOOTH_PULL = 0.5
 
 export type Place = {
   x: number,
@@ -38,12 +42,14 @@ export type Place = {
 -- map's edges, a map width from where they wrap to.
 export type Route = { { number } }
 
--- Two places, by their index in the list of places, and the route between
--- them, from the first to the second.
+-- Two places, by their index in the list of places, the route between
+-- them, from the first to the second, through the cells the search
+-- found, and the smoothed line the path draws along.
 export type Link = {
   from: number,
   to: number,
   route: Route,
+  line: Route,
 }
 
 export type Network = {
@@ -161,6 +167,7 @@ local function join(paths: Network, from: number, to: number, reuse: boolean): b
     from = from,
     to = to,
     route = found,
+    line = found,
   })
   for _, at in ipairs(found) do
     lay(paths, at[1], at[2], 0.5)
@@ -277,6 +284,90 @@ local function connect(paths: Network, last: number?)
   grow(true)
 end
 
+-- One cell's neighbor along the routes: the step to it and its cell.
+type Step = {
+  x: number,
+  z: number,
+  cell: number,
+}
+
+-- Round the stair steps out of the routes. A route moves between
+-- neighboring cells, so a gentle curve comes out as runs of straight and
+-- diagonal steps. Each cell the routes pass through moves toward the
+-- middle of its neighbors along them, SMOOTH_PASSES times, and each
+-- link's line follows the moved cells. The cells where routes end stay
+-- put, and routes that share a cell share its move, so paths still meet
+-- where they fork.
+local function smooth(paths: Network)
+  local size = paths.size
+  local function key(at: { number }): number
+    return (math.floor(at[2]) % size) * size + math.floor(at[1]) % size
+  end
+  local neighbors: { [number]: { Step } } = {}
+  local known: { [number]: { [number]: boolean } } = {}
+  local fixed: { [number]: boolean } = {}
+  local function add(from: { number }, to: { number })
+    local a, b = key(from), key(to)
+    local around = neighbors[a] or {}
+    neighbors[a] = around
+    local seen = known[a] or {}
+    known[a] = seen
+    if a ~= b and not seen[b] then
+      seen[b] = true
+      table.insert(around, {
+        x = to[1] - from[1],
+        z = to[2] - from[2],
+        cell = b,
+      })
+    end
+  end
+  for _, link in ipairs(paths.links) do
+    local route = link.route
+    fixed[key(route[1])] = true
+    fixed[key(route[#route])] = true
+    for index = 2, #route do
+      add(route[index - 1], route[index])
+      add(route[index], route[index - 1])
+    end
+  end
+  -- How far each cell's point has moved from the cell's center. Each pass
+  -- reads only the last pass's moves, so the order cells are visited in
+  -- does not change the result.
+  local moved: { [number]: { number } } = {}
+  for cell in pairs(neighbors) do
+    moved[cell] = { 0, 0 }
+  end
+  for _ = 1, SMOOTH_PASSES do
+    local next: { [number]: { number } } = {}
+    for cell, around in pairs(neighbors) do
+      local offset = moved[cell]
+      if fixed[cell] or #around == 0 then
+        next[cell] = offset
+      else
+        local middleX, middleZ = 0, 0
+        for _, step in ipairs(around) do
+          local other = moved[step.cell]
+          middleX = middleX + (step.x + other[1]) / #around
+          middleZ = middleZ + (step.z + other[2]) / #around
+        end
+        next[cell] = {
+          offset[1] + SMOOTH_PULL * (middleX - offset[1]),
+          offset[2] + SMOOTH_PULL * (middleZ - offset[2]),
+        }
+      end
+    end
+    moved = next
+  end
+  for _, link in ipairs(paths.links) do
+    local line: Route = {}
+    for _, at in ipairs(link.route) do
+      local offset = moved[key(at)]
+      table.insert(line, { at[1] + offset[1], at[2] + offset[2] })
+    end
+    link.line = line
+  end
+end
+
 -- Raise a map pixel's cover for a point `distance` units from the middle
 -- of a mark `half` units wide on each side, fading over SOFTNESS.
 local function mark(paths: Cover, px: number, pz: number, distance: number, half: number)
@@ -288,8 +379,8 @@ local function mark(paths: Cover, px: number, pz: number, distance: number, half
   end
 end
 
--- How much of each map pixel the links' routes cover, from 0 to 1, over
--- one copy of the map.
+-- How much of each map pixel the links' lines cover, from 0 to 1, over one
+-- copy of the map.
 local function cover(size: number, links: { Link }): Cover
   local pixels = size * RESOLUTION
   local paths: Cover = {
@@ -301,7 +392,7 @@ local function cover(size: number, links: { Link }): Cover
   end
   local reach = HALF_WIDTH + SOFTNESS
   for _, link in ipairs(links) do
-    local points = link.route
+    local points = link.line
     for index = 2, #points do
       local ax, az = points[index - 1][1], points[index - 1][2]
       local bx, bz = points[index][1], points[index][2]
@@ -385,7 +476,7 @@ type Junction = {
 -- paths crossing a ring HUB_RING units around them. Two routes that part
 -- for a cell and meet again make such cells too, but only two paths cross
 -- the ring there. Cells within MERGE units of each other are one hub, at
--- the cell nearest their middle. `drawn` is the routes' cover, before any
+-- the cell nearest their middle. `drawn` is the lines' cover, before any
 -- clearing.
 local function hubs(paths: Network, drawn: Cover): { Place }
   local size = paths.size
@@ -492,6 +583,7 @@ return {
   meeting = meeting,
   gather = gather,
   connect = connect,
+  smooth = smooth,
   cover = cover,
   hubs = hubs,
   clearings = clearings,
