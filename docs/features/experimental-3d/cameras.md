@@ -83,6 +83,9 @@ camera:setCurvature({ radius = 120 })
   each pixel. Still water draws more triangles under a curve: a grid
   instead of a fan of 32.
 
+The island's View page steps the curve from Flat through Gentle (radius
+240) and Round (120) to Small planet (60).
+
 ## Animate the lens and stack screen effects
 
 For a low-resolution pixel view, tilt-shift or depth of field, use the built-in

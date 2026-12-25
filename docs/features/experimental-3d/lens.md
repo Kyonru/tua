@@ -61,6 +61,7 @@ and the tilt-shift band stay on the hiker.
 | Wheel | View page | Zoom |
 | **Tab** | View page | Hide or show the HUD during play |
 | — | View page | Turn the camera zones off or on |
+| — | View page | Bend the island like a small planet: Flat, Gentle, Round or Small planet. See [curvature](cameras.md#bend-the-world-like-a-small-planet) |
 | **,** (comma), **.** (period) | L1, R1 | Turn between play and the Lens, Light, Sea, Terrain and View pages; Page Up and Page Down work too |
 | **Esc** | Menu, or L1 + Select | Quit |
 | Click | — | Focus on the clicked point |

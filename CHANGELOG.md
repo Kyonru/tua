@@ -217,7 +217,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   camera looks at, or from a `center`. Positions, collision, rays, lighting
   and shadows stay flat; `camera:project` and culling follow the bend.
   Still water draws as a grid instead of a fan under a curve, so it stays
-  above its bed.
+  above its bed. The island's View page steps from Flat through Gentle and
+  Round to Small planet.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

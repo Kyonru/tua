@@ -4,8 +4,8 @@ icon: lucide/globe
 
 # Ground materials and a small planet
 
-**Status: phases 1 to 5 are done on the Mac and wait for a run on the
-handheld; phase 6, curvature, is next.**
+**Status: phases 1 to 6 are done on the Mac and wait for a run on the
+handheld; phase 7, a generated small planet, is next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -404,13 +404,29 @@ Work list:
     the falls and the return; ignoring the player's steering fails it.
   - [ ] A run on the handheld when it is connected.
 
-### 6. Curvature
+### 6. Curvature (done on the Mac)
 
-- A world radius bends every Scene3D vertex shader, on both axes, down with
-  the square of the distance from the camera: ground, water, foliage, models
-  and particles. Only drawing bends. Positions, lighting, shadows, collision
-  and physics stay flat.
-- Try it on the island first.
+- [x] A world radius bends every Scene3D vertex shader, on both axes, down
+  with the square of the distance from a center: ground, water, foliage,
+  models and particles. Only drawing bends. Positions, lighting, shadows,
+  collision and physics stay flat.
+- [x] Try it on the island first: the View page steps from Flat through
+  Gentle (240), Round (120) and Small planet (60).
+- [ ] A run on the handheld when it is connected.
+
+The curve centers on the point the camera looks at, not on the camera.
+The island's camera stands 28 units behind the hiker, so a curve around
+the eye would already tilt the hiker down the slope; around the focus,
+the hiker stays on top and the world falls away on every side.
+`camera:project` and culling use the bent position, so labels and culled
+objects follow the drawing. `camera:screenRay` stays flat, so a click far
+from the center on a strong curve lands a little short.
+
+The bend moves vertices, so a face stays flat between them. Still water
+was a fan of 32 triangles reaching the shoreline ring; under a strong
+curve their middles sank below the bent bed and the depth test hid the
+sea. Water now draws as a grid, a vertex about every two units, while the
+camera has a curve.
 
 ### 7. A generated small planet
 

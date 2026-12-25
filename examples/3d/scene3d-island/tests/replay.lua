@@ -1065,6 +1065,44 @@ local function verifyZones()
   )
 end
 
+-- The View page bends the drawn island like a small planet. The hiker
+-- stands on the flat island all the same.
+local function verifyCurvature()
+  local running = game()
+  local row
+  for _, page in ipairs(running.menu.pages) do
+    for _, item in ipairs(page.items) do
+      if item.label == "Curvature" then
+        row = item
+      end
+    end
+  end
+  assert(row, "the View page has a curvature row")
+  assert(row.value() == "Flat" and not row.active(), "the island starts flat")
+  local names = {}
+  for _ = 1, 4 do
+    row.change(1)
+    names[#names + 1] = row.value()
+  end
+  assert(
+    table.concat(names, ", ") == "Gentle, Round, Small planet, Flat",
+    "the curves step from gentle to a small planet and back to flat"
+  )
+  row.change(-1)
+  assert(row.value() == "Small planet" and row.active(), "and step back")
+  local feet = running.hiker.feet
+  local x, y, z = feet.x, feet.y, feet.z
+  for _ = 1, 60 do
+    gameUpdate(1 / 60)
+  end
+  assert(
+    math.abs(feet.x - x) < 1e-6 and math.abs(feet.y - y) < 1e-6 and math.abs(feet.z - z) < 1e-6,
+    "the hiker stands still on the flat island"
+  )
+  row.change(1)
+  assert(row.value() == "Flat", "the island ends flat")
+end
+
 local function verify()
   local island = require("island")
   assert(island.height(0, 0) > 2, "the hill rises in the middle")
@@ -1089,6 +1127,7 @@ local function verify()
   -- Last, because they move the running game's hiker.
   verifyReshape()
   verifyZones()
+  verifyCurvature()
 end
 
 -- Input polls once per update, so each tap holds its key for one frame,

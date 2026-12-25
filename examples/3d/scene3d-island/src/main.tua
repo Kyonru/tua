@@ -94,6 +94,28 @@ local zones = {
     distance = orbit.distance,
   },
 }
+-- The View page bends the drawn island away from the hiker like a small
+-- planet. Walking, climbing and the sun's shadows stay on the flat island.
+local CURVES: { { name: string, radius: number? } } = {
+  {
+    name = "Flat",
+  },
+  {
+    name = "Gentle",
+    radius = 240,
+  },
+  {
+    name = "Round",
+    radius = 120,
+  },
+  {
+    name = "Small planet",
+    radius = 60,
+  },
+}
+local curve = {
+  index = 1,
+}
 local target: ScenePoint = Hiker.chest(hiker)
 -- A clicked point keeps the focus until the hiker walks. Nil follows the
 -- hiker.
@@ -153,6 +175,13 @@ end
 
 local function relight()
   Lighting.apply(island.world, hiker, light)
+end
+
+-- The curve centers on the point the camera looks at, so the hiker stays on
+-- top of the bend.
+local function bend()
+  local radius = CURVES[curve.index].radius
+  camera:setCurvature(if radius then { radius = radius } else nil)
 end
 
 type Interaction = "talk" | "board" | "leave"
@@ -698,6 +727,20 @@ local menu = Menu.create({
         end,
       },
       {
+        label = "Curvature",
+        key = "",
+        value = function()
+          return CURVES[curve.index].name
+        end,
+        active = function()
+          return CURVES[curve.index].radius ~= nil
+        end,
+        change = function(step: number)
+          curve.index = (curve.index + step - 1) % #CURVES + 1
+          bend()
+        end,
+      },
+      {
         label = "HUD in play",
         key = "Tab",
         value = function()
@@ -1216,5 +1259,6 @@ return {
   menu = menu,
   orbit = orbit,
   zones = zones,
+  curve = curve,
   glass = glass,
 }

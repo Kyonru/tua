@@ -79,6 +79,7 @@ keyboard, the lens, light and view settings also have their own keys:
 | View | Distance | Mouse wheel | Hold to zoom |
 | View | Camera height | Q + E + arrows | Hold to tilt the camera |
 | View | Camera zones | — | On or off. On, the camera turns to each zone's view |
+| View | Curvature | — | Flat, Gentle, Round or Small planet: bends the drawn island away from the hiker |
 | View | HUD in play | Tab | Shown or hidden. Settings pages always show |
 | View | Quit | Esc | Select to quit |
 
@@ -224,6 +225,13 @@ Turning, tilting or zooming the camera gives you your own view; two
 seconds later the zone eases the camera back to its view, and outside
 every zone the camera returns to yours. The View page turns the zones off.
 
+The View page's Curvature setting draws the island as if it lay on a small
+planet, with the hiker on top and the sea falling away to a round horizon.
+It uses `camera:setCurvature`, with radii of 240, 120 and 60 units. Only
+the drawing bends: walking, climbing, the boat and the sun's shadows stay
+on the flat island. A click far from the hiker on a strong curve focuses a
+little nearer than the point under the pointer.
+
 Open `maps/island.ldtk` in LDtk to move, add or remove trees, rocks and the
 other objects, or to paint terraces and paths. Its level shows `preview.png` as the
 background, so build the game once before opening it. Each object's fields set its size, turn or lump
@@ -272,7 +280,9 @@ restores the painted slopes exactly, that the paint draws in its own layer
 by pixel, and that the painted terraces come back exactly. It checks that
 a camera zone blends its view in from its edge, waits two seconds after
 the player steers, then turns the camera to the falls, and returns it to
-the player's view outside every zone. It walks the hiker under each
+the player's view outside every zone. It steps the curvature from flat to
+a small planet and back, and checks that the hiker stands still on the
+flat island while it is bent. It walks the hiker under each
 lighting profile and counts the shadow passes: one per frame for Dynamic,
 none for the others. `python3 scripts/render-island-figures.py` renders the
 figures in the lens guide from `tests/figures.lua`, the shore figure in the
