@@ -779,7 +779,9 @@ do
   assert(same(colors[6], SNOW), "a facet centered at a band's top belongs to the next band")
   local first = asset.buffer.rows[1]
   assert(first[1] == 0 and first[2] == 0 and first[3] == 0)
-  assert(asset.extent.x == 3 and asset.extent.y == 5 and asset.extent.z == 1)
+  -- The mesh keeps the middle of its box and half its size.
+  assert(asset.center.x == 1.5 and asset.center.y == 2.5 and asset.center.z == 0.5)
+  assert(asset.extent.x == 1.5 and asset.extent.y == 2.5 and asset.extent.z == 0.5)
   local used = 0
   for _ in pairs(asset.buffer.texture.data.texels) do
     used = used + 1
@@ -1047,6 +1049,98 @@ do
     local expected = index == 5 and ROCK or index == 6 and SNOW or FLOWERS
     assert(same(color, expected), "facet " .. index .. " under speckled patches")
   end
+
+  -- A region builds the cells whose centers lie in it. Chunks that tile a
+  -- field hold exactly the whole mesh's facets, colors and codes, with the
+  -- speckle, patches, wobble and terraces of the whole.
+  local function facetKeys(asset, into)
+    local keys, rows, codes = into or {}, asset.buffer.rows, facetCodes(asset)
+    for index, color in ipairs(facetColors(asset)) do
+      local first = (index - 1) * 3 + 1
+      local parts = {}
+      for corner = first, first + 2 do
+        local r = rows[corner]
+        parts[#parts + 1] = ("%.6f,%.6f,%.6f"):format(r[1], r[2], r[3])
+      end
+      parts[#parts + 1] = ("%.4f,%.4f,%.4f:%d"):format(color[1], color[2], color[3], codes[index])
+      local key = table.concat(parts, ";")
+      keys[key] = (keys[key] or 0) + 1
+    end
+    return keys
+  end
+  local function sameFacets(field, style, cuts)
+    local whole, pieces = facetKeys(scene.groundMesh(field, style)), {}
+    for i = 1, #cuts - 1 do
+      for j = 1, #cuts - 1 do
+        local region = {
+          minX = cuts[i],
+          maxX = cuts[i + 1],
+          minZ = cuts[j],
+          maxZ = cuts[j + 1],
+        }
+        facetKeys(scene.groundMesh(field, style, region), pieces)
+      end
+    end
+    for key, count in pairs(whole) do
+      assert(pieces[key] == count, "a chunk lost or doubled a facet: " .. key)
+    end
+    for key in pairs(pieces) do
+      assert(whole[key], "a chunk made a facet the whole has not: " .. key)
+    end
+  end
+  patched.wobble = {
+    height = 1,
+    size = 5,
+  }
+  sameFacets(wide, patched, { -60, -17, 0, 60 })
+  patched.wobble = nil
+  local hills = { width = 25, height = 25, maxValue = 100 }
+  function hills:get(column, row)
+    return math.floor(50 + 45 * math.sin(column / 4) * math.cos(row / 5))
+  end
+  local terracedHills = scene.heightmap(hills, {
+    low = 0,
+    high = 12,
+    terrace = {
+      step = 2,
+      hardness = 0.6,
+    },
+  })
+  sameFacets(terracedHills, {
+    bands = {
+      { top = 5, color = GRASS, cliff = ROCK, speckle = { color = MEADOW, share = 0.3 } },
+      { color = SNOW, cliff = ROCK },
+    },
+    wobble = {
+      height = 1,
+      size = 4,
+    },
+  }, { -12, -3, 4.5, 12 })
+  -- A cell belongs to the region its center lies in.
+  local column = scene.groundMesh(wide, patched, {
+    minX = -60,
+    maxX = 0.4,
+    minZ = -60,
+    maxZ = -59,
+  })
+  assert(#column.buffer.rows == 60 * 2 * 3, "60 cells along X, one along Z")
+  local corner = scene.groundMesh(wide, patched, {
+    minX = 0,
+    maxX = 60,
+    minZ = 0,
+    maxZ = 60,
+  })
+  assert(corner.center.x == 30 and corner.center.y == 2 and corner.center.z == 30)
+  assert(corner.extent.x == 30 and corner.extent.y == 0 and corner.extent.z == 30)
+  local outside, message = pcall(scene.groundMesh, wide, patched, {
+    minX = 100,
+    maxX = 120,
+    minZ = 0,
+    maxZ = 10,
+  })
+  assert(not outside and message:find("covers no cells"), message)
+  outside, message = pcall(scene.groundMesh, wide, patched, { minX = 0 })
+  assert(not outside and message:find("finite minX"), message)
 
   -- Wobble moves band edges off the contour lines by up to its height. On a
   -- slope rising 0.1 a unit along X, sand ends at x = 0 without it, and
@@ -2114,7 +2208,9 @@ local function verifyIndexedSubmission()
         end
         assert(saved.meshEnabled and saved.meshRowX[4] == draws)
         assert(saved.meshRowX[3] == 3 and saved.meshRowZ[1] == -2)
-        assert(saved.meshRowY[2] == 1 and saved.orthoFar >= 8)
+        -- Turned a quarter, the mesh's X edge runs from depth 5 to 3, so
+        -- the far plane lies just past depth 5, by the box around its middle.
+        assert(saved.meshRowY[2] == 1 and saved.orthoFar >= 6 and saved.orthoFar <= 6.001)
       end
     end,
   }, {

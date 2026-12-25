@@ -528,6 +528,44 @@ local function verifyShadowMapSize()
   mesh:release()
 end
 
+-- A chunk of ground built far from its origin is culled by its own box: in
+-- view it draws, though its origin lies far outside the view.
+local function verifyGroundChunk()
+  local world = scene.world({ lighting = "daylight", shadowResolution = 64 })
+  local field = scene.heightfield({
+    originX = 0,
+    originZ = 0,
+    cellsX = 40,
+    cellsZ = 40,
+    spacingX = 1,
+    spacingZ = 1,
+  }, function()
+    return 0
+  end)
+  local chunk = scene.groundMesh(field, { bands = { { color = { 0, 1, 0 } } } }, {
+    minX = 30,
+    minZ = 30,
+    maxX = 40,
+    maxZ = 40,
+  })
+  world:addModel({ parts = { { mesh = chunk } } }, { position = { x = 0, y = 0, z = 0 } })
+  local view = scene.camera({ projection = "orthographic", span = 6 })
+  view:setViewport(0, 0, 64, 64)
+  view:lookAt({ x = 35, y = 10, z = 35.001 }, { x = 35, y = 0, z = 35 })
+  local target = g.newCanvas(64, 64)
+  target:renderTo(function()
+    g.clear(1, 0, 0, 1)
+  end)
+  world:draw(view, "solid", nil, target)
+  local pixels = target:newImageData()
+  local r, green = pixels:getPixel(32, 32)
+  pixels:release()
+  assert(green > 0.3 and r < 0.5, "a chunk away from its origin draws in view")
+  world:release()
+  chunk:release()
+  target:release()
+end
+
 local function verifyTexturedMaterial(stackMode)
   local view = facingPlusZ({ projection = "orthographic", span = 5 })
   view:setViewport(0, 0, 100, 100)
@@ -2445,6 +2483,7 @@ function love.load()
     verifyTilt()
     verifyCurvature()
     verifyShadowMapSize()
+    verifyGroundChunk()
     verifyMeshSway()
     verifyMeshSway(0)
     verifyMeshSway(1)

@@ -177,6 +177,17 @@ The colors of a [`Scene3D.groundMesh`](../reference.md#module-factories). Each f
 | `materials?` | [`{ SceneGroundMaterial }`](#scenegroundmaterial) | Up to three materials drawn over the gentle ground where `materialMap` covers it. |
 | `materialMap?` | `string\|ImageData` | An image stretched over the map. Its red, green and blue say how much of materials 1, 2 and 3 cover each pixel. |
 
+## SceneGroundRegion {#scenegroundregion}
+
+The part of a heightfield a [`Scene3D.groundMesh`](../reference.md#module-factories) builds, in world units. The mesh holds the cells whose centers lie inside it. See [Build a large ground in chunks](../surfaces.md#build-a-large-ground-in-chunks).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `minX` | `number` | The region's west edge, its smallest X. |
+| `minZ` | `number` | The region's north edge, its smallest Z. |
+| `maxX` | `number` | The region's east edge, its largest X. |
+| `maxZ` | `number` | The region's south edge, its largest Z. |
+
 ## SceneGroundBand {#scenegroundband}
 
 | Field | Type | Meaning |

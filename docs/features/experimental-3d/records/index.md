@@ -20,6 +20,7 @@ runtime poses use radians. Authored level placements report heading in degrees.
 
     - <span id="scenefoliagespec"></span>[SceneFoliageSpec](world.md#scenefoliagespec)
     - <span id="scenegroundband"></span>[SceneGroundBand](world.md#scenegroundband)
+    - <span id="scenegroundregion"></span>[SceneGroundRegion](world.md#scenegroundregion)
     - <span id="scenegroundspeckle"></span>[SceneGroundSpeckle](world.md#scenegroundspeckle)
     - <span id="scenegroundstyle"></span>[SceneGroundStyle](world.md#scenegroundstyle)
     - <span id="sceneheightgrid"></span>[SceneHeightGrid](world.md#sceneheightgrid)

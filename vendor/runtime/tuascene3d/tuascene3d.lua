@@ -443,6 +443,12 @@
 ---@field height number world units the band edges move up or down, at most
 ---@field size number world units across a typical bump
 
+---@class SceneGroundRegion
+---@field minX number west edge on X; a cell belongs to the region its center lies in
+---@field minZ number north edge on Z
+---@field maxX number east edge on X
+---@field maxZ number south edge on Z
+
 ---@class SceneGroundStyle
 ---@field bands SceneGroundBand[] height bands from lowest to highest, chosen by each facet's center
 ---@field cliffAngle? number slope in radians above which a band uses its cliff color (default pi/4)
@@ -3073,6 +3079,18 @@ local meshFormat = {
 local unitScale = point(1, 1, 1)
 local identityBasis = { x = point(1, 0, 0), y = point(0, 1, 0), z = point(0, 0, 1) }
 
+-- The middle of a mesh's box and its half size along each axis. A mesh
+-- keeps both, so one built away from its origin, such as a chunk of a
+-- large ground, is culled and fits the sun's shadow by its own box.
+local function meshBounds(low, high)
+  local center, extent = point(0, 0, 0), point(0, 0, 0)
+  for _, axis in ipairs(axes) do
+    center[axis] = (low[axis] + high[axis]) / 2
+    extent[axis] = (high[axis] - low[axis]) / 2
+  end
+  return center, extent
+end
+
 ---@param image Image|Canvas base-color texture
 ---@param vertices SceneMeshVertex[]
 ---@param indices number[] one-based triangle indices
@@ -3086,7 +3104,9 @@ local function indexedMesh(image, vertices, indices, opaque, dynamic)
     type(indices) == "table" and #indices >= 3 and #indices % 3 == 0,
     "expected triangle indices"
   )
-  local rows, extent = {}, point(0, 0, 0)
+  local rows = {}
+  local low = point(math.huge, math.huge, math.huge)
+  local high = point(-math.huge, -math.huge, -math.huge)
   for i = 1, #vertices do
     local v = vertices[i]
     local p = checkPoint(v.position)
@@ -3094,9 +3114,11 @@ local function indexedMesh(image, vertices, indices, opaque, dynamic)
     assert(finite(v.u) and finite(v.v), "mesh UVs must be finite")
     rows[i] = { p.x, p.y, p.z, v.u, v.v, n.x, n.y, n.z }
     for _, axis in ipairs(axes) do
-      extent[axis] = math.max(extent[axis], math.abs(p[axis]))
+      low[axis] = math.min(low[axis], p[axis])
+      high[axis] = math.max(high[axis], p[axis])
     end
   end
+  local center, extent = meshBounds(low, high)
   for i = 1, #indices do
     assert(positiveInteger(indices[i]) and indices[i] <= #rows, "mesh index outside vertex array")
   end
@@ -3112,6 +3134,7 @@ local function indexedMesh(image, vertices, indices, opaque, dynamic)
   end
   return setmetatable({
     buffer = buffer,
+    center = center,
     extent = extent,
     opaque = opaque == true,
     bindRows = dynamic and rows or nil,
@@ -3189,10 +3212,11 @@ end
 
 ---@param field SceneHeightfield
 ---@param style SceneGroundStyle
+---@param region? SceneGroundRegion
 ---@return SceneMeshAsset
-local function groundMesh(field, style)
+local function groundMesh(field, style, region)
   assert(love and love.graphics and love.image, "groundMesh needs love.graphics and love.image")
-  local built = terrain.ground(field, style)
+  local built = terrain.ground(field, style, region)
   -- One texel per facet color. Its alpha keeps the facet's material code,
   -- which the daylight shader reads back to texture and paint the facet.
   local data = love.image.newImageData(built.width, built.height)
@@ -3214,6 +3238,7 @@ local function groundMesh(field, style)
   buffer:setTexture(palette)
   local asset = setmetatable({
     buffer = buffer,
+    center = built.center,
     extent = built.extent,
     opaque = true,
     palette = palette,
@@ -3400,6 +3425,11 @@ function Frame:foliage(asset, pose, material, seconds)
     local e, s = asset.extent, pose.scale or unitScale
     local scale = math.max(s.x, s.y, s.z)
     local radius = math.sqrt(e.x*e.x + e.y*e.y + e.z*e.z)
+    local c = asset.center
+    if c then
+      -- Bound the mesh's box from its origin.
+      radius = radius + math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)
+    end
     local padding = math.abs(material.offset)
     local bound = radius
     if material.facing == 1 then bound = radius + material.size + padding end
@@ -3436,10 +3466,18 @@ function Frame:_modelMesh(asset, pose, matrix, deformation)
   if not self.camera.perspective then
     local f = self.camera.forward
     local bound = deformation and deformation.extent or asset.extent
+    local center = not deformation and asset.center or nil
     local far = -dot(self.camera.eye, f) + 1
     for j = 1, 4 do
       local projection = f.x * item[1][j] + f.y * item[2][j] + f.z * item[3][j]
-      far = far + (j == 4 and projection or math.abs(projection) * bound[axes[j]])
+      if j == 4 then
+        far = far + projection
+      else
+        far = far + math.abs(projection) * bound[axes[j]]
+        if center then
+          far = far + projection * center[axes[j]]
+        end
+      end
     end
     item.far = far
   end

@@ -34,6 +34,24 @@ local function cross(a, b)
   return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
 end
 
+-- The middle of a part's bounds in the world. A mesh keeps the middle of
+-- its own bounds, which turns and scales with the model; a mesh without one
+-- is bounded around its origin.
+local function partCenter(model, part)
+  local c, o = part.mesh.center, model.origin
+  if not c then
+    return o
+  end
+  local k, q = model.scale, model.rotation
+  local v = { c.x * k[1], c.y * k[2], c.z * k[3] }
+  local t = cross(q, v)
+  for j = 1, 3 do
+    t[j] = t[j] + q[4] * v[j]
+  end
+  local u = cross(q, t)
+  return { o[1] + v[1] + 2 * u[1], o[2] + v[2] + 2 * u[2], o[3] + v[3] + 2 * u[3] }
+end
+
 local function castsShadow(model, part)
   return model.castShadow ~= false and not part.material.grass and part.material.castShadow ~= false
 end
@@ -305,8 +323,8 @@ local function fit(sun)
       if castsShadow(model, part) then
         local e, k = part.mesh.extent, model.scale
         local radius = math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 0.1
+        local p = partCenter(model, part)
         for i, a in ipairs(basis) do
-          local p = model.origin
           local center = p[1] * a[1] + p[2] * a[2] + p[3] * a[3]
           local axis = localAxes[i]
           local half = part.foliage and radius
@@ -822,7 +840,12 @@ function Sun:draw(camera, target, far)
       local radius = math.sqrt((extent.x * scale[1])^2 + (extent.y * scale[2])^2
         + (extent.z * scale[3])^2)
       if part.material.grass then radius = radius + .5 * math.abs(part.material.windStrength or 0) end
-      if not part.foliage and camera:sphereVisible(model.pose.position, radius) then
+      local middle = model.pose.position
+      if part.mesh.center then
+        local p = partCenter(model, part)
+        middle = { x = p[1], y = p[2], z = p[3] }
+      end
+      if not part.foliage and camera:sphereVisible(middle, radius) then
         if not transformed then
           transform(shader, model)
           transformed = true
@@ -868,9 +891,10 @@ end
 
 function Sun:far(camera, far)
   for _, model in ipairs(self.models) do
-    local p, eye, f = model.origin, camera.eye, camera.forward
-    local z = (p[1] - eye.x) * f.x + (p[2] - eye.y) * f.y + (p[3] - eye.z) * f.z
+    local eye, f = camera.eye, camera.forward
     for _, part in ipairs(model.parts) do
+      local p = partCenter(model, part)
+      local z = (p[1] - eye.x) * f.x + (p[2] - eye.y) * f.y + (p[3] - eye.z) * f.z
       local e, k = part.mesh.extent, model.scale
       far = math.max(far, z + math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 1)
     end

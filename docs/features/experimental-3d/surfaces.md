@@ -432,6 +432,43 @@ Materials draw on every facet that is not a cliff, over the bands' colors and te
 
 The facets split each cell along the same diagonal as the collision surface, so the ground the player stands on is the ground they see. Each facet has its own three vertices and a normal for flat lighting, so the island's 44 × 44 cells make 11,616 vertices. Terraces cut the facets into more pieces: with hardness 0.6, the island's ground has 20,820 vertices, built in about 17 ms on a Mac. Wobble and patches add a few milliseconds to that, because each corner of their noise is worked out once and shared by the facets around it. Each facet's palette texel tells the daylight shader its texture and whether materials and paint may cover it, so textures, materials and paint add no vertices. Each pixel of ground reads at most four images: its texture, the material map, the edge noise and the paint. The mesh owns the palette, texture, paint and material map images it creates, and `mesh:release()` releases them.
 
+### Build a large ground in chunks
+
+`Scene3D.groundMesh(field, style, region)` builds only the cells whose centers lie inside `region`, a rectangle in world units. Build a large ground as several meshes from one field and style. Each chunk's facets keep the colors, wobble, patches, speckle, paint and materials they have in the whole mesh, so neighboring chunks meet without a seam. Regions that share edges give each cell to exactly one chunk:
+
+```tua
+local CHUNK = 16
+local chunks: { SceneMeshAsset } = {}
+for z = 0, 96 - CHUNK, CHUNK do
+  for x = 0, 96 - CHUNK, CHUNK do
+    local mesh = Scene3D.groundMesh(field, GROUND, {
+      minX = x,
+      minZ = z,
+      maxX = x + CHUNK,
+      maxZ = z + CHUNK,
+    })
+    table.insert(chunks, mesh)
+    local asset: SceneModelAsset = {
+      parts = {
+        {
+          mesh = mesh,
+          material = {
+            ramp = ramp,
+          },
+        },
+      },
+    }
+    world:addModel(asset, {
+      position = { x = 0, y = 0, z = 0 },
+    })
+  end
+end
+```
+
+Place every chunk at the world origin, since its vertices are already in world units. A mesh keeps the box around its vertices, so a daylight world culls each chunk and fits the sun's shadow by where the chunk's facets are, not by its origin: the camera draws only the chunks in view. The paint and the textures follow the mesh's own coordinates, so a chunk moved with `instance:setPosition` carries its paint with it.
+
+Each chunk builds its own palette and its own copies of the textures, paint and material map, so a painted ground in 36 chunks holds 36 copies of its paint. A region needs finite `minX`, `minZ`, `maxX` and `maxZ` and must cover the center of at least one cell. On a terraced field, the cells are those of the painted grid.
+
 ### Reshape the ground while the game runs
 
 Load the height and paint images through an [`Assets` manager](../resources.md) instead of `imageData`, and the ground can change while the game runs. Under [`tua dev`](../../tooling/hot-reload.md), saving either image makes the manager load it again and count a revision. When the revision changes, place the new ground, then remove the old one:

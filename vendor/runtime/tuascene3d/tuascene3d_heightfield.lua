@@ -779,7 +779,7 @@ end
 -- with the piece's speckle roll. `wall(top, k, normal, a, b, c, d)`
 -- receives each wall on a halfway line, as tall as its vertical share:
 -- `top` is the shelf above it and `k` that shelf's number.
-local function contour(terrace, facet, wall)
+local function contour(terrace, facet, wall, cells)
   local grid, shape = terrace.grid, terrace.shape
   local heights, vertical, graded = terrace.heights, terrace.vertical, terrace.graded
   local step, base = shape.step, shape.base
@@ -887,8 +887,8 @@ local function contour(terrace, facet, wall)
   local function corner(index, x, z)
     return { x = x, z = z, h = heights[index], v = vertical[index], g = graded[index] }
   end
-  for j = 0, grid.cellsZ - 1 do
-    for i = 0, grid.cellsX - 1 do
+  for j = cells.firstRow, cells.lastRow do
+    for i = cells.firstColumn, cells.lastColumn do
       local x0, z0 = grid.originX + i * grid.spacingX, grid.originZ + j * grid.spacingZ
       local x1, z1 = x0 + grid.spacingX, z0 + grid.spacingZ
       local first = j * columns + i + 1
@@ -928,7 +928,41 @@ local function mapPixel(map, spanX, spanZ)
   return math.min(spanX / width, spanZ / height)
 end
 
-local function ground(field, style)
+-- The painted grid's cells whose centers lie in a region on X/Z, so chunks
+-- that share edges share no cells. Without a region, every cell.
+local function regionCells(area, region)
+  local cells = {
+    firstColumn = 0,
+    lastColumn = area.cellsX - 1,
+    firstRow = 0,
+    lastRow = area.cellsZ - 1,
+  }
+  if region == nil then
+    return cells
+  end
+  assert(
+    type(region) == "table"
+      and finite(region.minX)
+      and finite(region.minZ)
+      and finite(region.maxX)
+      and finite(region.maxZ),
+    "groundMesh region needs a finite minX, minZ, maxX and maxZ"
+  )
+  local function first(low, origin, spacing)
+    return math.ceil((low - origin) / spacing - 0.5)
+  end
+  cells.firstColumn = math.max(0, first(region.minX, area.originX, area.spacingX))
+  cells.lastColumn = math.min(cells.lastColumn, first(region.maxX, area.originX, area.spacingX) - 1)
+  cells.firstRow = math.max(0, first(region.minZ, area.originZ, area.spacingZ))
+  cells.lastRow = math.min(cells.lastRow, first(region.maxZ, area.originZ, area.spacingZ) - 1)
+  assert(
+    cells.firstColumn <= cells.lastColumn and cells.firstRow <= cells.lastRow,
+    "groundMesh region covers no cells of the field"
+  )
+  return cells
+end
+
+local function ground(field, style, region)
   local grid = assert(fields[field], "groundMesh expects a Scene3D heightfield")
   assert(type(style) == "table", "groundMesh expects a style with bands")
   local bands = checkBands(style.bands)
@@ -1080,6 +1114,10 @@ local function ground(field, style)
     }
   local ox, oz = area.originX, area.originZ
   local spanX, spanZ = area.cellsX * area.spacingX, area.cellsZ * area.spacingZ
+  local regionOk, cells = pcall(regionCells, area, region)
+  if not regionOk then
+    fail(cells)
+  end
 
   local colors, keys = {}, {}
   local function swatch(color, code)
@@ -1120,14 +1158,16 @@ local function ground(field, style)
   end
 
   local facets = {}
-  local extent = { x = 0, y = 0, z = 0 }
+  local low = { math.huge, math.huge, math.huge }
+  local high = { -math.huge, -math.huge, -math.huge }
   local function push(color, code, nx, ny, nz, a, b, c)
     facets[#facets + 1] =
       { swatch(color, code), nx, ny, nz, a[1], a[2], a[3], b[1], b[2], b[3], c[1], c[2], c[3] }
     for _, p in ipairs({ a, b, c }) do
-      extent.x = math.max(extent.x, math.abs(p[1]))
-      extent.y = math.max(extent.y, math.abs(p[2]))
-      extent.z = math.max(extent.z, math.abs(p[3]))
+      for axis = 1, 3 do
+        low[axis] = math.min(low[axis], p[axis])
+        high[axis] = math.max(high[axis], p[axis])
+      end
     end
   end
 
@@ -1187,12 +1227,12 @@ local function ground(field, style)
   end
 
   if terrace then
-    contour(terrace, facet, wall)
+    contour(terrace, facet, wall, cells)
   else
-    local cellsX, cellsZ, sx, sz = grid.cellsX, grid.cellsZ, grid.sx, grid.sz
+    local sx, sz = grid.sx, grid.sz
     local heights, stride = grid.heights, grid.cellsX + 1
-    for j = 0, cellsZ - 1 do
-      for i = 0, cellsX - 1 do
+    for j = cells.firstRow, cells.lastRow do
+      for i = cells.firstColumn, cells.lastColumn do
         local a = j * stride + i + 1
         local x0, z0 = grid.ox + i * sx, grid.oz + j * sz
         local x1, z1 = x0 + sx, z0 + sz
@@ -1230,12 +1270,24 @@ local function ground(field, style)
       rows[#rows + 1] = { f[k], f[k + 1], f[k + 2], u, v, f[2], f[3], f[4] }
     end
   end
+  if #facets == 0 then
+    fail("groundMesh region has no facets to draw")
+  end
   return {
     rows = rows,
     colors = colors,
     width = width,
     height = height,
-    extent = extent,
+    center = {
+      x = (low[1] + high[1]) / 2,
+      y = (low[2] + high[2]) / 2,
+      z = (low[3] + high[3]) / 2,
+    },
+    extent = {
+      x = (high[1] - low[1]) / 2,
+      y = (high[2] - low[2]) / 2,
+      z = (high[3] - low[3]) / 2,
+    },
     tiles = #tiles > 0 and tiles or nil,
     tileWidth = tileWidth,
     tileHeight = tileHeight,

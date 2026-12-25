@@ -222,6 +222,12 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   above its bed, and water past the horizon no longer shows through the
   near water where no ground lies beneath it. The island's View page steps from Flat through Gentle and
   Round to Small planet.
+- Build a large Scene3D ground in chunks with
+  `Scene3D.groundMesh(field, style, region)`. A region holds the cells
+  whose centers lie inside it, and each chunk's facets look as they do in
+  the whole mesh, so chunks meet without a seam. Mesh assets keep the box
+  around their vertices, so a daylight world culls each part and fits the
+  sun's shadow by where its facets are rather than by its origin.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

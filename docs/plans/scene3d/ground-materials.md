@@ -5,7 +5,8 @@ icon: lucide/globe
 # Ground materials and a small planet
 
 **Status: phases 1 to 6 are done on the Mac and wait for a run on the
-handheld; phase 7, a generated small planet, is next.**
+handheld. Phase 7, a generated small planet, is under way: the ground
+builds in chunks, and the planet example is next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -451,6 +452,50 @@ it sees.
     the rest.
 - The curve hides distant landmarks. Choose the radius so the main landmark
   shows over the horizon, or make the landmark tall enough.
+
+The planet is a torus drawn as a planet. The map wraps on both axes, `W`
+units across, and the camera's curve stays on, so the map's far side
+falls below the horizon before the player could see it repeat. A real
+sphere waits under [Later](#later-with-evidence). Rough estimates for the
+island's default camera: a radius of 60 hides the ground about 26 units
+ahead, 120 about 43 and 240 about 66. A map 96 to 128 units across with a
+radius near 80 should keep the repeat out of sight; the example will
+settle it.
+
+- Each frame, every ground chunk, tree and rock draws once, at whichever
+  of its copies, offset by multiples of `W`, lies nearest the point the
+  camera looks at. The ground's paint and materials follow each mesh's own
+  coordinates, so a chunk moved by `W` keeps them.
+- When the hiker crosses an edge, the game moves the hiker back into
+  `[0, W)` and shifts the camera's eye and target by the same amount in
+  the same update, so the drawing does not jump.
+- The collider is a heightfield with a margin of wrapped heights past each
+  edge, so a capsule on the edge finds ground on both sides. An object
+  within the margin of an edge gets a second collider on the other side.
+- Heights come from noise that repeats every `W` units, sampled on a grid
+  and handed to `Scene3D.heightmap` as a height raster, so the terraces and
+  material rules apply as they do on the island.
+
+Work:
+
+- [x] Build the ground in chunks: `Scene3D.groundMesh(field, style,
+  region)` builds the cells whose centers lie inside a region, and each
+  chunk's facets look as they do in the whole mesh. Mesh assets keep the
+  box around their vertices, so a daylight world culls each chunk and fits
+  the sun's shadow by where its facets are, not by its origin.
+- [x] Testing chunks found that a shadow map the size of the draw target
+  shared LÖVE's pooled depth buffer with it and hid part of the scene. The
+  shadow map now renders before the scene clears its depth.
+- [ ] The planet example, `examples/3d/scene3d-planet`: a seeded generator
+  of repeating heights through terraces and the material rules, chunks
+  drawn at their nearest copies, the curve always on, the island's hiker
+  wrapping at the edges, and a replay that walks across an edge.
+- [ ] Generated paths between points of interest, drawn into the material
+  map.
+- [ ] The level design rules above, one at a time, each with a replay or
+  a check on the generator.
+- [ ] A sea and shores on the planet.
+- [ ] A run on the handheld when it is connected.
 
 ## Later, with evidence
 
