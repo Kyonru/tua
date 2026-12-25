@@ -288,7 +288,7 @@ Load a generated model once. Static draws share geometry. Animated instances kee
 Pass a shared clock such as `{ time = 0 }` to `adoptMesh` and advance its
 `time` by `dt` in seconds before drawing. Regular daylight models added with
 `world:addModel` read the clock for both lighting and shadows. Each changed
-time on a shadow caster refreshes the world's shadow map. Pause the clock to
+time or strength on a shadow caster refreshes the world's shadow map. Pause the clock to
 reuse the map or call `instance:setCastShadow(false)` for distant patches.
 
 Supply a `VertexSway` float4 alongside the usual mesh attributes. The first
@@ -298,6 +298,20 @@ radians. Instances add a phase offset from their world position. The GPU
 moves vertices before scaling and rotation. Normals and collisions stay
 fixed. Grass, foliage cards and direct frame submissions have separate draw
 paths and do not use this clock.
+
+To layer wind effects, add any of these strengths to the clock. Each accepts
+0 to 1, defaults to zero and can change between frames. For example,
+`{ time = 0, gusts = 0.8, branches = 0.5 }` works with the same mesh.
+All three effects stay within the original displacement limits.
+
+| Field | What moves |
+| --- | --- |
+| `gusts` | A traveling push along the displacement direction. It samples local XZ plus the instance origin, before rotation and scale. |
+| `branches` | A second oscillation across the fast wave. Vary the fast phase across the crown to separate nearby branches. |
+| `flutter` | Rapid, small movements on selected vertices. A positive strength requires a `VertexFlutter` attribute with one float per vertex. Use 0 for bark and 1 for flexible tips. |
+
+Give both copies of a shared corner the same phases and weight to keep the
+faces joined. Meshes without flutter can keep the original vertex format.
 
 ### SceneStaticModel
 

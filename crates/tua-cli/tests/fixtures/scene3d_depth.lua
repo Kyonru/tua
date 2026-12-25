@@ -39,7 +39,7 @@ local function verify(options, first, second)
   out:release()
 end
 
-local function verifyMeshSway()
+local function verifyMeshSway(flutterWeight)
   local world = scene.world({ lighting = "daylight", shadowResolution = 64 })
   local camera = facingPlusZ({ projection = "orthographic", span = 4 })
   camera:setViewport(0, 0, 96, 96)
@@ -50,14 +50,27 @@ local function verifyMeshSway()
     { "VertexNormal", "float", 3 },
     { "VertexSway", "float", 4 },
   }
-  local buffer = g.newMesh(format, {
+  local rows = {
     { -0.5, -1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0 },
     { 0.5, -1, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0 },
     { 0, 1, 0, 0.5, 1, 0, 0, -1, 1, 0, 0, 0 },
-  }, "triangles", "static")
+  }
+  if flutterWeight then
+    format[5] = { "VertexFlutter", "float", 1 }
+    for _, row in ipairs(rows) do row[13] = flutterWeight end
+  end
+  local buffer = g.newMesh(format, rows, "triangles", "static")
   local extent = { x = 1, y = 1, z = 0 }
   local clock = { time = 0 }
   assert(not pcall(scene.adoptMesh, buffer, extent, { time = 0 / 0 }))
+  for _, key in ipairs({ "gusts", "branches", "flutter" }) do
+    for _, invalid in ipairs({ -1, 1.1, 0 / 0, false }) do
+      assert(not pcall(scene.adoptMesh, buffer, extent, { time = 0, [key] = invalid }))
+    end
+  end
+  if not flutterWeight then
+    assert(not pcall(scene.adoptMesh, buffer, extent, { time = 0, flutter = 1 }))
+  end
   local asset = scene.adoptMesh(buffer, extent, clock)
   local model = world:addModel({ parts = { { mesh = asset } } }, {
     position = { x = 0, y = 0, z = 3 },
@@ -84,8 +97,26 @@ local function verifyMeshSway()
   local replay, cached = draw(0, 3)
   assert(first == replay, "rewinding sway must restore the model")
   assert(shadow == cached, "rewinding sway must restore the shadow")
+  local updates = 3
+  local function checkLayer(key, seconds, moves)
+    updates = updates + 1
+    local before, shade = draw(seconds, updates)
+    clock[key] = 1
+    updates = updates + 1
+    local after, changed = draw(seconds, updates)
+    assert((before ~= after) == moves, key .. " model")
+    assert((shade ~= changed) == moves, key .. " shadow")
+    assert(draw(seconds, updates) == after)
+    clock[key] = nil
+    updates = updates + 1
+    local restored, original = draw(seconds, updates)
+    assert(restored == before and original == shade)
+  end
+  checkLayer("gusts", 1.9, true)
+  checkLayer("branches", 1.5, true)
+  if flutterWeight then checkLayer("flutter", 0.34, flutterWeight > 0) end
   model:setCastShadow(false)
-  assert(draw(0, 4) ~= draw(1.5, 4))
+  assert(draw(0, updates + 1) ~= draw(1.5, updates + 1))
   world:remove(model)
   clock.time = 0 / 0
   world:draw(camera, "solid", nil, target)
@@ -2368,6 +2399,8 @@ function love.load()
     verifyTilt()
     verifyCurvature()
     verifyMeshSway()
+    verifyMeshSway(0)
+    verifyMeshSway(1)
     verifyRampMaterial(0)
     verifyRampMaterial(math.pi)
     for _, options in ipairs({

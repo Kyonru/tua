@@ -343,13 +343,30 @@ highp vec3 sunSpace(highp vec3 point) {
 local sway = [[
 #ifdef VERTEX
 attribute vec4 VertexSway;
+attribute float VertexFlutter;
 extern bool swayEnabled;
-extern highp float swayTime;
+extern highp vec4 swayControls;
 vec3 swayPosition(vec3 p, vec3 originWS) {
     if (swayEnabled) {
+        float t = swayControls.x;
         float offset = dot(originWS.xz, vec2(.53, .37));
-        float wave = .78 * sin(swayTime * 1.65 + VertexSway.z + offset)
-                   + .22 * sin(swayTime * 4.37 + VertexSway.w + offset);
+        float branch = VertexSway.w + offset;
+        float wave = .78 * sin(t * 1.65 + VertexSway.z + offset)
+                   + .22 * sin(t * 4.37 + branch);
+        // Each layer trades part of the previous wave for another bounded signal.
+        if (swayControls.z > 0.0) {
+            wave = mix(wave, sin(t * 3.13 - branch * 1.71), .28 * swayControls.z);
+        }
+        if (swayControls.y > 0.0) {
+            vec2 wind = VertexSway.xy / max(length(VertexSway.xy), .000001);
+            float front = .5 + .5 * sin(t * 1.09 - dot(p.xz + originWS.xz, wind) * .48);
+            float push = front * front * front;
+            wave = mix(wave, .38 * wave + .62 * push, swayControls.y);
+        }
+        if (swayControls.w > 0.0) {
+            float leaf = sin(t * 13.7 + branch * 4.0 + wave);
+            wave = mix(wave, leaf, .075 * swayControls.w * clamp(VertexFlutter, 0.0, 1.0));
+        }
         p.xz += VertexSway.xy * wave;
     }
     return p;
@@ -663,9 +680,9 @@ local function prepareGeometry(self, primitiveMesh)
 end
 
 local function drawPart(g, shader, part)
-  if part.swayTime then
+  if part.swayControls then
     shader:send("swayEnabled", true)
-    shader:send("swayTime", part.swayTime)
+    shader:send("swayControls", part.swayControls)
     g.draw(part.mesh.buffer)
     shader:send("swayEnabled", false)
   else
@@ -677,10 +694,14 @@ function Sun:prepare(primitiveMesh)
   local refresh = false
   if self.swayParts then
     for part, model in pairs(self.swayParts) do
-      local time = part.mesh.sway.time
-      assert(scalar(time), "expected finite sway time")
-      if part.swayTime ~= time then
-        part.swayTime = time
+      local time, gusts, branches, flutter = part.mesh:swayValues()
+      local values = part.swayControls
+      if not values then
+        values = {}
+        part.swayControls = values
+      end
+      if values[1] ~= time or values[2] ~= gusts or values[3] ~= branches or values[4] ~= flutter then
+        values[1], values[2], values[3], values[4] = time, gusts, branches, flutter
         if self.shadowsEnabled and castsShadow(model, part) then refresh = true end
       end
     end

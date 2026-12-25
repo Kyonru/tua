@@ -241,6 +241,9 @@
 
 ---@class SceneMeshSway
 ---@field time number animation time in seconds, shared by reference
+---@field gusts? number traveling pushes along local sway, 0 to 1
+---@field branches? number extra movement at the fast wave phase, 0 to 1
+---@field flutter? number fine motion weighted by VertexFlutter, 0 to 1
 
 ---@class SceneMeshAsset
 ---@field release fun(self: SceneMeshAsset) release the mesh after its final draw
@@ -3115,6 +3118,21 @@ local function indexedMesh(image, vertices, indices, opaque, dynamic)
   }, MeshAsset)
 end
 
+local function swayAmount(value)
+  if value == nil then return 0 end
+  assert(finite(value) and value >= 0 and value <= 1, "expected sway amount from 0 to 1")
+  return value
+end
+
+-- Read all controls together so a paused clock can still change the shadow.
+function MeshAsset:swayValues()
+  local s = self.sway
+  assert(type(s) == "table" and finite(s.time), "expected finite sway time")
+  local flutter = swayAmount(s.flutter)
+  assert(flutter == 0 or self.hasFlutter, "sway flutter needs a float VertexFlutter attribute")
+  return s.time, swayAmount(s.gusts), swayAmount(s.branches), flutter
+end
+
 -- Take ownership of an already uploaded LÖVE triangle mesh. Extent is measured
 -- about its authored origin, not the center of its bounding box.
 ---@param buffer Mesh
@@ -3125,11 +3143,12 @@ local function adoptMesh(buffer, extent, sway)
   assert(buffer and buffer:typeOf("Mesh") and buffer:getDrawMode() == "triangles",
     "adoptMesh expects a triangle Mesh")
   local expected = { VertexPosition = 3, VertexTexCoord = 2, VertexNormal = 3 }
-  if sway ~= nil then
-    assert(type(sway) == "table" and finite(sway.time), "expected finite sway time")
-    expected.VertexSway = 4
-  end
+  if sway ~= nil then expected.VertexSway = 4 end
+  local hasFlutter = false
   for _, attribute in ipairs(buffer:getVertexFormat()) do
+    if attribute[1] == "VertexFlutter" and attribute[2] == "float" and attribute[3] == 1 then
+      hasFlutter = true
+    end
     if attribute[2] == "float" and expected[attribute[1]] == attribute[3] then
       expected[attribute[1]] = nil
     end
@@ -3138,7 +3157,11 @@ local function adoptMesh(buffer, extent, sway)
   assert(not next(expected), "adoptMesh needs float position, UV and normal attributes")
   local e = checkPoint(extent)
   assert(e.x >= 0 and e.y >= 0 and e.z >= 0, "mesh extent must be nonnegative")
-  return setmetatable({ buffer = buffer, extent = copyPoint(e), opaque = false, sway = sway }, MeshAsset)
+  local mesh = setmetatable({
+    buffer = buffer, extent = copyPoint(e), opaque = false, sway = sway, hasFlutter = hasFlutter,
+  }, MeshAsset)
+  if sway ~= nil then mesh:swayValues() end
+  return mesh
 end
 
 -- The noise that moves material edges, made once and shared by every ground.
