@@ -7,10 +7,11 @@ from the hiker, so the world falls away on every side like a small planet,
 and the far side of the map stays below the horizon. One peak rises above
 the rolling hills. Trees stand in groves on the gentle ground, pines higher
 up and round trees lower down, with open meadows between them and rocks up
-to the snow. The hiker is the island example's: it walks, jumps, glides on
+to the snow. Dirt paths join a few places along the gentlest ground, and
+one climbs to the peak. The hiker is the island example's: it walks, jumps, glides on
 a leaf and climbs steep faces until its stamina runs out.
 
-![The hiker on a meadow of the planet, below the terraced peak, with the ground curving away at the horizon](../../../docs/assets/experimental-3d/planet/planet-walk.png)
+![The hiker at the start of a dirt path on a meadow of the planet, below the terraced peak, with the ground curving away at the horizon](../../../docs/assets/experimental-3d/planet/planet-walk.png)
 
 ## Run
 
@@ -42,6 +43,13 @@ When using a Tua compiler built in this checkout, run
   collider has the same ground on both sides of an edge. The ground's
   style sets `wrap` to the map's size, so its band wobble, dry patches and
   speckle repeat with the map and meet without a seam at the edges.
+- `src/paths.tua` joins the start, the peak and up to four places on gentle
+  ground with dirt paths. A spanning tree by distance across the edges
+  picks the links, the peak last, so its path ends there. Each link follows
+  the gentlest route that
+  [`Grid`'s A\* search](../../../docs/features/square-grids.md#movement-ranges-and-routes)
+  finds over whole-unit cells, with no step steeper than 0.7 units, and
+  draws into the ground's material map. Trees and rocks keep off the paths.
 - The map draws as 36 chunks of 16 by 16 units, each from
   [`Scene3D.groundMesh(field, style, region)`](../../../docs/features/experimental-3d/surfaces.md#build-a-large-ground-in-chunks).
   Every tree and rock is built into the chunk it stands in. Each frame,
@@ -63,8 +71,8 @@ When using a Tua compiler built in this checkout, run
   horizon, in the fog.
 
 The [ground materials plan](../../../docs/plans/scene3d/ground-materials.md)
-lists what comes next: generated paths between places, and level design
-rules such as cliffs that open with a new ability.
+lists what comes next: level design rules such as paths that meet at
+hubs and cliffs that open with a new ability.
 
 ## Test
 

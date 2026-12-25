@@ -6,6 +6,7 @@
 -- planet.
 local lowpoly = require("lowpoly")
 local models = require("models")
+local Paths = require("paths")
 
 local point = lowpoly.point
 
@@ -22,57 +23,75 @@ local PEAK_RADIUS = 30
 -- The hiker starts this far from the middle of the peak, on its lower
 -- slopes.
 local START_DISTANCE = 34
+-- Places the paths join besides the start and the peak, and how far apart
+-- every two places stand.
+local PLACES = 4
+local PLACE_GAP = 26
+-- The peak is the second place. Its path is a spur from the nearest place,
+-- so no path crosses the summit.
+local PEAK_PLACE = 2
 local TAU = 2 * math.pi
 
-local GROUND: SceneGroundStyle = {
-  bands = {
-    {
-      top = 3.4,
-      color = models.color(models.MEADOW),
-      cliff = models.color(models.CLIFF),
-      speckle = {
-        color = models.color(models.CLOVER),
-        share = 0.25,
-      },
-      patches = {
-        {
-          color = models.color(models.DRY),
-          share = 0.2,
-          size = 8,
+-- The ground's look: height bands with speckle, dry patches on the
+-- meadows, wobbling band edges and dirt paths from the material map.
+local function groundStyle(materialMap: ImageData): SceneGroundStyle
+  return {
+    bands = {
+      {
+        top = 3.4,
+        color = models.color(models.MEADOW),
+        cliff = models.color(models.CLIFF),
+        speckle = {
+          color = models.color(models.CLOVER),
+          share = 0.25,
+        },
+        patches = {
+          {
+            color = models.color(models.DRY),
+            share = 0.2,
+            size = 8,
+          },
         },
       },
-    },
-    {
-      top = 8.6,
-      color = models.color(models.GRASS),
-      cliff = models.color(models.CLIFF),
-      speckle = {
-        color = models.color(models.HEATH),
-        share = 0.35,
+      {
+        top = 8.6,
+        color = models.color(models.GRASS),
+        cliff = models.color(models.CLIFF),
+        speckle = {
+          color = models.color(models.HEATH),
+          share = 0.35,
+        },
+      },
+      {
+        top = 12.2,
+        color = models.color(models.ROCK),
+        cliff = models.color(models.CLIFF),
+      },
+      {
+        color = models.color(models.SNOW),
+        cliff = models.color(models.ROCK),
       },
     },
-    {
-      top = 12.2,
-      color = models.color(models.ROCK),
-      cliff = models.color(models.CLIFF),
+    cliffAngle = math.rad(52),
+    wobble = {
+      height = 0.8,
+      size = 6,
     },
-    {
-      color = models.color(models.SNOW),
-      cliff = models.color(models.ROCK),
+    -- The wobble, the patches and the speckle repeat with the map, so the
+    -- ground has no seam at its edges.
+    wrap = {
+      x = SIZE,
+      z = SIZE,
     },
-  },
-  cliffAngle = math.rad(52),
-  wobble = {
-    height = 0.8,
-    size = 6,
-  },
-  -- The wobble, the patches and the speckle repeat with the map, so the
-  -- ground has no seam at its edges.
-  wrap = {
-    x = SIZE,
-    z = SIZE,
-  },
-}
+    materials = {
+      {
+        color = models.color(models.PATH),
+        rim = models.color(models.PATH_RIM),
+      },
+    },
+    materialMap = materialMap,
+  }
+end
 
 export type Chunk = {
   model: SceneModelInstance,
@@ -98,6 +117,11 @@ export type Planet = {
   rocks: number,
   -- Hidden colliders placed again past an edge.
   copies: number,
+  -- The places the paths join, the start first and the peak second, the
+  -- routes between them and how much of the ground they cover.
+  places: { Paths.Place },
+  routes: { Paths.Route },
+  paths: Paths.Cover,
   material: SceneDaylightMaterial,
   colors: lowpoly.Palette,
 }
@@ -240,6 +264,10 @@ local function plant(planet: Planet, builders: { lowpoly.Builder }, random: Rand
     local roll = random:random()
     local seed = random:random(1, 100000)
     local grove = loop(x, z, 12, planet.seed + 5) > 0.56
+    local clear = Paths.coverAt(planet.paths, x, z) == 0
+    if not clear then
+      continue
+    end
     if grove and steep < 0.35 and y < 8.2 and roll < 0.7 and open(props, x, z, 2.4) then
       local size = 0.7 + random:random() * 0.5
       local base = point(x, y - 0.1, z)
@@ -293,6 +321,42 @@ local function shiftFor(x: number): number
   return wrap(x) - x
 end
 
+-- The places the paths join: the start, the peak, and a few spots on gentle
+-- ground below the rocks, each well apart from the others across the
+-- edges.
+local function choosePlaces(planet: Planet, random: RandomGenerator): { Paths.Place }
+  local places: { Paths.Place } = {
+    {
+      x = planet.start.x,
+      z = planet.start.z,
+    },
+    {
+      x = planet.peak.x,
+      z = planet.peak.z,
+    },
+  }
+  for _ = 1, 400 do
+    if #places >= PLACES + 2 then
+      break
+    end
+    local x, z = random:random() * SIZE, random:random() * SIZE
+    local apart = height(planet, x, z) < 8 and grade(planet, x, z) < 0.3
+    for _, place in ipairs(places) do
+      local dx, dz = across(place.x, x), across(place.z, z)
+      if dx * dx + dz * dz < PLACE_GAP * PLACE_GAP then
+        apart = false
+      end
+    end
+    if apart then
+      table.insert(places, {
+        x = x,
+        z = z,
+      })
+    end
+  end
+  return places
+end
+
 local function create(seed: number): Planet
   local world = Scene3D.world({
     lighting = "daylight",
@@ -330,6 +394,13 @@ local function create(seed: number): Planet
     trees = 0,
     rocks = 0,
     copies = 0,
+    -- Filled in below, once the ground is in place.
+    places = {},
+    routes = {},
+    paths = {
+      pixels = 1,
+      values = { 0 },
+    },
     material = {
       ramp = Scene3D.lightRamp(),
     },
@@ -337,6 +408,13 @@ local function create(seed: number): Planet
   }
   planet.peak = point(peak.x, height(planet, peak.x, peak.z), peak.z)
   planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
+  planet.places = choosePlaces(planet, random)
+  planet.routes = Paths.connect(SIZE, function(x: number, z: number): number
+    return height(planet, x, z)
+  end, planet.places, PEAK_PLACE)
+  planet.paths = Paths.cover(SIZE, planet.routes)
+  local materialMap = Paths.image(planet.paths, MARGIN)
+  local style = groundStyle(materialMap)
   world:addTerrain(field, nil, {
     visible = false,
     layer = "ground",
@@ -350,7 +428,7 @@ local function create(seed: number): Planet
   for row = 0, per - 1 do
     for column = 0, per - 1 do
       local minX, minZ = column * CHUNK, row * CHUNK
-      local ground = Scene3D.groundMesh(field, GROUND, {
+      local ground = Scene3D.groundMesh(field, style, {
         minX = minX,
         minZ = minZ,
         maxX = minX + CHUNK,
@@ -386,6 +464,8 @@ local function create(seed: number): Planet
       })
     end
   end
+  -- Each chunk made its own image from the material map.
+  materialMap:release()
   return planet
 end
 

@@ -3,8 +3,10 @@
 -- the west side, on the ground, with the camera and the drawn ground
 -- following without a jump. verify() also checks that the heights and the
 -- collider repeat across the edges, that the peak is the highest ground,
--- and that a seed always builds the same planet.
+-- that paths join the places along gentle steps with no tree on them, and
+-- that a seed always builds the same planet.
 local Hiker = require("hiker")
+local Paths = require("paths")
 local Planet = require("planet")
 
 local START, STOP = 10, 110
@@ -185,12 +187,68 @@ local function verifyPeak(planet)
   assert(highest > 10, "the peak rises above the hills")
 end
 
+-- Paths join the start and the places along steps between neighboring
+-- cells, none steeper than a path takes. Their material map repeats with
+-- the map past each edge, and no tree stands on them.
+local function verifyPaths(planet)
+  local size = planet.size
+  assert(#planet.places >= 4, "the generator found places for paths to join")
+  assert(#planet.routes >= #planet.places - 2, "paths join the places the ground allows")
+  local onPath = {
+    mask = {
+      trees = true,
+    },
+  }
+  for _, points in ipairs(planet.routes) do
+    for index = 2, #points do
+      local a, b = points[index - 1], points[index]
+      local dx, dz = math.abs(b[1] - a[1]), math.abs(b[2] - a[2])
+      assert(dx <= 1 and dz <= 1 and dx + dz > 0, "a path steps between neighboring cells")
+      local rise = math.abs(Planet.height(planet, b[1], b[2]) - Planet.height(planet, a[1], a[2]))
+      assert(rise <= Paths.MAX_RISE, "a path takes no step steeper than its limit")
+    end
+    for _, at in ipairs(points) do
+      local x, z = at[1] % size, at[2] % size
+      local center = {
+        x = x,
+        y = Planet.height(planet, x, z) + 1,
+        z = z,
+      }
+      assert(#planet.world:overlapSphere(center, 0.5, onPath) == 0, "no tree stands on a path")
+    end
+  end
+  local start = planet.start
+  assert(Paths.coverAt(planet.paths, start.x, start.z) > 0.5, "a path leaves the start")
+  -- The map's margin past each edge has the pixels from inside the other.
+  local image = Paths.image(planet.paths, Planet.MARGIN)
+  local margin = Planet.MARGIN * Paths.RESOLUTION
+  local pixels = planet.paths.pixels
+  local painted = 0
+  for row = 0, image:getHeight() - 1 do
+    for column = 0, margin - 1 do
+      local inside = image:getPixel(column + pixels, row)
+      assert(image:getPixel(column, row) == inside, "the west margin repeats the east side")
+      assert(image:getPixel(row, column) == image:getPixel(row, column + pixels))
+    end
+  end
+  for row = 0, image:getHeight() - 1 do
+    for column = 0, image:getWidth() - 1 do
+      if image:getPixel(column, row) > 0.5 then
+        painted = painted + 1
+      end
+    end
+  end
+  image:release()
+  assert(painted > 100, "the paths cover some ground")
+end
+
 local function verifySeed(planet)
   local started = os.clock()
   local again = Planet.create(planet.seed)
   local seconds = os.clock() - started
   assert(again.trees == planet.trees and again.rocks == planet.rocks, "a seed plants the same")
   assert(again.peak.x == planet.peak.x and again.peak.z == planet.peak.z)
+  assert(#again.routes == #planet.routes, "a seed lays the same paths")
   Planet.release(again)
   print(("TUA_PLANET_BUILD\t%.3f"):format(seconds))
 end
@@ -200,6 +258,7 @@ local function verify()
   verifyCrossing(running)
   verifyRepeats(running.planet)
   verifyPeak(running.planet)
+  verifyPaths(running.planet)
   verifySeed(running.planet)
 end
 

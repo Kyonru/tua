@@ -1,0 +1,184 @@
+-- Paths between the planet's places. Each path follows the gentlest way over
+-- the ground, found with Grid's A* search on whole-unit cells, and draws as
+-- a dirt material through the ground's material map. The map wraps, so a
+-- path may cross an edge, and its pixels repeat with the map.
+
+-- Material map pixels a unit. The noise along material edges repeats every
+-- 64 pixels, 32 units, which fits the 96-unit map three times.
+local RESOLUTION = 2
+-- Half a path's width, in world units, and how far its coverage fades on
+-- each side of that line, so the map's pixels blend into a smooth edge.
+local HALF_WIDTH = 0.8
+local SOFTNESS = 0.6
+-- The steepest step between neighboring cells a path takes, in world
+-- units, and how much each unit of rise adds to a step's cost.
+local MAX_RISE = 0.7
+local RISE_COST = 5
+
+export type Place = {
+  x: number,
+  z: number,
+}
+
+-- A route through cell centers, in world units. Its points can lie past the
+-- map's edges, a map width from where they wrap to.
+export type Route = { { number } }
+
+export type Cover = {
+  -- Pixels across the map, which repeats after this many in both directions.
+  pixels: number,
+  values: { number },
+}
+
+-- The shortest signed distance from a to b along an axis that wraps every
+-- `size` units.
+local function across(size: number, a: number, b: number): number
+  return (b - a + size / 2) % size - size / 2
+end
+
+-- The gentlest route from one place to the nearest copy of another, or nil
+-- if steps too steep cut them apart. `height(x, z)` reads the ground,
+-- wrapping any point into the map.
+local function route(
+  search: GridSearch,
+  size: number,
+  height: (x: number, z: number) -> number,
+  from: Place,
+  to: Place
+): Route?
+  local startX, startZ = math.floor(from.x), math.floor(from.z)
+  local goalX = math.floor(from.x + across(size, from.x, to.x))
+  local goalZ = math.floor(from.z + across(size, from.z, to.z))
+  local reach = size * 0.75
+  local function enter(x: number, z: number, fromX: number, fromZ: number): number?
+    if math.abs(x - startX) > reach or math.abs(z - startZ) > reach then
+      return nil
+    end
+    local rise = math.abs(height(x + 0.5, z + 0.5) - height(fromX + 0.5, fromZ + 0.5))
+    if rise > MAX_RISE then
+      return nil
+    end
+    return 1 + RISE_COST * rise
+  end
+  if not search:find(startX, startZ, goalX, goalZ, math.huge, enter) then
+    return nil
+  end
+  local points: Route = {}
+  search:path(goalX, goalZ, function(x: number, z: number)
+    table.insert(points, { x + 0.5, z + 0.5 })
+  end)
+  return points
+end
+
+-- Join every place to the network along the shortest links first, as a
+-- spanning tree by distance across the edges, and route each link. The
+-- place at `last`, such as a summit, joins after all the others, from the
+-- nearest of them, so no path runs through it.
+local function connect(
+  size: number,
+  height: (x: number, z: number) -> number,
+  places: { Place },
+  last: number?
+): { Route }
+  local search = Grid.search({
+    diagonals = true,
+  })
+  local joined: { [number]: boolean } = {
+    [1] = true,
+  }
+  local routes: { Route } = {}
+  for left = #places - 1, 1, -1 do
+    local best, bestFrom, bestTo = math.huge, 0, 0
+    for i, a in ipairs(places) do
+      if joined[i] then
+        for j, b in ipairs(places) do
+          if not joined[j] and (j ~= last or left == 1) then
+            local dx, dz = across(size, a.x, b.x), across(size, a.z, b.z)
+            local distance = dx * dx + dz * dz
+            if distance < best then
+              best, bestFrom, bestTo = distance, i, j
+            end
+          end
+        end
+      end
+    end
+    joined[bestTo] = true
+    local found = route(search, size, height, places[bestFrom], places[bestTo])
+    if found then
+      table.insert(routes, found)
+    end
+  end
+  return routes
+end
+
+-- How much of each map pixel the routes cover, from 0 to 1, over one copy
+-- of the map.
+local function cover(size: number, routes: { Route }): Cover
+  local pixels = size * RESOLUTION
+  local values: { number } = {}
+  for index = 1, pixels * pixels do
+    values[index] = 0
+  end
+  local reach = HALF_WIDTH + SOFTNESS
+  for _, points in ipairs(routes) do
+    for index = 2, #points do
+      local ax, az = points[index - 1][1], points[index - 1][2]
+      local bx, bz = points[index][1], points[index][2]
+      local dx, dz = bx - ax, bz - az
+      local length2 = math.max(1e-9, dx * dx + dz * dz)
+      local left = math.floor((math.min(ax, bx) - reach) * RESOLUTION)
+      local right = math.ceil((math.max(ax, bx) + reach) * RESOLUTION)
+      local top = math.floor((math.min(az, bz) - reach) * RESOLUTION)
+      local bottom = math.ceil((math.max(az, bz) + reach) * RESOLUTION)
+      for pz = top, bottom do
+        for px = left, right do
+          local x, z = (px + 0.5) / RESOLUTION, (pz + 0.5) / RESOLUTION
+          local t = math.max(0, math.min(1, ((x - ax) * dx + (z - az) * dz) / length2))
+          local ex, ez = x - (ax + dx * t), z - (az + dz * t)
+          local distance = math.sqrt(ex * ex + ez * ez)
+          local value = math.max(0, math.min(1, 0.5 + (HALF_WIDTH - distance) / SOFTNESS))
+          local at = (pz % pixels) * pixels + (px % pixels) + 1
+          if value > values[at] then
+            values[at] = value
+          end
+        end
+      end
+    end
+  end
+  return {
+    pixels = pixels,
+    values = values,
+  }
+end
+
+-- The cover at a world point, wrapping it into the map.
+local function coverAt(paths: Cover, x: number, z: number): number
+  local px = math.floor(x * RESOLUTION) % paths.pixels
+  local pz = math.floor(z * RESOLUTION) % paths.pixels
+  return paths.values[pz * paths.pixels + px + 1]
+end
+
+-- The material map for a field that starts `margin` units before the map
+-- and reaches as far past it: material 1, in red, where the paths cover.
+local function image(paths: Cover, margin: number): ImageData
+  local offset = margin * RESOLUTION
+  local width = paths.pixels + 2 * offset
+  local data = love.image.newImageData(width, width)
+  for row = 0, width - 1 do
+    for column = 0, width - 1 do
+      local px = (column - offset) % paths.pixels
+      local pz = (row - offset) % paths.pixels
+      data:setPixel(column, row, paths.values[pz * paths.pixels + px + 1], 0, 0, 1)
+    end
+  end
+  return data
+end
+
+return {
+  RESOLUTION = RESOLUTION,
+  MAX_RISE = MAX_RISE,
+  connect = connect,
+  cover = cover,
+  coverAt = coverAt,
+  image = image,
+}

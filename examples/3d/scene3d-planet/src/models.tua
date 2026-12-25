@@ -22,6 +22,8 @@ local DARK = 14
 local SHADE = 15
 local CLOVER = 16
 local DRY = 17
+local PATH = 18
+local PATH_RIM = 19
 
 local COLORS = {
   { 0.62, 0.83, 0.45 },
@@ -41,6 +43,8 @@ local COLORS = {
   { 0.3, 0.3, 0.4 },
   { 0.56, 0.79, 0.42 },
   { 0.74, 0.80, 0.47 },
+  { 0.86, 0.75, 0.56 },
+  { 0.68, 0.55, 0.40 },
 }
 
 -- A palette swatch's color, for the ground's bands.
@@ -137,6 +141,8 @@ return {
   SNOW = SNOW,
   CLOVER = CLOVER,
   DRY = DRY,
+  PATH = PATH,
+  PATH_RIM = PATH_RIM,
   color = color,
   palette = palette,
   pine = pine,

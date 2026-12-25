@@ -7,7 +7,8 @@ icon: lucide/globe
 **Status: phases 1 to 6 are done on the Mac and wait for a run on the
 handheld. Phase 7, a generated small planet, is under way: the planet
 example walks across its wrapping map on the Mac, its ground repeats
-without a seam, and generated paths are next.**
+without a seam, and paths join its places. The level design rules are
+next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -497,8 +498,14 @@ Work:
   without a seam at its edges: `wrap` in the ground style repeats wobble,
   patches and speckle. Textures and material edge noise keep their own
   repeat, so their sizes must fit the wrap.
-- [ ] Generated paths between points of interest, drawn into the material
-  map.
+- [x] Generated paths between points of interest, drawn into the material
+  map. The places are the start, the peak and spots on gentle ground well
+  apart. A spanning tree by distance joins them, the peak last, so its path
+  is a spur and none crosses the summit. Each link follows the gentlest
+  route found with `Grid`'s A\* search on whole-unit cells, its cost
+  reading wrapped heights, and draws into the material map at two pixels a
+  unit, so the material edge noise repeats with the map. Trees keep off
+  the paths.
 - [ ] The level design rules above, one at a time, each with a replay or
   a check on the generator.
 - [ ] A sea and shores on the planet.
