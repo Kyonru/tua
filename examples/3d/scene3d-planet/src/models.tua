@@ -1,6 +1,6 @@
--- The planet's palette and the low-poly models built from it: trees, rocks
--- and the hiker with its glider and shadow disc. The shapes follow the
--- island example's.
+-- The planet's palette and the low-poly models built from it: trees, rocks,
+-- the hiker with its glider and shadow disc, and a pair of climbing gloves.
+-- The shapes follow the island example's.
 local lowpoly = require("lowpoly")
 
 local point = lowpoly.point
@@ -116,6 +116,35 @@ local function glider(mesh: lowpoly.Builder)
   lowpoly.box(mesh, point(0, -0.5, 0), point(0.05, 1.1, 0.05), TRUNK)
 end
 
+-- Two red mittens with white cuffs, side by side with their thumbs
+-- inward, standing on the cuffs at the origin, about 0.9 units tall: large
+-- enough to spot from the camera's distance.
+local function gloves(mesh: lowpoly.Builder)
+  local size = 1.6
+  local function part(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    depth: number,
+    color: number
+  )
+    lowpoly.box(
+      mesh,
+      point(x * size, y * size, 0),
+      point(width * size, height * size, depth * size),
+      color
+    )
+  end
+  for _, side in ipairs({ -1, 1 }) do
+    local x = side * 0.2
+    part(x, 0.06, 0.3, 0.12, 0.16, SNOW)
+    part(x, 0.3, 0.26, 0.36, 0.13, ROOF)
+    part(x, 0.52, 0.2, 0.08, 0.11, ROOF)
+    part(x - side * 0.16, 0.26, 0.08, 0.18, 0.1, ROOF)
+  end
+end
+
 local function disc(mesh: lowpoly.Builder)
   local sides = 10
   local center = point(0, 0, 0)
@@ -150,5 +179,6 @@ return {
   rock = rock,
   figure = figure,
   glider = glider,
+  gloves = gloves,
   disc = disc,
 }

@@ -7,8 +7,9 @@ icon: lucide/globe
 **Status: phases 1 to 6 are done on the Mac and wait for a run on the
 handheld. Phase 7, a generated small planet, is under way: the planet
 example walks across its wrapping map on the Mac, its ground repeats
-without a seam, paths join its places and meet at hubs, and a cliff
-rings the summit as a gate. The other level design rules are next.**
+without a seam, paths join its places and meet at hubs, a cliff rings
+the summit as a gate, and climbing gloves past the first hub open it.
+Landmarks and a sea are next.**
 This plan follows the
 [terrain plan](terrain.md), which shapes the ground from a height map and
 paints exceptions in LDtk. This one chooses what covers the ground by rules,
@@ -511,7 +512,7 @@ Work:
   paths end held still. Paths that share cells share the moves, so forks
   still meet.
 - [ ] The level design rules above, one at a time, each with a replay or
-  a check on the generator. The replay checks them on nine seeds, from
+  a check on the generator. The replay checks them on ten seeds, from
   layouts built without meshes, about a quarter of a second each.
   - [x] One main peak: the summit is the highest point of the ground,
     after its terraces, which can lie several units from the middle of
@@ -536,11 +537,18 @@ Work:
     get over this one. One path ends at the foot, where the climb is
     lowest within 60 degrees of the start's direction, and a steeper
     trail climbs from the top to the summit. The replay tries the gate
-    with both and checks the rule on its nine seeds. The ability itself
-    comes with the key item below.
+    with both and checks the rule on its seeds. The ability comes with
+    the key item below.
   - [ ] Caves and landmarks that draw a lost player back.
-  - [ ] Several copies of a key item near the start, where taking one
-    removes the rest.
+  - [x] Several copies of a key item near the start, where taking one
+    removes the rest: pairs of climbing gloves, worth the two pips the
+    gate needs, lie 10 units along each path that leaves the first hub
+    the paths reach from the start, but the way back, so whichever way
+    the player goes on, they soon find a pair. Each pair shows and can be
+    taken at its copy nearest the hiker. Over sixty seeds every planet
+    has two or three pairs, at most 54 route steps from the start. The
+    replay walks into a pair, checks that no pair is left and that the
+    hiker then gets up the gate, and checks the rule on its seeds.
 - [ ] A sea and shores on the planet.
 - [ ] A run on the handheld when it is connected.
 

@@ -10,8 +10,10 @@ up and round trees lower down, with open meadows between them and rocks up
 to the snow. Dirt paths join a few places along the gentlest ground and
 meet at round clearings. A sheer cliff rings the top of the peak, a gate
 the hiker cannot climb with the stamina they start with, and one path ends
-at its foot. The hiker is the island example's: it walks, jumps, glides on
-a leaf and climbs steep faces until its stamina runs out.
+at its foot. Pairs of climbing gloves lie on the paths past the first
+junction: taking a pair gives the stamina to climb the cliff, and the other
+pairs go away. The hiker is the island example's: it walks, jumps, glides
+on a leaf and climbs steep faces until its stamina runs out.
 
 ![The hiker at the end of a dirt path, at the foot of the sheer cliff that rings the planet's snowy peak, with a trail running up to the summit above the cliff](../../../docs/assets/experimental-3d/planet/planet-walk.png)
 
@@ -57,6 +59,12 @@ When using a Tua compiler built in this checkout, run
   with a jump, two pips get them over a cliff 3.2 units tall but not one
   3.6 tall, and four pips get them over this one. The foot of the gate is where the climb is lowest within 60
   degrees of the direction toward the start.
+- Pairs of climbing gloves lie 10 units along each path that leaves the
+  hub the paths reach first from the start, but the one back toward the
+  start, so whichever way the player goes on from there, they soon find a
+  pair. `src/gloves.tua` spins each pair at its copy nearest the hiker, so
+  the pairs show and can be taken across the edges. Taking any pair adds
+  two pips and takes the other pairs away: one key item in several places.
 - `src/paths.tua` joins the start, the gate's foot and up to four places
   on gentle ground with dirt paths. The place nearest the start links
   first to its three nearest places, along routes that keep apart, so its
@@ -94,15 +102,14 @@ When using a Tua compiler built in this checkout, run
 ## Limits
 
 - There is no sea yet.
-- Nothing on the planet gives the hiker the two pips that open the gate
-  yet, so the summit is out of reach in play.
+- Nothing remembers the gloves: each run starts without them.
 - Only the peak stands tall enough to show over the horizon from far away.
   From the far side of the map it can switch between its copies at the
   horizon, in the fog.
 
 The [ground materials plan](../../../docs/plans/scene3d/ground-materials.md)
-lists what comes next: level design rules such as a key item that opens
-the gate, landmarks that draw a lost player back, and a sea.
+lists what comes next: landmarks that draw a lost player back, and a
+sea.
 
 ## Test
 
@@ -111,15 +118,19 @@ across the map's east edge in stock LÖVE and opens a window. It checks that
 the hiker comes back on the west side, on the ground, that the camera stays
 behind them on every frame, and that the ground on both sides of the edge
 draws beside them. Then the hiker tries the gate at its foot: with the
-stamina they start with and a jump, they do not get up, and with two more
-pips they do. It also checks that the heights and the collider repeat
+stamina they start with and a jump, they do not get up. They walk into a
+pair of gloves, which takes every pair away and gives two more pips, and
+with those they get up. A pair also moves to its copy across an edge when
+the hiker is on the other side. It also checks that the heights and the collider repeat
 across the edges, that paths take gentle steps and draw along smooth lines
 with no tree on them, that no tree or rock stands by the cliff, and that a
-seed always builds the same planet. On nine seeds it checks the level
+seed always builds the same planet. On ten seeds it checks the level
 design rules: the peak is the highest ground and nothing far from it comes
 close; the paths and the climb up the gate join every place; at least
 three paths leave each hub's clearing; the start's path reaches a hub
 within 60 steps; the gate rings the summit and its trail, one path ends at
-its foot and one trail climbs to the summit; and the climb up the gate is
+its foot and one trail climbs to the summit; the climb up the gate is
 taller than the start's stamina reaches everywhere around it, and short
-enough for four pips at its foot.
+enough for four pips at its foot; and at least two pairs of gloves lie
+past the first hub, on different paths outside the gate, within 70 route
+steps of the start.

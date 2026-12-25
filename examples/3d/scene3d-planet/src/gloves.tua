@@ -1,0 +1,126 @@
+-- Pairs of climbing gloves on the paths past the first hub. Taking any
+-- pair adds PIPS pips of climbing stamina and takes the other pairs away,
+-- so the player finds the gloves whichever way they go on. Each pair
+-- spins and bobs at its copy nearest the hiker, so it shows and can be
+-- taken across the map's edges, casts no shadow, and a sensor sphere at
+-- the hiker's chest takes it.
+local PIPS = 2
+-- How high the middle of a pair floats above the ground.
+local FLOAT = 0.4
+
+export type Pair = {
+  model: SceneModelInstance,
+  sensor: ScenePrimitiveInstance,
+  spot: ScenePoint,
+  -- How far the pair draws from its spot, in whole map widths, toward
+  -- the hiker.
+  shiftX: number,
+  shiftZ: number,
+}
+
+export type Gloves = {
+  world: SceneWorld,
+  -- The map's width, which the pairs repeat after.
+  size: number,
+  pairs: { Pair },
+  taken: boolean,
+  reach: SceneSphereMonitor,
+  clock: number,
+}
+
+local function point(x: number, y: number, z: number): ScenePoint
+  return {
+    x = x,
+    y = y,
+    z = z,
+  }
+end
+
+-- Place a pair at each spot, given as a point on the ground.
+local function create(
+  world: SceneWorld,
+  asset: SceneModelAsset,
+  spots: { ScenePoint },
+  size: number
+): Gloves
+  local pairs: { Pair } = {}
+  for _, ground in ipairs(spots) do
+    local spot = point(ground.x, ground.y + FLOAT, ground.z)
+    table.insert(pairs, {
+      model = world:addModel(asset, { position = spot }),
+      sensor = world:addBox({
+        center = spot,
+        size = point(1, 1.2, 1),
+        visible = false,
+        sensor = true,
+        layer = "pickups",
+      }),
+      spot = spot,
+      shiftX = 0,
+      shiftZ = 0,
+    })
+  end
+  return {
+    world = world,
+    size = size,
+    pairs = pairs,
+    taken = false,
+    reach = world:monitorSphere(0.7, {
+      sensors = "only",
+      mask = {
+        pickups = true,
+      },
+    }),
+    clock = 0,
+  }
+end
+
+-- Move each pair to its copy nearest the hiker's chest, spin it, and take
+-- the gloves if the hiker reaches a pair. Returns how many stamina pips
+-- the gloves give in this update: PIPS when taken, otherwise none.
+local function update(gloves: Gloves, chest: ScenePoint, dt: number): number
+  if gloves.taken then
+    return 0
+  end
+  gloves.clock = gloves.clock + dt
+  local size = gloves.size
+  for index, pair in ipairs(gloves.pairs) do
+    local spot = pair.spot
+    local shiftX = size * math.floor((chest.x - spot.x) / size + 0.5)
+    local shiftZ = size * math.floor((chest.z - spot.z) / size + 0.5)
+    if shiftX ~= pair.shiftX or shiftZ ~= pair.shiftZ then
+      pair.shiftX, pair.shiftZ = shiftX, shiftZ
+      pair.sensor:setTransform({ center = point(spot.x + shiftX, spot.y, spot.z + shiftZ) })
+    end
+    local phase = gloves.clock * 2 + index
+    pair.model:setTransform({
+      position = point(spot.x + shiftX, spot.y + math.sin(phase) * 0.1, spot.z + shiftZ),
+      yaw = gloves.clock * 1.6 + index,
+    })
+  end
+  local entered = gloves.reach:update(chest)
+  local reached = false
+  for _, handle in ipairs(entered) do
+    for _, pair in ipairs(gloves.pairs) do
+      if handle == pair.sensor then
+        reached = true
+      end
+    end
+  end
+  if not reached then
+    return 0
+  end
+  for _, pair in ipairs(gloves.pairs) do
+    gloves.world:remove(pair.model)
+    gloves.world:remove(pair.sensor)
+  end
+  gloves.pairs = {}
+  gloves.taken = true
+  return PIPS
+end
+
+return {
+  PIPS = PIPS,
+  create = create,
+  update = update,
+}

@@ -241,7 +241,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   main peak, its groves and the smooth dirt paths that join its places
   along the gentlest ground and meet at clearings, a hub near the start
   among them. A sheer cliff rings the summit as a gate that the hiker's
-  starting stamina cannot climb, and one path ends at its foot.
+  starting stamina cannot climb, and one path ends at its foot. Pairs of
+  climbing gloves past the first junction give the stamina to climb it,
+  and taking one pair takes the others away.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

@@ -67,6 +67,13 @@ export type Network = {
   search: GridSearch,
 }
 
+-- A point on a drawn path, and the route cell it was smoothed from.
+export type Way = {
+  x: number,
+  z: number,
+  cell: { number },
+}
+
 export type Cover = {
   -- Pixels across the map, which repeats after this many in both directions.
   pixels: number,
@@ -481,6 +488,98 @@ local function leaving(paths: Cover, place: Place, radius: number): number
   return count
 end
 
+-- The key of the cell a point lies in, wrapped into the map.
+local function cellAt(size: number, x: number, z: number): number
+  return (math.floor(z) % size) * size + math.floor(x) % size
+end
+
+-- How many route steps the paths take from a place to each cell they
+-- reach, by cellAt's key. A place off the paths reaches nothing.
+local function walks(size: number, links: { Link }, from: Place): { [number]: number }
+  local neighbors: { [number]: { [number]: boolean } } = {}
+  for _, link in ipairs(links) do
+    local route = link.route
+    for index = 2, #route do
+      local a = cellAt(size, route[index - 1][1], route[index - 1][2])
+      local b = cellAt(size, route[index][1], route[index][2])
+      neighbors[a] = neighbors[a] or {}
+      neighbors[b] = neighbors[b] or {}
+      neighbors[a][b] = true
+      neighbors[b][a] = true
+    end
+  end
+  local first = cellAt(size, from.x, from.z)
+  local steps: { [number]: number } = {
+    [first] = 0,
+  }
+  local queue, head = { first }, 1
+  while head <= #queue do
+    local at = queue[head]
+    head = head + 1
+    for beside in pairs(neighbors[at] or {}) do
+      if steps[beside] == nil then
+        steps[beside] = steps[at] + 1
+        table.insert(queue, beside)
+      end
+    end
+  end
+  return steps
+end
+
+-- The points `distance` units along the drawn paths from a hub, one for
+-- each way the paths leave it. Lines along the same path, closer than
+-- `apart` units at that distance, give one point. A way that ends sooner
+-- gives none.
+local function branches(
+  size: number,
+  links: { Link },
+  hub: Place,
+  distance: number,
+  apart: number
+): { Way }
+  local found: { Way } = {}
+  local function add(line: Route, route: Route, index: number)
+    local x, z = line[index][1] % size, line[index][2] % size
+    for _, other in ipairs(found) do
+      local dx, dz = across(size, other.x, x), across(size, other.z, z)
+      if dx * dx + dz * dz < apart * apart then
+        return
+      end
+    end
+    table.insert(found, {
+      x = x,
+      z = z,
+      cell = route[index],
+    })
+  end
+  for _, link in ipairs(links) do
+    local line = link.line
+    -- The line's point nearest the hub; a line that passes outside the
+    -- hub's clearing does not go through it.
+    local nearest, best = 1, math.huge
+    for index, at in ipairs(line) do
+      local dx, dz = across(size, hub.x, at[1]), across(size, hub.z, at[2])
+      if dx * dx + dz * dz < best then
+        nearest, best = index, dx * dx + dz * dz
+      end
+    end
+    if best <= CLEARING * CLEARING then
+      for _, step in ipairs({ -1, 1 }) do
+        local walked, index = 0, nearest
+        while walked < distance and line[index + step] do
+          local a, b = line[index], line[index + step]
+          walked = walked + math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+          index = index + step
+        end
+        if walked >= distance then
+          add(line, link.route, index)
+        end
+      end
+    end
+  end
+  return found
+end
+
 type Junction = {
   -- The first cell found, and the others, as offsets from it across the
   -- edges.
@@ -609,5 +708,8 @@ return {
   clearings = clearings,
   coverAt = coverAt,
   leaving = leaving,
+  cellAt = cellAt,
+  walks = walks,
+  branches = branches,
   image = image,
 }

@@ -1,7 +1,9 @@
 -- Walk around a small generated planet. The map wraps on both axes, and the
 -- camera bends the ground down with the square of the distance from the
 -- hiker, so the world falls away on every side like a small planet. A seed
--- builds the hills, the main peak, the trees and the rocks.
+-- builds the hills, the main peak and its cliff, the trees, the rocks and
+-- the paths, and says where the climbing gloves lie.
+local Gloves = require("gloves")
 local Hiker = require("hiker")
 local Planet = require("planet")
 local lowpoly = require("lowpoly")
@@ -14,6 +16,8 @@ local SEED = 7
 -- peak stands tall enough to show over the horizon from far away.
 local CURVE_RADIUS = 80
 local TURN_SPEED = 1.8
+-- Seconds the notice for the gloves stays up.
+local NOTICE_TIME = 4
 
 local planet = Planet.create(SEED)
 local camera = Scene3D.camera({ projection = "perspective", fovY = math.rad(32) })
@@ -45,6 +49,22 @@ local hikerAssets: Hiker.Assets = {
   glider = model(leaf, true),
 }
 local hiker = Hiker.create(planet.world, hikerAssets, planet.start, planet.startYaw)
+
+-- Pairs of climbing gloves past the first hub: any pair gives the stamina
+-- to climb the cliff around the summit.
+local pair = lowpoly.builder(planet.colors)
+models.gloves(pair)
+local glovesAt: { ScenePoint } = {}
+for _, way in ipairs(planet.gloves) do
+  table.insert(glovesAt, {
+    x = way.x,
+    y = Planet.height(planet, way.x, way.z),
+    z = way.z,
+  })
+end
+local gloves = Gloves.create(planet.world, model(pair, false), glovesAt, planet.size)
+-- Seconds left to show that the hiker took the gloves.
+local notice = 0
 
 -- The camera stands behind the hiker, facing the peak.
 local orbit = {
@@ -195,6 +215,14 @@ function love.update(dt: number)
   end
 
   local chest = Hiker.chest(hiker)
+  local pips = Gloves.update(gloves, chest, dt)
+  for _ = 1, pips do
+    Hiker.addStamina(hiker)
+  end
+  if pips > 0 then
+    notice = NOTICE_TIME
+  end
+  notice = math.max(0, notice - dt)
   local follow = 1 - math.exp(-6 * dt)
   local target = view.target
   view.target = {
@@ -241,6 +269,10 @@ function love.draw()
   )
   local fps = ("%d fps"):format(love.timer.getFPS())
   panel(fps, width - font:getWidth(fps) - 32, 12)
+  if notice > 0 then
+    local found = ("Climbing gloves · %d stamina pips"):format(hiker.staminaMax)
+    panel(found, (width - font:getWidth(found) - 20) / 2, 56)
+  end
   local hints = "Arrows walk · Space jump/glide · Q E turn · Esc quit"
   panel(hints, (width - font:getWidth(hints) - 20) / 2, height - font:getHeight() - 24)
 end
@@ -253,6 +285,7 @@ end
 return {
   planet = planet,
   hiker = hiker,
+  gloves = gloves,
   orbit = orbit,
   view = view,
   camera = camera,

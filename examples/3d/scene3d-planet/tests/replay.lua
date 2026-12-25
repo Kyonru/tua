@@ -2,11 +2,14 @@
 -- ground just before it, walk east, and check that the hiker comes back on
 -- the west side, on the ground, with the camera and the drawn ground
 -- following without a jump. Then try the cliff around the peak at its
--- foot: the start's stamina, even with a jump, does not get the hiker up,
--- and two more pips do. verify() also checks that the heights and the
+-- foot: the start's stamina, even with a jump, does not get the hiker up.
+-- Walk into a pair of climbing gloves past the first hub, which takes
+-- every pair away and gives two more pips, and try again: now the hiker
+-- gets up. verify() also checks that the heights and the
 -- collider repeat across the edges, that paths join the places along
 -- gentle steps with no tree on them, that the generator's level design
 -- rules hold on many seeds, and that a seed always builds the same planet.
+local Gloves = require("gloves")
 local Hiker = require("hiker")
 local Paths = require("paths")
 local Planet = require("planet")
@@ -14,9 +17,10 @@ local Planet = require("planet")
 local START, STOP = 10, 110
 -- The frame the crossing is checked at, once the hiker has stopped.
 local SETTLED = 115
--- The frames of the two tries at the gate: with the start's stamina and a
--- jump, and with two more pips. The replay ends at GATE_END.
-local GATE_TRY, GATE_GEAR, GATE_END = 120, 460, 800
+-- The frames of the first try at the gate, with the start's stamina and a
+-- jump, the walk to a pair of gloves, and the try with the gloves. The
+-- replay ends at GATE_END.
+local GATE_TRY, GLOVES_WALK, GATE_GEAR, GATE_END = 120, 460, 560, 900
 -- How tall a climb up the gate can be, as Planet.climbAt measures it. Over
 -- sixty seeds the climbs measure 4.8 to 5.1. At the lowest of them the
 -- start's two pips with the best jump got the hiker 4.3 units above the
@@ -26,10 +30,13 @@ local GATE_TRY, GATE_GEAR, GATE_END = 120, 460, 800
 local GATE_BLOCKS = 4.6
 local GATE_OPENS = 5.3
 -- The seeds whose layouts the level design rules are checked on. Seed 107
--- lays its paths twice: the first time they meet nowhere.
-local RULE_SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 107 }
--- The most route steps from the start to the first hub.
+-- lays its paths twice: the first time they meet nowhere. On seed 11 a
+-- path passes 1.4 units from the first hub's middle and still leaves it.
+local RULE_SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 107 }
+-- The most route steps from the start to the first hub, and to a pair of
+-- gloves.
 local HUB_WALK = 60
+local GLOVES_STEPS = 70
 -- How much lower all ground far from the peak lies than its top.
 local LONE_PEAK = 4
 -- The most a path's drawn line turns from one step to the next on average,
@@ -96,29 +103,31 @@ local records = {}
 -- ground inside the gate during the first try at it.
 local crossed
 local climbedEarly = false
+-- Where the pairs of gloves were, and whether a pair moved to its copy
+-- nearest a point across an edge.
+local glovesAt = {}
+local wrapped = false
 
 local function chunkAt(planet, x, z)
   local per = planet.size / Planet.CHUNK
   return planet.chunks[math.floor(z / Planet.CHUNK) * per + math.floor(x / Planet.CHUNK) + 1]
 end
 
--- Stand the hiker at the gate's foot, rested, with the camera behind them,
--- so up walks toward the cliff.
-local function standAtFoot(running)
+-- Stand the hiker at a point, rested, with the camera behind them, so up
+-- walks toward another point.
+local function standAt(running, x, z, toward)
   local planet, hiker = running.planet, running.hiker
-  local gate = planet.gate
-  local foot, top = planet.places[gate.foot], planet.places[gate.top]
   local feet = {
-    x = foot.x,
-    y = Planet.height(planet, foot.x, foot.z) + 0.05,
-    z = foot.z,
+    x = x,
+    y = Planet.height(planet, x, z) + 0.05,
+    z = z,
   }
   -- On a slope the hiker's capsule reaches into the ground, so lift them
   -- until they fit and let them drop.
   local lifted = 0
   while not hiker.body:place(feet, Hiker.FILTER) do
     lifted = lifted + 1
-    assert(lifted <= 20, "the hiker fits at the gate's foot")
+    assert(lifted <= 20, "the hiker fits where the replay stands them")
     feet.y = feet.y + 0.05
   end
   hiker.feet = hiker.body:shape().feet
@@ -131,10 +140,50 @@ local function standAtFoot(running)
   hiker.wall = nil
   hiker.tired = false
   hiker.stamina = hiker.staminaMax
-  local towardX = Planet.across(foot.x, top.x)
-  local towardZ = Planet.across(foot.z, top.z)
+  local towardX = Planet.across(x, toward.x)
+  local towardZ = Planet.across(z, toward.z)
   running.orbit.yaw = math.atan2(-towardX, -towardZ)
   running.view.target = Hiker.chest(hiker)
+end
+
+-- Stand the hiker at the gate's foot, facing the cliff.
+local function standAtFoot(running)
+  local planet = running.planet
+  local gate = planet.gate
+  local foot = planet.places[gate.foot]
+  standAt(running, foot.x, foot.z, planet.places[gate.top])
+end
+
+-- Stand the hiker on the path a few steps before a pair of gloves, facing
+-- it.
+local function standBeforeGloves(running, pair)
+  local spot = pair.spot
+  local nearest, best = nil, math.huge
+  for _, link in ipairs(running.planet.links) do
+    for index = 5, #link.line do
+      local at = link.line[index]
+      local dx, dz = Planet.across(spot.x, at[1]), Planet.across(spot.z, at[2])
+      if dx * dx + dz * dz < best then
+        nearest, best = link.line[index - 4], dx * dx + dz * dz
+      end
+    end
+  end
+  local size = running.planet.size
+  standAt(running, nearest[1] % size, nearest[2] % size, spot)
+end
+
+-- Ask the gloves to follow a point a few units across the map's west edge
+-- from the first pair: that pair should move to its copy a map width west.
+local function checkWrap(running)
+  local gloves, size = running.gloves, running.planet.size
+  local pair = gloves.pairs[1]
+  local spot = pair.spot
+  local pips = Gloves.update(gloves, {
+    x = spot.x - size + 3,
+    y = spot.y,
+    z = spot.z,
+  }, 0)
+  wrapped = pips == 0 and pair.shiftX == -size and pair.shiftZ == 0
 end
 
 -- Where the hiker is, and whether they stand inside the gate, past the
@@ -155,23 +204,27 @@ end
 
 local function climbGate(context, running)
   local frame = context.frame
-  if frame > GATE_TRY and frame < GATE_GEAR and where(running).up then
+  if frame > GATE_TRY and frame < GLOVES_WALK and where(running).up then
     climbedEarly = true
   end
-  if frame == GATE_TRY or frame == GATE_GEAR then
-    if frame == GATE_GEAR then
-      Hiker.addStamina(running.hiker)
-      Hiker.addStamina(running.hiker)
+  if frame == 2 then
+    for _, pair in ipairs(running.gloves.pairs) do
+      table.insert(glovesAt, pair.spot)
     end
+  elseif frame == GATE_TRY or frame == GATE_GEAR then
     standAtFoot(running)
-  elseif frame == GATE_TRY + 5 or frame == GATE_GEAR + 5 then
+  elseif frame == GLOVES_WALK - 1 then
+    checkWrap(running)
+  elseif frame == GLOVES_WALK then
+    standBeforeGloves(running, running.gloves.pairs[1])
+  elseif frame == GATE_TRY + 5 or frame == GLOVES_WALK + 5 or frame == GATE_GEAR + 5 then
     context.key("up", true)
   elseif frame == GATE_TRY + 15 then
     -- A jump as the hiker nears the cliff, which reaches highest.
     context.key("space", true)
   elseif frame == GATE_TRY + 17 then
     context.key("space", false)
-  elseif frame == GATE_GEAR - 1 or frame == GATE_END - 5 then
+  elseif frame == GLOVES_WALK - 2 or frame == GATE_GEAR - 1 or frame == GATE_END - 5 then
     context.key("up", false)
   end
 end
@@ -396,6 +449,33 @@ local function verifyHubs(layout)
   assert(walk ~= nil and walk <= HUB_WALK, "the start's path soon reaches a hub")
 end
 
+-- Several copies of a key item near the start, where taking one removes
+-- the rest: pairs of climbing gloves lie past the hub the paths reach
+-- first from the start, on different paths, each a short walk from the
+-- start and outside the gate.
+local function verifyGloves(layout)
+  local size = layout.size
+  local steps = Paths.walks(size, layout.links, layout.start)
+  local hubSteps = math.huge
+  for _, hub in ipairs(layout.hubs) do
+    hubSteps = math.min(hubSteps, steps[Paths.cellAt(size, hub.x, hub.z)] or math.huge)
+  end
+  assert(#layout.gloves >= 2, "at least two pairs of gloves lie near the start")
+  for index, pair in ipairs(layout.gloves) do
+    local walk = steps[Paths.cellAt(size, pair.cell[1], pair.cell[2])]
+    assert(walk and walk > hubSteps, "each pair lies past the first hub")
+    assert(walk <= GLOVES_STEPS, "each pair lies a short walk from the start")
+    assert(Paths.coverAt(layout.paths, pair.x, pair.z) > 0.5, "each pair lies on a path")
+    local center = layout.gate.center
+    assert(not Planet.inside(center, pair.x, pair.z), "the gloves lie outside the gate")
+    for other = index + 1, #layout.gloves do
+      local dx = Planet.across(pair.x, layout.gloves[other].x)
+      local dz = Planet.across(pair.z, layout.gloves[other].z)
+      assert(dx * dx + dz * dz > 9, "the pairs lie on different paths")
+    end
+  end
+end
+
 -- A cliff as a gate between regions, passable with a new ability: the
 -- gate rings the summit and its trail and leaves every other place
 -- outside. Nowhere around it can the start's stamina climb it, and at its
@@ -424,6 +504,7 @@ local function verifyRules()
     verifyPeak(layout)
     verifyHubs(layout)
     verifyGate(layout)
+    verifyGloves(layout)
   end
   print(("TUA_PLANET_RULES\t%d\t%.3f"):format(#RULE_SEEDS, os.clock() - started))
 end
@@ -541,16 +622,32 @@ local function verifySeed(planet)
   assert(again.peak.x == planet.peak.x and again.peak.z == planet.peak.z)
   assert(#again.links == #planet.links, "a seed lays the same paths")
   assert(#again.hubs == #planet.hubs, "a seed makes the same hubs")
+  assert(#again.gloves == #planet.gloves, "a seed lays the same gloves")
   Planet.release(again)
   print(("TUA_PLANET_BUILD\t%.3f"):format(seconds))
 end
 
 -- The start's stamina, with a jump, does not get the hiker up the gate at
--- its foot, and two more pips do; and no tree or rock stands near the
--- gate to help a climber up.
+-- its foot. Walking into a pair of gloves takes every pair away and gives
+-- two more pips, which do. No tree or rock stands near the gate to help a
+-- climber up.
 local function verifyClimb(running)
   assert(not climbedEarly, "the start's stamina does not climb the gate")
-  assert(where(running).up, "two more pips climb the gate")
+  assert(wrapped, "a pair of gloves moves to its copy nearest the hiker")
+  local gloves, hiker = running.gloves, running.hiker
+  assert(gloves.taken, "the hiker takes a pair of gloves")
+  assert(#gloves.pairs == 0, "taking one pair takes the others away")
+  local sensors = {
+    sensors = "only",
+    mask = {
+      pickups = true,
+    },
+  }
+  for _, spot in ipairs(glovesAt) do
+    assert(#running.planet.world:overlapSphere(spot, 1, sensors) == 0, "no pair is left to take")
+  end
+  assert(hiker.staminaMax == Hiker.START_STAMINA + 2, "the gloves give two pips")
+  assert(where(running).up, "with the gloves the hiker climbs the gate")
   local planet = running.planet
   local gate = planet.gate
   local helpers = {

@@ -59,6 +59,11 @@ local FOOT_PLACE = 2
 -- near the start and a player who follows one comes back to a hub they
 -- have seen.
 local HUB_PATHS = 3
+-- A pair of climbing gloves lies this far along each way out of the hub
+-- nearest the start, but the way back to the start. Lines closer together
+-- than GLOVES_APART there run along the same path.
+local GLOVES_AWAY = 10
+local GLOVES_APART = 2
 local TAU = 2 * math.pi
 
 -- The ground's look: height bands with speckle, dry patches on the
@@ -162,6 +167,8 @@ export type Layout = {
   links: { Paths.Link },
   hubs: { Paths.Place },
   paths: Paths.Cover,
+  -- Where the pairs of climbing gloves lie, on the paths.
+  gloves: { Paths.Way },
 }
 
 export type Planet = {
@@ -182,6 +189,7 @@ export type Planet = {
   links: { Paths.Link },
   hubs: { Paths.Place },
   paths: Paths.Cover,
+  gloves: { Paths.Way },
   material: SceneDaylightMaterial,
   colors: lowpoly.Palette,
 }
@@ -538,6 +546,34 @@ local function footAngle(planet: Layout): number
   return bestAngle
 end
 
+-- Where the pairs of climbing gloves lie: GLOVES_AWAY units along each
+-- way out of the hub the paths reach first from the start, but the way
+-- back to the start, so whichever way the player goes on, they find a
+-- pair soon. None if the paths reach no hub.
+local function chooseGloves(planet: Layout): { Paths.Way }
+  local steps = Paths.walks(SIZE, planet.links, planet.start)
+  local first: Paths.Place?, fewest = nil, math.huge
+  for _, hub in ipairs(planet.hubs) do
+    local walk = steps[Paths.cellAt(SIZE, hub.x, hub.z)]
+    if walk and walk < fewest then
+      first, fewest = hub, walk
+    end
+  end
+  if first == nil then
+    return {}
+  end
+  -- A way back toward the start is one the start reaches in fewer steps
+  -- than the hub.
+  local gloves: { Paths.Way } = {}
+  for _, way in ipairs(Paths.branches(SIZE, planet.links, first, GLOVES_AWAY, GLOVES_APART)) do
+    local walk = steps[Paths.cellAt(SIZE, way.cell[1], way.cell[2])]
+    if walk and walk > fewest then
+      table.insert(gloves, way)
+    end
+  end
+  return gloves
+end
+
 -- The place nearest the start, besides the gate's foot. Its paths meet
 -- there or soon after, so the first path the hiker follows reaches a hub.
 local function chooseHub(planet: Layout): number?
@@ -599,6 +635,7 @@ local function layout(seed: number): Layout
       pixels = 1,
       values = { 0 },
     },
+    gloves = {},
   }
   planet.peak = point(peakX, height(planet, peakX, peakZ), peakZ)
   planet.start = point(startX, height(planet, startX, startZ) + 0.5, startZ)
@@ -654,6 +691,7 @@ local function layout(seed: number): Layout
     end
   end
   Paths.clearings(planet.paths, planet.hubs)
+  planet.gloves = chooseGloves(planet)
   return planet
 end
 
@@ -684,6 +722,7 @@ local function create(seed: number): Planet
     links = ground.links,
     hubs = ground.hubs,
     paths = ground.paths,
+    gloves = ground.gloves,
     material = {
       ramp = Scene3D.lightRamp(),
     },
