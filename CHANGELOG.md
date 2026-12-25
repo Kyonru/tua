@@ -7,6 +7,7 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- Draw translated [daylight model copies](docs/features/experimental-3d/surfaces.md#repeat-a-daylight-model) with GPU instancing.
 - Blend [a shared detail texture](docs/features/experimental-3d/surfaces.md#share-a-detail-texture)
   over packed Scene3D meshes with independent UVs and strengths.
 - Layer gusts, branch motion and leaf flutter on [Scene3D mesh sway](docs/features/experimental-3d/reference.md#scenemeshsway).

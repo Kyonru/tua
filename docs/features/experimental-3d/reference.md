@@ -107,6 +107,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | --- | --- | --- |
 | `setTransform(pose: SceneMeshPose)` | — | Replace the pose; omitted angles and scale reset to their defaults. |
 | `setPosition(position: ScenePoint)` | — | Move the pivot while preserving rotation and scale. |
+| `setOffsets(offsets: { ScenePoint })` | — | Draw translated copies of regular daylight meshes in one instanced draw per part and pass. An empty array restores the original placement. [Guide](surfaces.md#repeat-a-daylight-model) |
 | `setCastShadow(enabled: boolean)` | — | Let this placement cast sun shadows. Parts with `castShadow = false` stay off. [Guide](surfaces.md#choose-shadow-quality) |
 
 ### SceneDirectionalLight

@@ -259,10 +259,55 @@ function Instance:setCastShadow(enabled)
   end
 end
 
+local offsetFormat = { { "SceneInstanceOffset", "float", 3 } }
+
+local function clearOffsets(model)
+  if model.stream then
+    model.stream:release()
+    model.stream, model.capacity, model.reach = nil, nil, nil
+    for _, part in ipairs(model.parts) do part.instances = nil end
+  end
+end
+
+-- World translations are applied after the common pose, in both passes.
+-- The instance owns the stream. The mesh can still serve other placements.
+function Instance:setOffsets(offsets)
+  local sun = self.owner
+  assert(sun and sun.world.solids and not sun.world.drawing, "instance is unavailable")
+  assert(type(offsets) == "table", "expected an array of model offsets")
+  if #offsets == 0 then
+    if self.stream and casting(self) then sun.dirty = true end
+    clearOffsets(self)
+    return
+  end
+  for _, part in ipairs(self.parts) do
+    assert(not part.foliage and not part.material.grass and not part.mesh.palette,
+      "model offsets need regular daylight mesh parts")
+  end
+  local rows, reach = {}, 0
+  for i, offset in ipairs(offsets) do
+    local row = xyz(offset)
+    rows[i] = row
+    reach = math.max(reach, row[1]^2 + row[2]^2 + row[3]^2)
+  end
+  assert(scalar(reach), "model offsets are too large")
+  if not self.stream or self.capacity < #rows then
+    local stream = love.graphics.newMesh(offsetFormat, rows, "points", "dynamic")
+    clearOffsets(self)
+    self.stream, self.capacity = stream, #rows
+  else
+    self.stream:setVertices(rows, 1, #rows)
+  end
+  self.reach, self.count = math.sqrt(reach), #rows
+  for _, part in ipairs(self.parts) do part.instances = self end
+  if casting(self) then sun.dirty = true end
+end
+
 function Sun:remove(model)
   assert(model.owner == self and not self.world.drawing, "foreign or removed instance")
   for i, item in ipairs(self.models) do
     if item == model then
+      clearOffsets(model)
       table.remove(self.models, i)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
@@ -329,6 +374,7 @@ local function fit(sun)
           local axis = localAxes[i]
           local half = part.foliage and radius
             or axis[1] * e.x * k[1] + axis[2] * e.y * k[2] + axis[3] * e.z * k[3] + 0.1
+          half = half + (model.reach or 0)
           lo[i] = math.min(lo[i], center - half)
           hi[i] = math.max(hi[i], center + half)
         end
@@ -360,6 +406,9 @@ highp vec3 sunSpace(highp vec3 point) {
 -- are maxima, so the asset can supply a single conservative extent.
 local sway = [[
 #ifdef VERTEX
+attribute vec3 SceneInstanceOffset;
+extern bool useInstanceOffsets;
+vec3 instanceOffset() { return useInstanceOffsets ? SceneInstanceOffset : vec3(0.); }
 attribute vec4 VertexSway;
 attribute float VertexFlutter;
 extern bool swayEnabled;
@@ -403,7 +452,7 @@ varying highp float distanceToSun;
 attribute vec3 VertexNormal;
 vec3 rotated(vec3 p) { return p+2.*cross(rotation.xyz,cross(rotation.xyz,p)+rotation.w*p); }
 vec4 position(mat4 projection, vec4 vertex) {
-    vec3 p = swayPosition(vertex.xyz, origin) * scale;
+    vec3 p = swayPosition(vertex.xyz, origin + instanceOffset()) * scale;
     vec3 n = normalize(VertexNormal);
     if (cardMode > 1.5) {
         vec3 v = (p + n*cardOffset)*cardSize;
@@ -417,7 +466,7 @@ vec4 position(mat4 projection, vec4 vertex) {
             p += cardSize*(shadowRight*d.x*scale.x-shadowUp*d.y*scale.y)+rotated(n*scale)*cardOffset;
         }
     }
-    vec3 coord = sunSpace(origin+p);
+    vec3 coord = sunSpace(origin+instanceOffset()+p);
     distanceToSun = coord.z;
     vec4 clip = projection * vec4(coord.xy * resolution, 0., 1.);
     clip.z = coord.z*2.-1.;
@@ -497,7 +546,7 @@ vec4 position(mat4 projection, vec4 vertex) {
 #ifdef SCENE_DETAIL
     detailUV = VertexDetail;
 #endif
-    pointWS = origin + rotateVector(swayPosition(vertex.xyz, origin) * scale);
+    pointWS = origin + instanceOffset() + rotateVector(swayPosition(vertex.xyz, origin + instanceOffset()) * scale);
     normalWS = rotateVector(VertexNormal / scale);
     if (grass) {
         float height = clamp(VertexTexCoord.y, 0.0, 1.0);
@@ -720,11 +769,19 @@ local function drawPart(g, shader, part)
   if part.swayControls then
     shader:send("swayEnabled", true)
     shader:send("swayControls", part.swayControls)
-    g.draw(part.mesh.buffer)
-    shader:send("swayEnabled", false)
-  else
-    g.draw(part.mesh.buffer)
   end
+  local model, buffer = part.instances, part.mesh.buffer
+  if model then
+    buffer:attachAttribute("SceneInstanceOffset", model.stream, "perinstance")
+    shader:send("useInstanceOffsets", true)
+    local ok, message = pcall(g.drawInstanced, buffer, model.count)
+    shader:send("useInstanceOffsets", false)
+    buffer:detachAttribute("SceneInstanceOffset")
+    if not ok then error(message, 0) end
+  else
+    g.draw(buffer)
+  end
+  if part.swayControls then shader:send("swayEnabled", false) end
 end
 
 function Sun:prepare(primitiveMesh)
@@ -861,6 +918,7 @@ function Sun:draw(camera, target, far)
       local extent, scale = part.mesh.extent, model.scale
       local radius = math.sqrt((extent.x * scale[1])^2 + (extent.y * scale[2])^2
         + (extent.z * scale[3])^2)
+      radius = radius + (model.reach or 0)
       if part.material.grass then radius = radius + .5 * math.abs(part.material.windStrength or 0) end
       local middle = model.pose.position
       if part.mesh.center then
@@ -924,7 +982,7 @@ function Sun:far(camera, far)
       local p = partCenter(model, part)
       local z = (p[1] - eye.x) * f.x + (p[2] - eye.y) * f.y + (p[3] - eye.z) * f.z
       local e, k = part.mesh.extent, model.scale
-      far = math.max(far, z + math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 1)
+      far = math.max(far, z + (model.reach or 0) + math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 1)
     end
   end
   return far
@@ -932,6 +990,7 @@ end
 
 function Sun:release()
   for _, model in ipairs(self.models) do
+    clearOffsets(model)
     model.owner = nil
   end
   self.models = {}

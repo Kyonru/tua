@@ -32,6 +32,21 @@ Use `setTransform(pose)` to replace the whole pose. Omitted angles default to ze
 and omitted scale defaults to one on all axes. A changed pose refreshes shadows on
 the next draw. Reapplying the same pose reuses the cached shadow map.
 
+### Repeat a daylight model
+
+For many copies of a regular mesh, use `car:setOffsets({{x = 0, y = 0, z = 0}, {x = 5, y = 0, z = 2}})`.
+The GPU draws both cars in one draw per mesh part per pass. Each offset
+adds a world-space translation **after** the model pose. Include zero
+to keep a copy at the original position. Call `car:setOffsets({})` to
+restore a single car. Remove the placement to hide all copies.
+
+Submit a dense array when the set changes. The instance copies the values,
+reuses its GPU buffer when possible, and releases it on removal. Copies
+share scale and orientation. Sway uses each copy's world origin. The camera
+culls the group together, so keep each group near its own origin.
+This requires LÖVE instancing support. Ground, grass and camera-facing
+foliage materials use their own draw paths.
+
 <a id="emit-particles-at-a-contact"></a>
 <a id="vary-particles-within-one-layer"></a>
 <a id="emit-a-filled-cone"></a>

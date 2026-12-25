@@ -656,6 +656,7 @@
 ---@class SceneModelInstance
 ---@field setTransform fun(self: SceneModelInstance, pose: SceneMeshPose) Replace the instance pose.
 ---@field setPosition fun(self: SceneModelInstance, position: ScenePoint)
+---@field setOffsets fun(self: SceneModelInstance, offsets: ScenePoint[]) Draw one copy per world offset. An empty array restores one unshifted model.
 ---@field setCastShadow fun(self: SceneModelInstance, enabled: boolean) Let this placement cast sun shadows; parts with castShadow = false stay off.
 
 ---@class SceneWorld
