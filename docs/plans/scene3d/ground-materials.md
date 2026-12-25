@@ -428,6 +428,15 @@ curve their middles sank below the bent bed and the depth test hid the
 sea. Water now draws as a grid, a vertex about every two units, while the
 camera has a curve.
 
+Shore water draws without a depth test and reads the scene's depth to
+find the ground. Past the horizon the bent sea faces away from the
+camera, and where no ground lay under the near water, that far side drew
+over it as a pale band along the horizon. The water's vertex shader now
+works out whether the bent surface faces the camera, from the curve's
+slope, and the water skips what faces away. The bent water is the top of
+a convex shape, so the parts that face the camera are exactly the parts
+it sees.
+
 ### 7. A generated small planet
 
 - A map that wraps on both axes, with heights from repeating noise,

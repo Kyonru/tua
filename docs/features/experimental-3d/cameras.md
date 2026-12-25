@@ -70,6 +70,11 @@ camera:setCurvature({ radius = 120 })
   fields, rivers and model meshes are fine enough as they are. A water
   surface switches to a grid with a vertex about every two units, up to
   64 by 64 cells, while the camera has a curve.
+- **Water stops at the horizon.** Past the horizon the curve turns the
+  water's surface away from the camera. Water with shore settings draws
+  without a depth test, so it skips the parts the curve turns away, and
+  the far side never shows through the near water. Without a curve,
+  nothing is skipped, so a camera under the water still sees its surface.
 - **Clicks use the flat world.** `camera:screenRay` returns the flat ray.
   Near the center a click lands under the pointer. Far from it, the world
   is drawn lower than the ray expects, so on a strong curve the hit lands

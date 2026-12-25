@@ -2243,6 +2243,7 @@ extern float perspective, nearPlane, orthoFar;
 #ifdef SCENE_WATER
 varying highp float waterDistance;
 varying highp vec3 waterOffset;
+varying highp float waterFacing;
 #endif
 // The world's curve: the center it bends around on X/Z, then how far a
 // point one unit away drops, 0 for a flat world.
@@ -2259,6 +2260,12 @@ vec4 projectWorld(mat4 transformProjection, vec3 position3d) {
 #ifdef SCENE_WATER
   waterDistance = z;
   waterOffset = delta;
+  // Past the horizon the curve turns the water's surface away from the
+  // camera. Water draws without a depth test, so that far side would show
+  // through the near water wherever no ground lies under it. The surface's
+  // upward normal tilts away from the center by the curve's slope.
+  highp vec3 surfaceUp = vec3(2.0 * curve.z * away.x, 1.0, 2.0 * curve.z * away.y);
+  waterFacing = curve.z > 0.0 ? dot(surfaceUp, perspective > 0.5 ? -delta : -forwardAxis) : 1.0;
 #endif
   float w = mix(1.0, z, perspective);
   vec2 plane = vec2(dot(delta, rightAxis), -dot(delta, upAxis));
@@ -2561,6 +2568,7 @@ extern highp vec3 eye;
 #ifdef SCENE_WATER
 varying highp float waterDistance;
 varying highp vec3 waterOffset;
+varying highp float waterFacing;
 #ifndef SCENE_FOG
 extern highp vec3 eye;
 #endif
@@ -2596,6 +2604,8 @@ LOVE_HIGHP_OR_MEDIUMP float sceneDepthAt(LOVE_HIGHP_OR_MEDIUMP vec2 at) {
 #define texture love_texture
 #endif
 vec4 shadeWater(vec4 water, vec2 screen, vec2 flow) {
+  // Water the curve turns away from the camera lies behind the near water.
+  if (waterFacing < 0.0) discard;
   // The depth pass writes the moving surface without reading the scene.
   if (waterDepthOnly) return vec4(0.0);
   LOVE_HIGHP_OR_MEDIUMP float d = sceneDepthAt(screen / sceneSize);

@@ -405,6 +405,50 @@ local function verifyCurvature()
   picture:release()
   pond:release()
   sea:release()
+
+  -- Shore water draws without a depth test. A pool far out on a strong
+  -- curve tilts past the low camera's line of sight, so it faces away, as
+  -- the sea's far side does past the horizon, and must not draw over the
+  -- near water. Flat, or with the curve centered on it, it draws.
+  local open = scene.world()
+  local pool = scene.waterSurface({
+    center = { x = 0, y = 0, z = 20 },
+    size = { x = 4, z = 4 },
+    shore = {
+      rise = 0,
+    },
+  })
+  local low = scene.camera({ projection = "perspective", fovY = math.rad(60) })
+  low:setViewport(0, 0, 96, 96)
+  local shot = g.newCanvas(96, 96)
+  -- Aim at where the pool is drawn, `drop` below its flat place.
+  local function drawn(curvature, drop)
+    low:lookAt({ x = 0, y = 6, z = 0 }, { x = 0, y = -drop, z = 20 })
+    low:setCurvature(curvature)
+    shot:renderTo(function()
+      g.clear(1, 0, 0, 1)
+    end)
+    open:draw(low, "solid", function(frame)
+      frame:water(pool)
+    end, shot)
+    local spot = low:project({ x = 0, y = 0, z = 20 })
+    local image = shot:newImageData()
+    local r, green, b = image:getPixel(math.floor(spot.x), math.floor(spot.y))
+    image:release()
+    return not (r > 0.9 and green < 0.1 and b < 0.1)
+  end
+  assert(drawn(nil, 0), "flat, the pool draws")
+  assert(
+    drawn({ radius = 10, center = { x = 0, y = 0, z = 20 } }, 0),
+    "on top of the curve, it draws"
+  )
+  -- 20 units from the center, the pool drops 20 and slopes 2 in 1, past
+  -- the 26 in 20 line from the camera.
+  local away = { radius = 10, center = { x = 0, y = 0, z = 0 } }
+  assert(not drawn(away, 20), "turned away, it does not")
+  shot:release()
+  pool:release()
+  open:release()
 end
 
 local function verifyTexturedMaterial(stackMode)
