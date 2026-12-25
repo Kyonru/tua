@@ -106,6 +106,10 @@ struct Marker {
     refs: BTreeMap<String, String>,
     #[serde(skip)]
     points: Option<Vec<[f64; 2]>>,
+    /// The smallest X and Z of the rectangle an LDtk instance covers, then
+    /// its largest.
+    #[serde(skip)]
+    area: Option<[f64; 4]>,
 }
 
 /// A key as a table field: bare when it is a Lua name, else quoted.
@@ -452,6 +456,13 @@ fn bake(source: &[u8], root: &Path, inputs: &[PathBuf]) -> Result<Baked, String>
                     write!(module, "{{ x = {x}, z = {z} }},").unwrap();
                 }
                 module.push('}');
+            }
+            if let Some([min_x, min_z, max_x, max_z]) = marker.area {
+                write!(
+                    module,
+                    ", area = {{ minX = {min_x}, minZ = {min_z}, maxX = {max_x}, maxZ = {max_z} }}"
+                )
+                .unwrap();
             }
             module.push_str(" },\n");
         }

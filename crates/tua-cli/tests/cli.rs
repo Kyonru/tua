@@ -11860,6 +11860,96 @@ assert(not pcall(level.path, level, "missing"))
     }
 }
 
+// A resizable LDtk entity mapped with `area` gives its placement the
+// rectangle it covers, in world units, beside its pivot and fields.
+#[test]
+fn ldtk_areas_reach_placements_in_world_units() {
+    let temp = TempDir::new("ldtk-areas");
+    let root = temp.path();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(
+        root.join(CONFIG_FILE),
+        diagnostic_project_config(
+            r#"
+source = "src"
+out = "build"
+main = "main.tua"
+
+[[asset_pipelines]]
+name = "views"
+builtin = "level"
+inputs = ["map.json", "map.ldtk"]
+output = "src/generated/views"
+"#,
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("map.json"),
+        r#"{
+        "version":1,"width":4,"height":3,"origin":{"x":-4,"z":7},"unitsPerCell":2,
+        "ldtk":{"source":"map.ldtk","level":"Map","entities":{
+          "layer":"Objects","prefabs":{
+            "Zone":{"prefab":"view","heading":"Heading","numbers":["Pitch"],"area":true},
+            "Rock":{"prefab":"rock"}
+          }
+        }}
+    }"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("map.ldtk"),
+        r#"{
+        "jsonVersion":"1.5.3","levels":[{"identifier":"Map","iid":"level","pxWid":64,"pxHei":48,
+          "layerInstances":[{"__identifier":"Objects","__type":"Entities","__gridSize":16,
+            "__cWid":4,"__cHei":3,"__pxTotalOffsetX":0,"__pxTotalOffsetY":0,
+            "entityInstances":[
+              {"__identifier":"Zone","iid":"falls","px":[32,24],"__pivot":[0.5,0.5],
+                "width":48,"height":16,"fieldInstances":[
+                  {"__identifier":"Heading","__type":"Float","__value":180},
+                  {"__identifier":"Pitch","__type":"Float","__value":20}
+                ]},
+              {"__identifier":"Rock","iid":"rock","px":[8,8],"__pivot":[0.5,0.5],
+                "width":16,"height":16,"fieldInstances":[]}
+            ]
+          }]
+        }]
+    }"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/main.tua"),
+        r#"local level = require("generated.views.level")
+
+local zone = level.placed.view[1]
+local area = assert(zone.area)
+assert(zone.x == 0 and zone.z == 10)
+assert(area.minX == -3 and area.maxX == 3)
+assert(area.minZ == 9 and area.maxZ == 11)
+assert(zone.headingDegrees == 180)
+assert(assert(zone.numbers).Pitch == 20)
+assert(level.placed.rock[1].area == nil)
+print("areas ok")
+"#,
+    )
+    .unwrap();
+    let result = tua().arg("build").current_dir(root).output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    if let Some(lua) = working_lua_runtime() {
+        let run = Command::new(lua)
+            .arg("main.lua")
+            .current_dir(root.join("build"))
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        assert!(String::from_utf8_lossy(&run.stdout).contains("areas ok"));
+    }
+}
+
 // A river follows an LDtk path, runs into the level's water, and passes
 // to Scene3D.heightmap as the level gives it. The preview draws it, and
 // after a hot reload the level serves the river's new path.

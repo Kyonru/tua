@@ -258,6 +258,7 @@ pub(super) fn place(
             numbers: Default::default(),
             refs: Default::default(),
             points: None,
+            area: None,
         };
         if name == "cover" {
             marker.id = format!("{id}:{index}");

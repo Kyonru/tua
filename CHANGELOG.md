@@ -204,6 +204,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
   and fresh after a hot reload. A river runs into the level's water, and
   the preview draws it. The island's stream runs from below the crag down
   the east side's walls to the sea.
+- Give LDtk placements the rectangle a resizable entity covers with
+  `"area": true` on its rule: each placement's `area` holds its `minX`,
+  `minZ`, `maxX` and `maxZ` in world units.
 - Build a stair-stepped daylight ramp with `Scene3D.lightRamp()`: flat
   steps from a lifted, tinted shade up to white, closer together toward the
   light, so lit faces keep their palette colors. The island uses it in

@@ -36,6 +36,9 @@ struct EntityRule {
     #[serde(default)]
     refs: Vec<String>,
     points: Option<String>,
+    /// Give each placement the rectangle the instance covers.
+    #[serde(default)]
+    area: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,6 +149,12 @@ struct Entity {
     name: String,
     iid: String,
     px: [i32; 2],
+    /// The instance's size in pixels and where its pivot sits in it, for
+    /// an area.
+    width: Option<u32>,
+    height: Option<u32>,
+    #[serde(rename = "__pivot")]
+    pivot: Option<[f64; 2]>,
     #[serde(rename = "fieldInstances")]
     fields: Vec<Field>,
 }
@@ -245,7 +254,34 @@ impl Entity {
                 .as_ref()
                 .map(|name| self.points(name, g, level))
                 .transpose()?,
+            area: rule.area.then(|| self.area(g, level)).transpose()?,
         })
+    }
+    /// The rectangle the instance covers, in world units: its smallest X
+    /// and Z, then its largest.
+    fn area(&self, g: &Grid, level: &Level) -> Result<[f64; 4], String> {
+        let (Some(width), Some(height), Some([px, pz])) = (self.width, self.height, self.pivot)
+        else {
+            return Err(format!(
+                "{}: an area needs the instance's width, height and __pivot",
+                self.iid
+            ));
+        };
+        if width == 0 || height == 0 || !(0.0..=1.0).contains(&px) || !(0.0..=1.0).contains(&pz) {
+            return Err(format!("{}: invalid area size or pivot", self.iid));
+        }
+        let left = f64::from(self.px[0]) - px * f64::from(width);
+        let top = f64::from(self.px[1]) - pz * f64::from(height);
+        let world = |x: f64, y: f64| {
+            let [column, row] = g.position(x, y);
+            [
+                level.origin.x + column * level.units_per_cell,
+                level.origin.z + row * level.units_per_cell,
+            ]
+        };
+        let [min_x, min_z] = world(left, top);
+        let [max_x, max_z] = world(left + f64::from(width), top + f64::from(height));
+        Ok([min_x, min_z, max_x, max_z])
     }
     fn points(&self, name: &str, g: &Grid, level: &Level) -> Result<Vec<[f64; 2]>, String> {
         let mut points = Vec::new();
@@ -315,6 +351,9 @@ impl Source {
                 }
                 fields.push_str(&format!("[string]: {ty}? }}?"));
             }
+        }
+        if entities.prefabs.values().any(|rule| rule.area) {
+            fields.push_str(", area: { minX: number, minZ: number, maxX: number, maxZ: number }?");
         }
         fields
     }
@@ -779,6 +818,67 @@ mod tests {
         }
         assert!(fields.contains("[string]: string?"));
         assert!(fields.contains("[string]: number?"));
+        assert!(!fields.contains("area"), "no rule maps an area");
+    }
+
+    // An area is the rectangle an instance covers, from its size and where
+    // its pivot sits in it, through the layer's offset to world units.
+    #[test]
+    fn an_area_covers_the_instance_rectangle() {
+        let mut level: Level = serde_json::from_value(json!({
+            "version":1,"width":3,"height":2,"origin":{"x":-3,"z":11},"unitsPerCell":2
+        }))
+        .unwrap();
+        super::super::resolve_grid(&mut level, None).unwrap();
+        let grid = Grid {
+            size: 16,
+            width: 3,
+            height: 2,
+            dx: 2,
+            dy: -1,
+        };
+        let mut entity: Entity = serde_json::from_value(json!({
+            "__identifier":"Zone","iid":"wide","px":[24,9],"__pivot":[0.5,0.5],
+            "width":32,"height":16,"fieldInstances":[]
+        }))
+        .unwrap();
+        let rule = EntityRule {
+            prefab: "view".into(),
+            heading: None,
+            numbers: vec![],
+            refs: vec![],
+            points: None,
+            area: true,
+        };
+        // Left 24 - 16 and top 9 - 8 pixels, shifted by the offset (2, -1)
+        // and 16 pixels to a cell of 2 units, from the origin (-3, 11).
+        let marker = entity.marker(&rule, &grid, &level).unwrap();
+        assert_eq!(marker.area, Some([-1.75, 11.0, 2.25, 13.0]));
+        entity.pivot = Some([0.0, 1.0]);
+        let marker = entity.marker(&rule, &grid, &level).unwrap();
+        assert_eq!(marker.area, Some([0.25, 10.0, 4.25, 12.0]));
+        entity.pivot = Some([1.5, 0.0]);
+        let error = entity.marker(&rule, &grid, &level).err().unwrap();
+        assert!(
+            error.contains("wide: invalid area size or pivot"),
+            "{error}"
+        );
+        entity.width = None;
+        let error = entity.marker(&rule, &grid, &level).err().unwrap();
+        assert!(error.contains("needs the instance's width, height and __pivot"));
+
+        let source: Source = serde_json::from_value(json!({
+            "source": "map.ldtk",
+            "level": "Depot",
+            "entities": {
+                "layer": "Objects",
+                "prefabs": {"Zone": {"prefab": "view", "area": true}}
+            }
+        }))
+        .unwrap();
+        assert!(source
+            .placement_fields()
+            .contains(", area: { minX: number, minZ: number, maxX: number, maxZ: number }?"));
     }
 
     #[test]
@@ -807,6 +907,7 @@ mod tests {
             numbers: vec!["Rate".into()],
             refs: vec![],
             points: Some("Bends".into()),
+            area: false,
         };
         let first = entity.marker(&rule, &grid, &level).unwrap();
         assert_eq!(first.offset, Some([0.5, 0.5]));

@@ -484,6 +484,12 @@ when they do not, the importer names the level size to set in LDtk.
   per instance, add `"numbers": ["Rate"]` to its prefab rule and define `Rate`
   as an Int or Float on the entity. Read the mapped value by that same name
   in the placement’s `numbers` table.
+- **Areas.** Add `"area": true` to an entity rule to give each placement
+  the rectangle its instance covers, as `area` with `minX`, `minZ`, `maxX`
+  and `maxZ` in world units. Make the entity resizable in LDtk and stretch
+  each instance over the place it covers. Its `x` and `z` stay at its
+  pivot. The [island example](https://github.com/Kyonru/tua/tree/main/examples/3d/scene3d-island)
+  places its camera zones this way.
 - **Entity references.** Use `"refs": ["Door"]` on an entity rule to
   read a required, non-null `EntityRef` field. Its target must be mapped in the
   selected layer, level and world. Read the target IID as
@@ -595,7 +601,7 @@ record with numeric `x` and `z` fields. It also exports the `Placement` and
 
 | Call | Result | Boundary behavior |
 | --- | --- | --- |
-| `level.placed.<prefab>` | For each prefab key the manifest maps to, an array of records with `id: string`, `x: number`, `z: number`, optional numeric `headingDegrees` and optional array of XZ `points`. A manifest that maps numeric entity fields also exposes them by name in `numbers`. Mapped entity references expose target IDs in `refs`. | A key with nothing placed has an empty array. A misspelled key fails the type check. The diagnostic suggests a name when there’s a close match. The editor completes the keys. Write keys that are not Lua names in brackets, such as `level.placed["sea-glass"]`. Treat the shared records and arrays as read-only. Use the ID to persist game state. After a [hot reload](../../tooling/hot-reload.md), `placed` and `placements` serve the new arrays; arrays the game kept from before stay as they were. |
+| `level.placed.<prefab>` | For each prefab key the manifest maps to, an array of records with `id: string`, `x: number`, `z: number`, optional numeric `headingDegrees` and optional array of XZ `points`. A manifest that maps numeric entity fields also exposes them by name in `numbers`. Mapped entity references expose target IDs in `refs`. A rule with `area` gives the XZ rectangle the instance covers as `area`, with `minX`, `minZ`, `maxX` and `maxZ`. | A key with nothing placed has an empty array. A misspelled key fails the type check. The diagnostic suggests a name when there’s a close match. The editor completes the keys. Write keys that are not Lua names in brackets, such as `level.placed["sea-glass"]`. Treat the shared records and arrays as read-only. Use the ID to persist game state. After a [hot reload](../../tooling/hot-reload.md), `placed` and `placements` serve the new arrays; arrays the game kept from before stay as they were. |
 | `level:placements(prefab: string)` | The same array as `level.placed`, for a key known only at run time. | An unknown prefab yields an empty array. |
 | `level:corner(column: number, row: number)` | A record with numeric `x`, `y` and `z`. | Accepts integer columns 0 through width and rows 0 through height, inclusive. Invalid indices raise an error, and so does a level whose heights are a PNG. |
 | `level.heightMap` | With a PNG height map, a record with the image's `image` path and its `low` and `high` world heights; otherwise nil. | Load the image with `Scene3D.heightmap`. |
