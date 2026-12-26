@@ -127,4 +127,31 @@ Position locates the authored pivot. Omitted rotation is zero and omitted scale 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `mesh` | `SceneMeshAsset` | Shared geometry for this part. |
-| `material?` | `SceneDaylightMaterial` | Appearance applied to this placement or part. |
+| `material?` | [`SceneDaylightMaterial`](rendering.md#scenedaylightmaterial) | Appearance applied to this placement or part. |
+
+## SceneInstanceOffset {#sceneinstanceoffset}
+
+Each entry in [`writeOffsets`](../surfaces.md#edit-a-few-copies) replaces
+one complete row. Reserve with `true` to enable the optional fields.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `x`, `y`, `z` | `number` | World displacement from the model pivot along each axis. |
+| `yaw?` | `number` | Extra rotation in radians around world Y. Defaults to zero. |
+| `scale?` | `number` | Positive uniform multiplier. Defaults to one. |
+| `tint?` | `{ number }` | RGB multiplier in [0, 1]. Defaults to white. |
+| `seed?` | `number` | Phase offset for mesh sway. Defaults to zero. |
+
+## SceneOffsetStats {#sceneoffsetstats}
+
+[`offsetStats()`](../reference.md#scenemodelinstance) returns a snapshot.
+The last three counters accumulate over the model's lifetime, including
+buffer growth and resets.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `count` | `number` | Active copies. The original placement without a stream counts as zero. |
+| `capacity` | `number` | Rows reserved in the current buffer. |
+| `allocations` | `number` | Instance buffers allocated. |
+| `writes` | `number` | Successful calls to the buffer's `setVertices`. |
+| `bytes` | `number` | Logical vertex data submitted to LÖVE. Actual driver transfers can differ. |

@@ -70,6 +70,7 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `ramp?` | `Image` | painted diffuse gradient |
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
+| `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
 | `grass?` | `boolean` | weight wind by the mesh vertical UV |
 | `windStrength?` | `number` | Amount of vertex displacement. |
 | `windSpeed?` | `number` | Animation speed multiplier. |

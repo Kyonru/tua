@@ -109,9 +109,9 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | `setPosition(position: ScenePoint)` | — | Move the pivot while preserving rotation and scale. |
 | `setOffsets(offsets: { ScenePoint })` | — | Draw translated copies of regular daylight meshes in one instanced draw per part and pass. An empty array restores the original placement. [Guide](surfaces.md#repeat-a-daylight-model) |
 | `reserveOffsets(capacity: number, varied?: boolean)` | — | Reserve or grow the instance buffer. Pass true on the first reservation to [vary copies](surfaces.md#edit-a-few-copies). |
-| `writeOffsets(first: number, offsets: { SceneInstanceOffset })` | — | Replace or append a contiguous range starting at a one-based index. Entries require X, Y and Z. The varied format also accepts yaw, scale, tint and seed. |
+| `writeOffsets(first: number, offsets: { SceneInstanceOffset })` | — | Replace or append a contiguous range starting at a one-based index. [Entries](records/models.md#sceneinstanceoffset) require X, Y and Z. The varied format also accepts yaw, scale, tint and seed. |
 | `setOffsetCount(count: number)` | — | Show the first count initialized entries. Zero hides the group and retains storage. |
-| `offsetStats()` | `SceneOffsetStats` | Current `count` and `capacity`, plus cumulative `writes`, logical `bytes` and buffer `allocations` since placement. |
+| `offsetStats()` | [`SceneOffsetStats`](records/models.md#sceneoffsetstats) | Current `count` and `capacity`, plus cumulative `writes`, logical `bytes` and buffer `allocations` since placement. |
 | `setCastShadow(enabled: boolean)` | — | Let this placement cast sun shadows. Parts with `castShadow = false` stay off. [Guide](surfaces.md#choose-shadow-quality) |
 
 ### SceneDirectionalLight
