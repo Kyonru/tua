@@ -960,6 +960,8 @@ fn scene3d_box_example_is_typed_and_only_bundled_on_use() {
     fs::write(
         &main,
         r#"local world = Scene3D.world({ lighting = "daylight" })
+local wind: SceneWind = { time = 0, x = 1, z = 0, wavelength = 20, speed = 3, phase = 0, contrast = 0.2 }
+local material: SceneDaylightMaterial = { wind = wind, castShadow = false }
 local function populate(model: SceneModelInstance): number
   model:reserveOffsets(64, true)
   model:writeOffsets(1, {
@@ -975,7 +977,7 @@ local function populate(model: SceneModelInstance): number
   local stats: SceneOffsetStats = model:offsetStats()
   return stats.bytes
 end
-return { world = world, populate = populate }
+return { world = world, populate = populate, material = material }
 "#,
     )
     .unwrap();

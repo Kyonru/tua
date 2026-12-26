@@ -7,6 +7,7 @@ local Instance = require("tuascene3d_instances")
 Instance.__index = Instance
 local white = { 1, 1, 1 }
 local noRim = { 0, 0, 0, 0 }
+local noWind = { 0, 0, 0, 0 }
 local noSpec = { 0, 0, 0 }
 local noTiling = { 1, 0, 0 }
 local noPaintArea = { 0, 0, 1, 1 }
@@ -181,6 +182,45 @@ local function quaternion(pose)
   }
 end
 
+-- Bake one traveling phase on the CPU so every material sees the same
+-- wave, independent of mesh origin, instance order and the render clock.
+local function windNumber(value, default)
+  if value == nil then return default end
+  assert(scalar(value), "expected finite wind setting")
+  return value
+end
+
+local tau = 2 * math.pi
+local function sampleWind(part)
+  local w = part.wind
+  assert(type(w) == "table" and scalar(w.time) and scalar(w.x) and scalar(w.z),
+    "wind needs finite time, x and z")
+  local spacing = windNumber(w.wavelength, 24)
+  local speed = windNumber(w.speed, 4)
+  local phase = windNumber(w.phase, 0)
+  local gusts = windNumber(w.gusts, 1)
+  local contrast = windNumber(w.contrast, 0.2)
+  assert(spacing > 0 and gusts >= 0 and gusts <= 1 and contrast >= 0 and contrast <= 1,
+    "wind needs positive wavelength and gusts and contrast in [0, 1]")
+  local k = tau / spacing
+  phase = (phase + w.time * speed * k) % tau
+  assert(scalar(phase) and k >= 1e-30 and k <= 1e30, "wind phase out of range")
+  local x, z = w.x, w.z
+  local m = math.max(math.abs(x), math.abs(z))
+  if m > 0 then
+    x, z = x / m, z / m
+    local length = math.sqrt(x*x + z*z)
+    x, z = x / length, z / length
+  else
+    gusts = 0
+  end
+  local wave, look = part.wave, part.look
+  local changed = wave[1] ~= x or wave[2] ~= z or wave[3] ~= phase or wave[4] ~= k or look[1] ~= gusts
+  wave[1], wave[2], wave[3], wave[4] = x, z, phase, k
+  look[1], look[2] = gusts, contrast
+  return changed
+end
+
 function Sun:add(asset, pose, overrides)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   local parts = asset.parts or asset.meshes
@@ -203,12 +243,19 @@ function Sun:add(asset, pose, overrides)
       end
       setmetatable(foliage, getmetatable(material.foliage))
     end
-    model.parts[i] = { mesh = mesh, material = material, foliage = foliage, cull = cull or "none" }
+    local item = { mesh = mesh, material = material, foliage = foliage, cull = cull or "none" }
+    if material.wind ~= nil then
+      assert(not foliage and not material.grass, "world wind needs a regular daylight material")
+      item.wind, item.wave, item.look = material.wind, {}, {}
+      sampleWind(item)
+    end
+    model.parts[i] = item
   end
   model:setTransform(pose)
   for _, part in ipairs(model.parts) do
     if part.mesh.detailTexture then self.detailCount = (self.detailCount or 0) + 1 end
-    if part.mesh.sway then
+    if part.wind then self.windCount = (self.windCount or 0) + 1 end
+    if part.mesh.sway or part.wind then
       self.swayParts = self.swayParts or {}
       self.swayParts[part] = model
     end
@@ -285,6 +332,7 @@ function Sun:remove(model)
       table.remove(self.models, i)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
+        if part.wind then self.windCount = self.windCount - 1 end
         if self.swayParts then self.swayParts[part] = nil end
       end
       if self.swayParts and not next(self.swayParts) then self.swayParts = nil end
@@ -346,7 +394,7 @@ local function fit(sun)
         for i, a in ipairs(basis) do
           local center = p[1] * a[1] + p[2] * a[2] + p[3] * a[3]
           local axis = localAxes[i]
-          local half = (part.foliage or model.varied) and radius
+          local half = (part.foliage or model.varied or (part.wind and part.mesh.sway)) and radius
             or axis[1] * e.x * k[1] + axis[2] * e.y * k[2] + axis[3] * e.z * k[3] + 0.1 + (model.reach or 0)
           lo[i] = math.min(lo[i], center - half)
           hi[i] = math.max(hi[i], center + half)
@@ -408,32 +456,57 @@ attribute vec4 VertexSway;
 attribute float VertexFlutter;
 extern bool swayEnabled;
 extern highp vec4 swayControls;
-vec3 swayPosition(vec3 p, vec3 originWS) {
-    if (swayEnabled) {
-        float t = swayControls.x;
-        float offset = dot(originWS.xz, vec2(.53, .37));
-        if (useInstanceStyle) offset += SceneInstancePose.w;
-        float branch = VertexSway.w + offset;
-        float wave = .78 * sin(t * 1.65 + VertexSway.z + offset)
-                   + .22 * sin(t * 4.37 + branch);
-        // Each layer trades part of the previous wave for another bounded signal.
-        if (swayControls.z > 0.0) {
-            wave = mix(wave, sin(t * 3.13 - branch * 1.71), .28 * swayControls.z);
-        }
-        if (swayControls.y > 0.0) {
+float swayWave(vec3 p, vec3 originWS, float push, float gusts) {
+    float t = swayControls.x;
+    float offset = dot(originWS.xz, vec2(.53, .37));
+    if (useInstanceStyle) offset += SceneInstancePose.w;
+    float branch = VertexSway.w + offset;
+    float wave = .78 * sin(t * 1.65 + VertexSway.z + offset)
+               + .22 * sin(t * 4.37 + branch);
+    if (swayControls.z > 0.0) {
+        wave = mix(wave, sin(t * 3.13 - branch * 1.71), .28 * swayControls.z);
+    }
+    // Each layer trades part of the previous wave for another bounded signal.
+    if (gusts > 0.0) {
+        if (push < 0.) {
             vec2 wind = VertexSway.xy / max(length(VertexSway.xy), .000001);
             float front = .5 + .5 * sin(t * 1.09 - dot(p.xz + originWS.xz, wind) * .48);
-            float push = front * front * front;
-            wave = mix(wave, .38 * wave + .62 * push, swayControls.y);
+            push = front * front * front;
         }
-        if (swayControls.w > 0.0) {
-            float leaf = sin(t * 13.7 + branch * 4.0 + wave);
-            wave = mix(wave, leaf, .075 * swayControls.w * clamp(VertexFlutter, 0.0, 1.0));
-        }
-        p.xz += VertexSway.xy * wave;
+        wave = mix(wave, .38 * wave + .62 * push, gusts);
     }
+    if (swayControls.w > 0.0) {
+        float leaf = sin(t * 13.7 + branch * 4.0 + wave);
+        wave = mix(wave, leaf, .075 * swayControls.w * clamp(VertexFlutter, 0.0, 1.0));
+    }
+    return wave;
+}
+vec3 swayPosition(vec3 p, vec3 originWS) {
+    if (swayEnabled) p.xz += VertexSway.xy * swayWave(p, originWS, -1., swayControls.y);
     return p;
 }
+#ifdef SCENE_WIND
+extern highp vec4 windWave;
+extern vec2 windLook;
+// Sample the resting world position once. Use the same crest for light
+// and movement, before camera curvature and independently of the sun.
+vec3 worldWind(vec3 point, vec3 originWS, vec3 scale, out float light) {
+    vec2 axis = windWave.xy;
+    highp vec2 q = point.xz * windWave.w;
+    float across = dot(q, vec2(-axis.y, axis.x));
+    float phase = windWave.z - dot(q, axis) + .65 * sin(across * .73);
+    float front = .5 + .5 * sin(phase);
+    float push = front * front * front;
+    light = (push - .3125) * windLook.y * windLook.x;
+    if (swayEnabled) {
+        float wave = swayWave(point, originWS, push, windLook.x);
+        float size = min(scale.x, min(scale.y, scale.z));
+        if (useInstanceStyle) size *= SceneInstancePose.z;
+        point.xz += axis * (length(VertexSway.xy) * size * wave);
+    }
+    return point;
+}
+#endif
 #endif
 ]]
 
@@ -448,7 +521,8 @@ varying highp float distanceToSun;
 attribute vec3 VertexNormal;
 vec3 rotated(vec3 p) { return p+2.*cross(rotation.xyz,cross(rotation.xyz,p)+rotation.w*p); }
 vec4 position(mat4 projection, vec4 vertex) {
-    vec3 p = swayPosition(vertex.xyz, origin + instanceOffset()) * scale;
+    bool blowing = windWave.w > 0. && swayEnabled;
+    vec3 p = (blowing ? vertex.xyz : swayPosition(vertex.xyz, origin + instanceOffset())) * scale;
     vec3 n = normalize(VertexNormal);
     if (cardMode > 1.5) {
         vec3 v = (p + n*cardOffset)*cardSize;
@@ -462,7 +536,10 @@ vec4 position(mat4 projection, vec4 vertex) {
             p += cardSize*(shadowRight*d.x*scale.x-shadowUp*d.y*scale.y)+rotated(n*scale)*cardOffset;
         }
     }
-    vec3 coord = sunSpace(origin+instanceOffset()+instancePosition(p));
+    vec3 point = origin + instanceOffset() + instancePosition(p);
+    float unused;
+    if (blowing) point = worldWind(point, origin + instanceOffset(), scale, unused);
+    vec3 coord = sunSpace(point);
     distanceToSun = coord.z;
     vec4 clip = projection * vec4(coord.xy * resolution, 0., 1.);
     clip.z = coord.z*2.-1.;
@@ -544,10 +621,21 @@ vec4 position(mat4 projection, vec4 vertex) {
 #ifdef SCENE_DETAIL
     detailUV = VertexDetail;
 #endif
-    vec3 p = rotateVector(swayPosition(vertex.xyz, origin + instanceOffset()) * scale);
-    pointWS = origin + instanceOffset() + instancePosition(p);
-    normalWS = instanceRotation(rotateVector(VertexNormal / scale));
     instanceTint = useInstanceStyle ? SceneInstanceTint : vec3(1.);
+    vec3 base = origin + instanceOffset();
+#ifdef SCENE_WIND
+    if (windWave.w > 0.) {
+        float light;
+        vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
+        pointWS = worldWind(rest, base, scale, light);
+        instanceTint *= vec3(1.) + vec3(1.25, .93, .45) * light;
+    } else
+#endif
+    {
+        vec3 p = rotateVector(swayPosition(vertex.xyz, base) * scale);
+        pointWS = base + instancePosition(p);
+    }
+    normalWS = instanceRotation(rotateVector(VertexNormal / scale));
     if (grass) {
         float height = clamp(VertexTexCoord.y, 0.0, 1.0);
         float phase = dot(pointWS.xz, vec2(.7, .55)) + time * wind.y * 6.;
@@ -733,7 +821,7 @@ local function prepareGeometry(self, primitiveMesh)
   if not self.shader then
     self.vertexPrefix = self.world:supportsTerrainOffsets() and "#define SCENE_TERRAIN\n" or ""
     self.shader = g.newShader(self.vertexPrefix .. shared .. lit)
-    self.caster = g.newShader(self.vertexPrefix .. shared .. depth)
+    self.caster = g.newShader("#define SCENE_WIND\n" .. self.vertexPrefix .. shared .. depth)
     local pixels = love.image.newImageData(2, 1)
     pixels:setPixel(0, 0, 0.28, 0.32, 0.4, 1)
     pixels:setPixel(1, 0, 1, 1, 1, 1)
@@ -768,6 +856,10 @@ end
 
 local function drawPart(g, shader, part, shadow)
   g.setMeshCullMode(part.cull)
+  if part.wind and (not shadow or part.swayControls) then
+    shader:send("windWave", part.wave)
+    shader:send("windLook", part.look)
+  end
   if part.swayControls then
     shader:send("swayEnabled", true)
     shader:send("swayControls", part.swayControls)
@@ -802,21 +894,28 @@ local function drawPart(g, shader, part, shadow)
     g.draw(buffer)
   end
   if part.swayControls then shader:send("swayEnabled", false) end
+  if part.wind and (not shadow or part.swayControls) then shader:send("windWave", noWind) end
 end
 
 function Sun:prepare(primitiveMesh)
   local refresh = false
   if self.swayParts then
     for part, model in pairs(self.swayParts) do
-      local time, gusts, branches, flutter = part.mesh:swayValues()
-      local values = part.swayControls
-      if not values then
-        values = {}
-        part.swayControls = values
-      end
-      if values[1] ~= time or values[2] ~= gusts or values[3] ~= branches or values[4] ~= flutter then
-        values[1], values[2], values[3], values[4] = time, gusts, branches, flutter
-        if self.shadowsEnabled and model.count ~= 0 and castsShadow(model, part) then refresh = true end
+      local changed = part.wind and sampleWind(part)
+      if part.mesh.sway then
+        local time, gusts, branches, flutter = part.mesh:swayValues()
+        local values = part.swayControls
+        if not values then
+          values = {}
+          part.swayControls = values
+        end
+        if values[1] ~= time or values[2] ~= gusts or values[3] ~= branches or values[4] ~= flutter then
+          values[1], values[2], values[3], values[4] = time, gusts, branches, flutter
+          changed = true
+        end
+        if changed and self.shadowsEnabled and model.count ~= 0 and castsShadow(model, part) then
+          refresh = true
+        end
       end
     end
   end
@@ -882,14 +981,17 @@ function Sun:draw(camera, target, far)
   local g, shader = love.graphics, self.shader
   local count = self.pointPositions and #self.pointPositions or 0
   local detail = (self.detailCount or 0) > 0
-  if count > 0 or camera.fog or detail then
+  local wind = (self.windCount or 0) > 0
+  if count > 0 or camera.fog or detail or wind then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
+    if wind then key = "wind" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
       local prefix = count > 0 and "#define POINT_COUNT " .. count .. "\n" or ""
       if detail then prefix = prefix .. "#define SCENE_DETAIL\n" end
+      if wind then prefix = prefix .. "#define SCENE_WIND\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"

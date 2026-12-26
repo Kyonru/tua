@@ -554,7 +554,20 @@
 ---@field shade? number[] RGB in [0, 1] of the darkest step, defaults to { 0.74, 0.7, 0.9 }
 ---@field light? number[] RGB in [0, 1] of the brightest step, defaults to { 1, 1, 1 }
 
+---@class SceneWind
+---@field time number shared seconds, read on each draw
+---@field x number world X direction, normalized with z
+---@field z number world Z direction, zero vector for calm
+---@field wavelength? number positive spacing in world units, default 24
+---@field speed? number signed travel in world units per second, default 4
+---@field phase? number offset in radians, default zero
+---@field gusts? number traveling push from 0 to 1, default 1
+---@field contrast? number band lighting from 0 to 1, default 0.2
+---@field branches? number optional SceneMeshSway branch strength from 0 to 1
+---@field flutter? number optional SceneMeshSway flutter strength from 0 to 1
+
 ---@class SceneDaylightMaterial
+---@field wind? SceneWind shared world-space gusts for painted surfaces and adopted sway meshes
 ---@field ramp? Image painted diffuse gradient
 ---@field bias? number offset along the diffuse ramp
 ---@field foliage? SceneFoliageMaterial camera-facing cutout renderer

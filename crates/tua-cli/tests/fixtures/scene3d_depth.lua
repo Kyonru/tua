@@ -99,6 +99,34 @@ local function verifyDetailMesh()
     draw(zero)
     draw(plain)
     if retained then
+      -- A static receiver follows the same world-space phase across instance
+      -- origins. Lighting changes must not refresh static caster geometry.
+      local wind = { time = 0, x = 1, z = 0, contrast = 1, speed = 6 }
+      local receiver = world:addModel({ parts = { { mesh = painted, material = { wind = wind } } } }, left)
+      local still = world:addModel({ parts = { { mesh = plain } } }, right)
+      local function colors()
+        world:draw(view, "solid", nil, target)
+        local pixels = target:newImageData()
+        local _, green = pixels:getPixel(29, 48)
+        local red = pixels:getPixel(67, 48)
+        pixels:release()
+        return green, red
+      end
+      local first, fixed = colors()
+      local cached = world.sun.shadowUpdates
+      wind.time = 1
+      local second, other = colors()
+      assert(second ~= first and fixed == other, "wind lighting leaked onto another material")
+      assert(cached == world.sun.shadowUpdates)
+      wind.time = 4
+      assert(colors() == first, "world wind did not repeat after one wavelength")
+      if g.getSupported().instancing then
+        receiver:setTransform({ position = { x = -4, y = 0, z = 3 } })
+        receiver:setOffsets({ { x = 4.8, y = 0, z = 0 } })
+        assert(colors() == first, "repartitioning a patch changed wind phase")
+      end
+      world:remove(receiver)
+      world:remove(still)
       local model = world:addModel({ parts = { { mesh = painted } } }, left)
       assert(not pcall(model.reserveTerrainOffsets, model, 1))
       if world:supportsTerrainOffsets() then
@@ -361,6 +389,38 @@ local function verifyMeshSway(flutterWeight)
   model:setCastShadow(false)
   assert(draw(0, updates + 1) ~= draw(1.5, updates + 1))
   world:remove(model)
+
+  -- A shared gust moves a tip along world X. A reversal at fixed time
+  -- changes both the silhouette and its shadow. Lighting alone does not.
+  local band = { time = 0, x = 1, z = 0, speed = 0, phase = math.pi/2, contrast = 0 }
+  local pose = { position = { x = 0, y = 0, z = 3 } }
+  local function place(wind)
+    return world:addModel({ parts = { { mesh = asset, material = { wind = wind } } } }, pose)
+  end
+  for _, bad in ipairs({
+    { time = 0, x = 1 }, { time = 0, x = 0, z = 1, wavelength = 0 },
+    { time = 0, x = 0, z = 1, phase = 0/0 }, { time = 0, x = 1, z = 0, contrast = 1.5 },
+  }) do
+    assert(not pcall(place, bad))
+  end
+  assert(#world.sun.models == 0)
+  model = place(band)
+  updates = world.sun.shadowUpdates + 1
+  local east, eastShadow = draw(0, updates)
+  band.x = -1
+  local west, westShadow = draw(0, updates+1)
+  assert(east ~= west and eastShadow ~= westShadow)
+  band.x = 1
+  local same, sameShadow = draw(0, updates+2)
+  assert(same == east and sameShadow == eastShadow)
+  band.contrast = 0.8
+  local brighter, unchanged = draw(0, updates+2)
+  assert(brighter ~= same and unchanged == sameShadow)
+  band.phase = -math.pi/2
+  local trough = draw(0, updates+3)
+  assert(trough ~= brighter and draw(0, updates+3) == trough)
+  world:remove(model)
+  assert(world.sun.windCount == 0 and not world.sun.swayParts)
   clock.time = 0 / 0
   world:draw(camera, "solid", nil, target)
   world:release()
