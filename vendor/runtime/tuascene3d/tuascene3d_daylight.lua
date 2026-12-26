@@ -127,6 +127,18 @@ function Sun:setPointLights(lights)
   self.pointPositions, self.pointColors = positions, colors
 end
 
+local presets = {
+  off = { enabled = false, resolution = 512, filter = "hard" },
+  handheld = { enabled = true, resolution = 512, filter = "hard" },
+  balanced = { enabled = true, resolution = 1024, filter = "soft" },
+  high = { enabled = true, resolution = 2048, filter = "soft" },
+}
+
+function Sun:setShadowPreset(name)
+  local settings = assert(presets[name], "unknown shadow preset")
+  self:setShadows(settings)
+end
+
 function Sun:setShadows(settings)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   assert(type(settings) == "table", "expected shadow settings")

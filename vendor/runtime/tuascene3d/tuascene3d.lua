@@ -691,6 +691,7 @@
 ---@field setDirection fun(self: SceneDirectionalLight, rays: ScenePoint)
 ---@field setColor fun(self: SceneDirectionalLight, rgb: number[], intensity?: number)
 ---@field setShadows fun(self: SceneDirectionalLight, settings: SceneShadowSettings) Change only the supplied shadow settings.
+---@field setShadowPreset fun(self: SceneDirectionalLight, preset: "off"|"handheld"|"balanced"|"high") Apply a complete daylight shadow configuration.
 ---@field getShadows fun(self: SceneDirectionalLight): SceneShadowSettings Current settings with every field present.
 ---@field shadowUpdates number
 

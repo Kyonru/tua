@@ -122,6 +122,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | --- | --- | --- |
 | `setDirection(rays: ScenePoint)` | — | Set the direction rays travel. |
 | `setColor(rgb: { number }, intensity: number?)` | — | Set RGB and intensity. |
+| `setShadowPreset(name)` | — | Apply [off, handheld, balanced or high](surfaces.md#choose-shadow-quality). |
 | `setShadows(settings: SceneShadowSettings)` | — | Change only the supplied [shadow settings](records/rendering.md#sceneshadowsettings). [Guide](surfaces.md#choose-shadow-quality) |
 | `getShadows()` | [`SceneShadowSettings`](records/rendering.md#sceneshadowsettings) | Current settings with every field present. |
 | `shadowUpdates` | `number` | Number of completed shadow passes. |

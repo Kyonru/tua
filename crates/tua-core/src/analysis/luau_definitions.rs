@@ -3338,6 +3338,7 @@ local box = {
 local world = Scene3D.world()
 local emptyWorld = Scene3D.world({})
 local daylightWorld = Scene3D.world({ lighting = "daylight" })
+daylightWorld.sun:setShadowPreset("handheld")
 local provided: SceneWorldOptions = { particleLimit = 16 }
 local typedWorld = Scene3D.world(provided)
 provided.particleLimit = 32
@@ -3374,6 +3375,10 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
             .replace("maximum: number", "maximum: string")
             .replace("draws: number", "draws: boolean")
             .replace("cpu: number", "cpu: string")
+            .replace(
+                "setShadowPreset(\"handheld\")",
+                "setShadowPreset(\"bogus\")",
+            )
             .replace("executable: string?", "executable: string")
             .replace("print(dt * 60)", "local wrong: string = dt")
             .replace("\"rgba8\"", "\"not-a-pixel-format\"")
@@ -3393,7 +3398,7 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
                 .iter()
                 .filter(|error| error.origin == LuauDiagnosticOrigin::Type)
                 .count()
-                >= 12,
+                >= 13,
             "{:?}",
             invalid.analysis.diagnostics
         );

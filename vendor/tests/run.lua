@@ -1,7 +1,13 @@
 -- Plain-Lua tests for bundled runtimes. Run with `make runtime-test`
 -- (any Lua 5.1+ interpreter; tests stub the LOVE APIs they need).
 local runtime, tests = arg[1] or "vendor/runtime", arg[2] or "vendor/tests"
-package.path = runtime .. "/?.lua;" .. tests .. "/?.lua;" .. package.path
+package.path = runtime
+  .. "/?.lua;"
+  .. runtime
+  .. "/tuascene3d/?.lua;"
+  .. tests
+  .. "/?.lua;"
+  .. package.path
 
 local failures = 0
 for _, name in ipairs({
@@ -18,6 +24,7 @@ for _, name in ipairs({
   "layout_inspect_test",
   "motion_test",
   "profiler_test",
+  "shadow_presets_test",
   "camera_test",
   "hotreload_test",
   "baton_test",

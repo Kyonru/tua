@@ -370,6 +370,14 @@ without refreshing that map. Foliage shadows use the resting canopy pose.
 
 ### Choose shadow quality
 
+Call `world.sun:setShadowPreset("handheld")` on a daylight world to select
+a 512 × 512 map with hard edges. The other presets are `"balanced"`
+(1024 × 1024, soft), `"high"` (2048 × 2048, soft) and `"off"` (disabled,
+512 × 512, hard). Choose a preset explicitly when the game knows its
+target device. Each preset sets all three shadow options. Calling
+`setShadows` afterwards can still override individual options.
+Presets leave the camera and each model's casting choice alone.
+
 A shadow pass draws every casting model and primitive into the shadow map. On
 a small GPU, a pass every frame can cost more than the scene itself. Each lit
 pixel then compares its depth with the map. Change the settings at any time:
