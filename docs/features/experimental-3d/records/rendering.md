@@ -63,6 +63,22 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `outlineWidth?` | `number` | dark face-edge width in world units |
 | `ditherLevels?` | `number` | ordered color levels per channel, integer from 2 to 256 |
 
+## SceneRootBlend {#scenerootblend}
+
+[Match the base of a plant to the ground](../surfaces.md#blend-roots-into-the-ground).
+Use upright meshes rooted at local Y zero. The material samples RGB at
+the resting vertex position, with the same XZ projection as [SceneTintMap](#scenetintmap).
+Local height determines the weight before wind, terrain placement or bending.
+The blend preserves mesh opacity. Vertices outside the square have zero weight.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `image` | `Image` | Borrow the color texture used by the ground. Keep it alive until the last model is removed. |
+| `x`, `z` | `number` | Center of the ground texture in world units |
+| `size` | `number` | Side length in world units, 0.000001 to 1 billion |
+| `height` | `number` | Local Y where only the mesh texture remains, 0.000001 to 1 billion |
+| `strength?` | `number` | Ground weight at the base, 0 to 1. Defaults to 1. |
+
 ## SceneTintMap {#scenetintmap}
 
 [Share a palette across the ground and plants](../surfaces.md#color-a-field).
@@ -114,6 +130,7 @@ zero and collisions stay fixed.
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
+| `rootBlend?` | [`SceneRootBlend`](#scenerootblend) | Fade from ground RGB into the mesh texture. Excludes `grass = true` and `foliage`. |
 | `tintMap?` | [`SceneTintMap`](#scenetintmap) | Color over world XZ on regular daylight meshes. Excludes `grass = true` and `foliage`. |
 | `bendMap?` | [`SceneBendMap`](#scenebendmap) | Local contact on upright meshes. Requires `castShadow = false` and excludes `grass = true` and `foliage`. |
 | `wind?` | [`SceneWind`](#scenewind) | Shared gusts on regular daylight surfaces. Incompatible with `grass = true` or `foliage`. |

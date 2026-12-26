@@ -7,7 +7,8 @@ local function plant(
   blades: Mesh,
   extent: ScenePoint,
   tracks: SceneBendMap?,
-  tint: SceneTintMap?
+  tint: SceneTintMap?,
+  roots: SceneRootBlend?
 )
   local wind: SceneWind = {
     time = 0,
@@ -25,7 +26,13 @@ local function plant(
       { mesh = ground, material = { wind = wind, tintMap = tint } },
       {
         mesh = field,
-        material = { wind = wind, castShadow = false, bendMap = tracks, tintMap = tint },
+        material = {
+          wind = wind,
+          castShadow = false,
+          bendMap = tracks,
+          tintMap = tint,
+          rootBlend = roots,
+        },
       },
     },
   }

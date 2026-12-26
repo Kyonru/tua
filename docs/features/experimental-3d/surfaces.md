@@ -264,6 +264,31 @@ Pass these materials to the corresponding mesh parts. Adjust `tint.strength`
 between draws to fade both surfaces together. The [wind example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
 also shows how to combine the map with swaying tips and footprints.
 
+### Blend roots into the ground
+
+For grass about 0.4 units tall, let the lower 0.2 units pick up the color
+of the soil. Reuse the ground's color image on the blade material.
+This example assumes the ground covers a square centered at the origin,
+with U increasing along X and V along Z.
+
+```lua
+local roots: SceneRootBlend = {
+  image = groundImage,
+  x = 0,
+  z = 0,
+  size = 128,
+  height = 0.2,
+}
+local blades: SceneDaylightMaterial = { rootBlend = roots, castShadow = false }
+```
+
+Use the same [tint map](#color-a-field) on both materials for painted
+patches. Scene3D applies tint and lighting after the gradient. Slopes
+and upright leaves can catch different amounts of sunlight.
+See [SceneRootBlend](records/rendering.md#scenerootblend) for image ownership
+and the [wind example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
+for placement.
+
 ### Press grass down around an actor
 
 Give an upright mesh a [`SceneBendMap`](records/rendering.md#scenebendmap)
