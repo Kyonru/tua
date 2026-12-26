@@ -74,6 +74,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | `updateParticles(dt: number)` | — | Advance CPU particles and GPU field clocks once per tick. |
 | `sun` | [`SceneDirectionalLight`](#scenedirectionallight) | Available in a daylight world. |
 | `setPointLights(lights: { ScenePointLight })` | — | Replace up to four unshadowed lights in a daylight world. An empty array disables them. |
+| `supportsTerrainOffsets()` | `boolean` | Whether this daylight world supports [anchored patches](surfaces.md#anchor-a-patch-to-a-terrain-cell). Requires instancing and GLSL 3. |
 | `addModel(asset: SceneModelAsset\|SceneStaticModel, pose: SceneMeshPose, overrides?: { SceneDaylightMaterial })` | [`SceneModelInstance`](#scenemodelinstance) | Place a shared asset in a daylight world. |
 | `remove(instance: SceneInstance\|SceneModelInstance)` | — | Remove one placement from drawing and queries. |
 | `release()` | — | Dispose of world-owned resources. |
@@ -109,6 +110,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | `setPosition(position: ScenePoint)` | — | Move the pivot while preserving rotation and scale. |
 | `setOffsets(offsets: { ScenePoint })` | — | Draw translated copies of regular daylight meshes in one instanced draw per part and pass. An empty array restores the original placement. [Guide](surfaces.md#repeat-a-daylight-model) |
 | `reserveOffsets(capacity: number, varied?: boolean)` | — | Reserve or grow the instance buffer. Pass true on the first reservation to [vary copies](surfaces.md#edit-a-few-copies). |
+| `reserveTerrainOffsets(capacity: number)` | — | Reserve 28-byte [terrain rows](surfaces.md#anchor-a-patch-to-a-terrain-cell). Every mesh part must supply a float2 `VertexRoot`. |
 | `writeOffsets(first: number, offsets: { SceneInstanceOffset })` | — | Replace or append a contiguous range starting at a one-based index. [Entries](records/models.md#sceneinstanceoffset) require X, Y and Z. The varied format also accepts yaw, scale, tint and seed. |
 | `setOffsetCount(count: number)` | — | Show the first count initialized entries. Zero hides the group and retains storage. |
 | `offsetStats()` | [`SceneOffsetStats`](records/models.md#sceneoffsetstats) | Current `count` and `capacity`, plus cumulative `writes`, logical `bytes` and buffer `allocations` since placement. |
@@ -204,6 +206,7 @@ Cell indices start at zero; each cell spans four grid corners. Water disturbance
 | Member | Returns | Behavior |
 | --- | --- | --- |
 | `grid()` | [`SceneHeightGrid`](records/index.md#sceneheightgrid) | A copy of the origin, spacing and cell counts. |
+| `heightAt(x: number, z: number)` | `number?` | World height on the grid including outer edges. Returns nil outside. |
 | `surface(x: number, z: number)` | `number, number, number` | Elevation, X slope, Z slope. Outside the footprint, extends the edge plane. |
 | `corners(i: number, j: number)` | `number, number, number, number` | Heights at low/low, high/low, low/high, high/high X/Z. |
 | `footprintRange(x0: number, z0: number, x1: number, z1: number)` | `number?, number?` | Lowest and highest elevation over the rectangle; nil for invalid coverage. |

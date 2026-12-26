@@ -98,6 +98,56 @@ driver can transfer a different amount. For widespread changes, compare
 a single `setOffsets` call with many small writes on the target device.
 Keep spatial groups compact so the camera can reject a whole group.
 
+### Anchor a patch to a terrain cell
+
+A tuft should follow the ground as a whole. For every vertex of that
+tuft, supply the **same** `VertexRoot` attribute on a mesh created with
+`Scene3D.adoptMesh`. This pair of floats encodes the tuft's normalized
+X and Z within the cell. Keep the actual vertices in local units around
+their anchor. The shader adds the anchor's interpolated height after
+applying the model pose, in both color and shadow passes.
+
+```text
+A (0,0) ───── B (1,0)    X increases to the right
+  │        ╱  │
+  │     ╱     │          Z increases downwards
+  │  ╱        │
+C (0,1) ───── D (1,1)
+```
+
+Use the same X and Z spacing as the [heightfield](#place-sampled-terrain).
+This example places the first cell. The mesh spans one cell with its
+origin at A, the instance's model pose is the identity and its original
+vertices start at ground level. All parts need `VertexRoot`.
+
+```tua
+local function anchor(world: SceneWorld, field: SceneHeightfield, patch: SceneModelInstance)
+  if not world:supportsTerrainOffsets() then
+    return false
+  end
+  local grid = field:grid()
+  local a, b, c, d = field:corners(0, 0)
+  patch:reserveTerrainOffsets(1)
+  patch:writeOffsets(1, {
+    { x = grid.originX, y = 0, z = grid.originZ, heights = { a, b, c, d } },
+  })
+  return true
+end
+```
+
+The four heights are relative to the row's Y offset. A terrain row uses
+28 bytes. The shader clamps the two anchor coordinates to [0, 1] and
+uses triangle ABC for `u + v <= 1` and BCD otherwise. Each row describes
+one axis-aligned cell. Keep scales and rotations consistent with the
+ground. The terrain format excludes per-copy yaw, scale, tint and seed.
+[Range writes and active counts](#edit-a-few-copies) work as usual.
+
+The terrain stream requires a daylight world, instancing and GLSL 3
+support. For a CPU fallback, query `field:heightAt(x, z)` once per tuft
+and place the whole tuft there. With instancing available, group
+translations by mesh using [`setOffsets`](#repeat-a-daylight-model).
+Otherwise use individual placements or a baked mesh.
+
 ### Choose which faces to draw
 
 Daylight model parts default to `cull = "none"`. For a closed, consistently
@@ -265,6 +315,17 @@ local height, gradeX, gradeZ = field:surface(1, 0.5)
 ```
 
 Provide one world-space Y value per vertex, with X advancing first. A grid of 16 × 16 cells takes 17 × 17 samples. Construction copies the grid and samples. Both rendering and queries split each cell between its high-X/low-Z corner and low-X/high-Z corner. Within the footprint, `surface` gives elevation and the two slopes in world units. Outside it, sampling extends the adjacent edge plane. Use `footprintRange(x0, z0, x1, z1)` for placement: it returns the lowest and highest elevation over the whole rectangle, or nil for an empty or overhanging footprint. These queries use colon method calls.
+
+Use `field:heightAt(x, z)` for a root or prop that must stay on the
+grid. It returns world Y on the closed footprint and `nil` beyond it.
+With two adjacent tiles, let the tile on the positive side own roots
+exactly on the seam. Share the corner samples between both tiles.
+
+A heightfield is a snapshot. After an edit, build a replacement and
+update the ground, collider and any cached [patch rows](#anchor-a-patch-to-a-terrain-cell)
+that touch a changed sample. A single interior sample belongs to four
+cells. Heights are already scaled to world units, including heightmaps
+decoded with `low` and `high`.
 
 `world:raycast` picks terrain together with boxes and ramps and returns world distance and a unit normal. For collision, the terrain fills the space beneath the triangulated top within its closed footprint. A ray entering under an outer edge hits that boundary; a strictly embedded origin gives distance zero and a zero normal. The renderer draws the top triangles. For a velocity or segment calculation, `field:rayDepth(x,y,z,dx,dy,dz)` returns the parameter in origin + direction × parameter, or infinity on a miss. `field:corners(column,row)` returns the four world heights in X-first order for a zero-based cell, including for custom shaders.
 

@@ -132,7 +132,9 @@ Position locates the authored pivot. Omitted rotation is zero and omitted scale 
 ## SceneInstanceOffset {#sceneinstanceoffset}
 
 Each entry in [`writeOffsets`](../surfaces.md#edit-a-few-copies) replaces
-one complete row. Reserve with `true` to enable the optional fields.
+one complete row. `reserveOffsets(capacity, true)` enables yaw, scale,
+tint and seed. [Terrain rows](../surfaces.md#anchor-a-patch-to-a-terrain-cell)
+use `heights` instead.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -141,6 +143,7 @@ one complete row. Reserve with `true` to enable the optional fields.
 | `scale?` | `number` | Positive uniform multiplier. Defaults to one. |
 | `tint?` | `{ number }` | RGB multiplier in [0, 1]. Defaults to white. |
 | `seed?` | `number` | Phase offset for mesh sway. Defaults to zero. |
+| `heights?` | `{ number }` | Required only for terrain rows. Four Y offsets relative to `y` in the order returned by `field:corners(i, j)`. |
 
 ## SceneOffsetStats {#sceneoffsetstats}
 

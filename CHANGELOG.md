@@ -7,6 +7,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Anchor instanced meshes to terrain triangles](docs/features/experimental-3d/surfaces.md#anchor-a-patch-to-a-terrain-cell)
+  and sample bounded terrain heights with `field:heightAt(x, z)`.
 - [Edit ranges of Scene3D instances](docs/features/experimental-3d/surfaces.md#edit-a-few-copies),
   vary their poses, tint and sway phase, and [choose face culling](docs/features/experimental-3d/surfaces.md#choose-which-faces-to-draw)
   per daylight material.
