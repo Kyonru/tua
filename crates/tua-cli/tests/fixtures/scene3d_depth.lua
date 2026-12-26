@@ -479,6 +479,34 @@ local function verifyMeshSway(flutterWeight)
   assert(draw(0, updates) == plain)
   world:remove(model)
   assert(not world.sun.tintMaps)
+
+  -- A single triangle still fades all the way to its own texture.
+  for i = 1, 2 do
+    rows[i][2] = 0
+    buffer:setVertex(i, rows[i])
+  end
+  data:setPixel(0, 0, 1, 0, 0, 1)
+  image:replacePixels(data)
+  tint.strength = 0
+  local roots = { image = image, x = 0, z = 3, size = 8, height = 0 }
+  material.rootBlend = roots
+  assert(not pcall(world.addModel, world, reeds, pose))
+  roots.height = 0.45
+  roots.strength = 0
+  model = world:addModel(reeds, pose)
+  updates = world.sun.shadowUpdates + 1
+  local bare = draw(0, updates)
+  roots.strength = 1
+  local blended = draw(0, updates)
+  assert(blended ~= bare, "expected the ground color at the roots")
+  local split = 36 * 96 * 4
+  assert(blended:sub(1, split) == bare:sub(1, split), "tips lost their own color")
+  roots.height = 1
+  assert(draw(0, updates):sub(1, split) ~= bare:sub(1, split), "height did not extend the gradient")
+  roots.z = 15
+  assert(draw(0, updates) == bare)
+  world:remove(model)
+  assert(not world.sun.rootMaps)
   clock.time = 0 / 0
   world:draw(camera, "solid", nil, target)
   clock.time = 0
@@ -487,7 +515,7 @@ local function verifyMeshSway(flutterWeight)
   world:remove(model)
   assert(world.sun.tintMaps[tint] == 1)
   world:release()
-  assert(not world.sun.tintMaps and not world.sun.bendParts)
+  assert(not world.sun.tintMaps and not world.sun.rootMaps and not world.sun.bendParts)
   assert(image:getWidth() == 1, "world released a borrowed map")
   image:release()
   data:release()

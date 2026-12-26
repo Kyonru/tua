@@ -228,14 +228,31 @@ local function checkBendMap(map)
   assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "bendMap needs an Image")
 end
 
-local function checkTintMap(map)
+local function checkColorMap(map, root)
   assert(type(map) == "table" and scalar(map.x) and scalar(map.z) and scalar(map.size)
-    and map.size >= 1e-6 and map.size <= 1e9, "tintMap needs finite x and z and a positive size")
+    and map.size >= 1e-6 and map.size <= 1e9, "color map needs finite x and z and a positive size")
   assert(map.strength == nil or (scalar(map.strength) and map.strength >= 0 and map.strength <= 1),
-    "tintMap strength must be in [0, 1]")
-  assert(map.gain == nil or (scalar(map.gain) and map.gain >= 0 and map.gain <= 8),
-    "tintMap gain must be in [0, 8]")
-  assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "tintMap needs an Image")
+    "color map strength must be in [0, 1]")
+  if root then
+    assert(scalar(map.height) and map.height >= 1e-6 and map.height <= 1e9,
+      "rootBlend needs a positive height")
+  else
+    assert(map.gain == nil or (scalar(map.gain) and map.gain >= 0 and map.gain <= 8),
+      "tintMap gain must be in [0, 8]")
+  end
+  assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "color map needs an Image")
+end
+
+local function retainMap(maps, map)
+  maps = maps or {}
+  maps[map] = (maps[map] or 0) + 1
+  return maps
+end
+
+local function dropMap(maps, map)
+  local refs = maps[map] - 1
+  maps[map] = refs > 0 and refs or nil
+  if next(maps) then return maps end
 end
 
 function Sun:add(asset, pose, overrides)
@@ -268,8 +285,13 @@ function Sun:add(asset, pose, overrides)
     end
     if material.tintMap ~= nil then
       assert(not foliage and not material.grass, "tintMap needs a regular daylight material")
-      checkTintMap(material.tintMap)
+      checkColorMap(material.tintMap)
       item.tintMap = material.tintMap
+    end
+    if material.rootBlend ~= nil then
+      assert(not foliage and not material.grass, "rootBlend needs a regular daylight material")
+      checkColorMap(material.rootBlend, true)
+      item.rootBlend = material.rootBlend
     end
     if material.bendMap ~= nil then
       assert(not foliage and not material.grass and material.castShadow == false,
@@ -283,10 +305,8 @@ function Sun:add(asset, pose, overrides)
   for _, part in ipairs(model.parts) do
     if part.mesh.detailTexture then self.detailCount = (self.detailCount or 0) + 1 end
     if part.wind then self.windCount = (self.windCount or 0) + 1 end
-    if part.tintMap then
-      self.tintMaps = self.tintMaps or {}
-      self.tintMaps[part.tintMap] = (self.tintMaps[part.tintMap] or 0) + 1
-    end
+    if part.tintMap then self.tintMaps = retainMap(self.tintMaps, part.tintMap) end
+    if part.rootBlend then self.rootMaps = retainMap(self.rootMaps, part.rootBlend) end
     if part.bendMap then
       self.bendParts = self.bendParts or {}
       self.bendParts[part] = part.bendMap
@@ -369,11 +389,8 @@ function Sun:remove(model)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
         if part.wind then self.windCount = self.windCount - 1 end
-        if part.tintMap then
-          local refs = self.tintMaps[part.tintMap] - 1
-          self.tintMaps[part.tintMap] = refs > 0 and refs or nil
-          if not next(self.tintMaps) then self.tintMaps = nil end
-        end
+        if part.tintMap then self.tintMaps = dropMap(self.tintMaps, part.tintMap) end
+        if part.rootBlend then self.rootMaps = dropMap(self.rootMaps, part.rootBlend) end
         if part.bendMap then
           self.bendParts[part] = nil
           if not next(self.bendParts) then self.bendParts = nil end
@@ -656,9 +673,17 @@ extern vec2 wind;
 extern bool grass;
 varying highp vec3 normalWS, pointWS;
 varying vec3 instanceTint;
+#ifdef SCENE_ROOT_BLEND
+varying highp vec4 rootPaint;
+#endif
 #ifdef VERTEX
 attribute vec3 SceneInstanceTint;
 attribute vec3 VertexNormal;
+#ifdef SCENE_ROOT_BLEND
+extern Image rootTexture;
+extern highp vec4 rootArea;
+extern float rootStrength;
+#endif
 #ifdef SCENE_TINT
 extern Image tintTexture;
 extern highp vec4 tintArea;
@@ -677,6 +702,19 @@ vec4 position(mat4 projection, vec4 vertex) {
 #endif
     instanceTint = useInstanceStyle ? SceneInstanceTint : vec3(1.);
     vec3 base = origin + instanceOffset();
+#ifdef SCENE_ROOT_BLEND
+    rootPaint = vec4(0.);
+    if (rootArea.z > 0.) {
+        vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
+        vec2 delta = (rest.xz - rootArea.xy) * rootArea.z;
+        if (max(abs(delta.x), abs(delta.y)) <= .5) {
+            // Interpolate signed weight before clamping so even a single
+            // triangle finishes the fade at the requested local height.
+            float weight = rootStrength * (1. - max(vertex.y, 0.) * rootArea.w);
+            rootPaint = vec4(Texel(rootTexture, delta + .5).rgb, weight);
+        }
+    }
+#endif
 #ifdef SCENE_TINT
     if (tintArea.w > 0.) {
         vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
@@ -855,6 +893,9 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
 #endif
     if (groundEnabled) albedo = vec4(groundColor(albedo, n), 1.);
     else if (albedo.a < cutoff) discard;
+#ifdef SCENE_ROOT_BLEND
+    albedo.rgb = mix(albedo.rgb, rootPaint.rgb, max(rootPaint.a, 0.));
+#endif
     float visibility = sunlight(pointWS,n);
     if (grass) {
         vec3 blade = Texel(ramp, vec2(uv.y, .5)).rgb;
@@ -1077,14 +1118,19 @@ function Sun:draw(camera, target, far)
   end
   local tint = self.tintMaps
   if tint then
-    for map in pairs(tint) do checkTintMap(map) end
+    for map in pairs(tint) do checkColorMap(map) end
   end
-  if count > 0 or camera.fog or detail or wind or bend or tint then
+  local roots = self.rootMaps
+  if roots then
+    for map in pairs(roots) do checkColorMap(map, true) end
+  end
+  if count > 0 or camera.fog or detail or wind or bend or tint or roots then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
     if wind then key = "wind" .. key end
     if bend then key = "bend" .. key end
     if tint then key = "tint" .. key end
+    if roots then key = "roots" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
@@ -1093,6 +1139,7 @@ function Sun:draw(camera, target, far)
       if wind then prefix = prefix .. "#define SCENE_WIND\n" end
       if bend then prefix = prefix .. "#define SCENE_BEND\n" end
       if tint then prefix = prefix .. "#define SCENE_TINT\n" end
+      if roots then prefix = prefix .. "#define SCENE_ROOT_BLEND\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -1138,7 +1185,8 @@ function Sun:draw(camera, target, far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())
   shader:send("time", love.timer.getTime())
-  local boundBend, boundTint
+  local boundBend, boundTint, boundRoots
+  if roots then shader:send("rootArea", noWind) end
   if tint then shader:send("tintArea", noWind) end
   if bend then shader:send("bendArea", noSpec) end
   for _, model in ipairs(self.models) do
@@ -1192,6 +1240,20 @@ function Sun:draw(camera, target, far)
           shader:send("detailImage", part.mesh.detailTexture)
           shader:send("detailEnabled", true)
         end
+        if roots and part.rootBlend ~= boundRoots then
+          local map = part.rootBlend
+          if map and map.strength ~= 0 then
+            local area = self.rootArea or {}
+            self.rootArea = area
+            area[1], area[2], area[3], area[4] = map.x, map.z, 1 / map.size, 1 / map.height
+            shader:send("rootArea", area)
+            shader:send("rootStrength", map.strength or 1)
+            shader:send("rootTexture", map.image)
+          else
+            shader:send("rootArea", noWind)
+          end
+          boundRoots = map
+        end
         if tint and part.tintMap ~= boundTint then
           local map = part.tintMap
           if map and map.strength ~= 0 then
@@ -1227,6 +1289,7 @@ function Sun:draw(camera, target, far)
       end
     end
   end
+  if roots then shader:send("rootTexture", self.defaultRamp) end
   if tint then shader:send("tintTexture", self.defaultRamp) end
   if bend then shader:send("bendTexture", self.defaultRamp) end
   if detail then shader:send("detailImage", self.defaultRamp) end
@@ -1252,7 +1315,7 @@ function Sun:release()
   end
   self.models = {}
   self.swayParts = nil
-  self.tintMaps, self.bendParts = nil, nil
+  self.tintMaps, self.rootMaps, self.bendParts = nil, nil, nil
   for _, shader in pairs(self.pointShaders or {}) do
     shader:release()
   end

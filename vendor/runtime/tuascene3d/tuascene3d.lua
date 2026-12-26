@@ -581,7 +581,16 @@
 ---@field strength? number blend from 0 (off) to 1 (default)
 ---@field gain? number RGB multiplier from 0 to 8, default 1
 
+---@class SceneRootBlend
+---@field image Image borrowed ground color texture projected over world XZ
+---@field x number center X in world units
+---@field z number center Z in world units
+---@field size number positive side length in world units
+---@field height number local Y where the blade texture fully takes over
+---@field strength? number root color weight from 0 (off) to 1 (default)
+
 ---@class SceneDaylightMaterial
+---@field rootBlend? SceneRootBlend fade from the ground texture at local Y zero into the mesh texture
 ---@field tintMap? SceneTintMap sample at rest in world XZ before wind or bending
 ---@field bendMap? SceneBendMap local bending on upright, non-casting daylight meshes rooted at local Y zero
 ---@field wind? SceneWind shared world-space gusts for painted surfaces and adopted sway meshes
