@@ -653,10 +653,30 @@
 ---@field getShadows fun(self: SceneDirectionalLight): SceneShadowSettings Current settings with every field present.
 ---@field shadowUpdates number
 
+---@class SceneInstanceOffset
+---@field x number
+---@field y number
+---@field z number
+---@field yaw? number Extra rotation around world Y in radians.
+---@field scale? number Positive uniform multiplier.
+---@field tint? number[] RGB multiplier in [0, 1].
+---@field seed? number Phase offset for mesh sway.
+
+---@class SceneOffsetStats
+---@field count number Active copies in the stream.
+---@field capacity number Reserved copies.
+---@field allocations number Instance buffers allocated over this model's lifetime.
+---@field writes number Successful vertex range writes.
+---@field bytes number Logical bytes submitted across writes.
+
 ---@class SceneModelInstance
 ---@field setTransform fun(self: SceneModelInstance, pose: SceneMeshPose) Replace the instance pose.
 ---@field setPosition fun(self: SceneModelInstance, position: ScenePoint)
 ---@field setOffsets fun(self: SceneModelInstance, offsets: ScenePoint[]) Draw one copy per world offset. An empty array restores one unshifted model.
+---@field reserveOffsets fun(self: SceneModelInstance, capacity: number, varied?: boolean) Reserve instance storage. Pass true for yaw, uniform scale, tint and sway seed.
+---@field writeOffsets fun(self: SceneModelInstance, first: number, offsets: SceneInstanceOffset[]) Update a contiguous range starting at a one-based index.
+---@field setOffsetCount fun(self: SceneModelInstance, count: number) Show an initialized prefix. Zero hides all copies.
+---@field offsetStats fun(self: SceneModelInstance): SceneOffsetStats Inspect active copies, capacity and cumulative writes.
 ---@field setCastShadow fun(self: SceneModelInstance, enabled: boolean) Let this placement cast sun shadows; parts with castShadow = false stay off.
 
 ---@class SceneWorld

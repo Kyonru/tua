@@ -954,14 +954,29 @@ fn scene3d_box_example_is_typed_and_only_bundled_on_use() {
     let foliage_file = temp.path().join("build/tuascene3d_foliage.lua");
     assert!(!foliage_file.exists());
     let daylight_file = temp.path().join("build/tuascene3d_daylight.lua");
+    let instances = temp.path().join("build/tuascene3d_instances.lua");
     assert!(!daylight_file.exists());
+    assert!(!instances.exists());
     fs::write(
         &main,
-        "local world = Scene3D.world({ lighting = 'daylight' })\n",
+        r#"local world = Scene3D.world({ lighting = "daylight" })
+local function populate(model: SceneModelInstance): number
+  model:reserveOffsets(64, true)
+  model:writeOffsets(1, {
+    { x = 0, y = 0, z = 0 },
+    { x = 2, y = 0, z = 0, scale = 1.2, yaw = 0.3, tint = { 1, 0.8, 0.7 }, seed = 9 },
+  })
+  model:setOffsetCount(1)
+  local stats: SceneOffsetStats = model:offsetStats()
+  return stats.bytes
+end
+return { world = world, populate = populate }
+"#,
     )
     .unwrap();
     assert!(build().status.success());
     assert!(daylight_file.is_file());
+    assert!(instances.is_file());
     if let Some(lua) = working_lua_runtime() {
         let result = Command::new(lua)
             .args(["-e", include_str!("fixtures/retained_daylight.lua")])

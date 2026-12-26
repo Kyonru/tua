@@ -3,7 +3,7 @@ local Daylight = {}
 local unpack = table.unpack or unpack
 local Sun = {}
 Sun.__index = Sun
-local Instance = {}
+local Instance = require("tuascene3d_instances")
 Instance.__index = Instance
 local white = { 1, 1, 1 }
 local noRim = { 0, 0, 0, 0 }
@@ -39,7 +39,7 @@ end
 -- is bounded around its origin.
 local function partCenter(model, part)
   local c, o = part.mesh.center, model.origin
-  if not c then
+  if model.varied or not c then
     return o
   end
   local k, q = model.scale, model.rotation
@@ -50,6 +50,17 @@ local function partCenter(model, part)
   end
   local u = cross(q, t)
   return { o[1] + v[1] + 2 * u[1], o[2] + v[2] + 2 * u[2], o[3] + v[3] + 2 * u[3] }
+end
+
+-- Per-copy yaw can swing an off-center mesh around the common origin.
+-- Its extent already includes the maximum local wind displacement.
+local function partRadius(model, mesh)
+  local e, k = mesh.extent, model.scale
+  local c = model.varied and mesh.center
+  local x = (e.x + (c and math.abs(c.x) or 0)) * k[1]
+  local y = (e.y + (c and math.abs(c.y) or 0)) * k[2]
+  local z = (e.z + (c and math.abs(c.z) or 0)) * k[3]
+  return math.sqrt(x*x + y*y + z*z) * (model.maxScale or 1) + (model.reach or 0)
 end
 
 local function castsShadow(model, part)
@@ -259,55 +270,15 @@ function Instance:setCastShadow(enabled)
   end
 end
 
-local offsetFormat = { { "SceneInstanceOffset", "float", 3 } }
-
-local function clearOffsets(model)
-  if model.stream then
-    model.stream:release()
-    model.stream, model.capacity, model.reach = nil, nil, nil
-    for _, part in ipairs(model.parts) do part.instances = nil end
-  end
-end
-
--- World translations are applied after the common pose, in both passes.
--- The instance owns the stream. The mesh can still serve other placements.
-function Instance:setOffsets(offsets)
-  local sun = self.owner
-  assert(sun and sun.world.solids and not sun.world.drawing, "instance is unavailable")
-  assert(type(offsets) == "table", "expected an array of model offsets")
-  if #offsets == 0 then
-    if self.stream and casting(self) then sun.dirty = true end
-    clearOffsets(self)
-    return
-  end
-  for _, part in ipairs(self.parts) do
-    assert(not part.foliage and not part.material.grass and not part.mesh.palette,
-      "model offsets need regular daylight mesh parts")
-  end
-  local rows, reach = {}, 0
-  for i, offset in ipairs(offsets) do
-    local row = xyz(offset)
-    rows[i] = row
-    reach = math.max(reach, row[1]^2 + row[2]^2 + row[3]^2)
-  end
-  assert(scalar(reach), "model offsets are too large")
-  if not self.stream or self.capacity < #rows then
-    local stream = love.graphics.newMesh(offsetFormat, rows, "points", "dynamic")
-    clearOffsets(self)
-    self.stream, self.capacity = stream, #rows
-  else
-    self.stream:setVertices(rows, 1, #rows)
-  end
-  self.reach, self.count = math.sqrt(reach), #rows
-  for _, part in ipairs(self.parts) do part.instances = self end
-  if casting(self) then sun.dirty = true end
+function Instance:_offsetsChanged()
+  if casting(self) then self.owner.dirty = true end
 end
 
 function Sun:remove(model)
   assert(model.owner == self and not self.world.drawing, "foreign or removed instance")
   for i, item in ipairs(self.models) do
     if item == model then
-      clearOffsets(model)
+      model:_clearOffsets()
       table.remove(self.models, i)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
@@ -365,16 +336,15 @@ local function fit(sun)
       end
     end
     for _, part in ipairs(model.parts) do
-      if castsShadow(model, part) then
+      if model.count ~= 0 and castsShadow(model, part) then
         local e, k = part.mesh.extent, model.scale
-        local radius = math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 0.1
+        local radius = partRadius(model, part.mesh) + 0.1
         local p = partCenter(model, part)
         for i, a in ipairs(basis) do
           local center = p[1] * a[1] + p[2] * a[2] + p[3] * a[3]
           local axis = localAxes[i]
-          local half = part.foliage and radius
-            or axis[1] * e.x * k[1] + axis[2] * e.y * k[2] + axis[3] * e.z * k[3] + 0.1
-          half = half + (model.reach or 0)
+          local half = (part.foliage or model.varied) and radius
+            or axis[1] * e.x * k[1] + axis[2] * e.y * k[2] + axis[3] * e.z * k[3] + 0.1 + (model.reach or 0)
           lo[i] = math.min(lo[i], center - half)
           hi[i] = math.max(hi[i], center + half)
         end
@@ -407,7 +377,16 @@ highp vec3 sunSpace(highp vec3 point) {
 local sway = [[
 #ifdef VERTEX
 attribute vec3 SceneInstanceOffset;
-extern bool useInstanceOffsets;
+extern bool useInstanceOffsets, useInstanceStyle;
+attribute vec4 SceneInstancePose;
+vec3 instanceRotation(vec3 p) {
+    if (!useInstanceStyle) return p;
+    vec2 cs = SceneInstancePose.xy;
+    return vec3(cs.x*p.x + cs.y*p.z, p.y, cs.x*p.z - cs.y*p.x);
+}
+vec3 instancePosition(vec3 p) {
+    return useInstanceStyle ? instanceRotation(p) * SceneInstancePose.z : p;
+}
 vec3 instanceOffset() { return useInstanceOffsets ? SceneInstanceOffset : vec3(0.); }
 attribute vec4 VertexSway;
 attribute float VertexFlutter;
@@ -417,6 +396,7 @@ vec3 swayPosition(vec3 p, vec3 originWS) {
     if (swayEnabled) {
         float t = swayControls.x;
         float offset = dot(originWS.xz, vec2(.53, .37));
+        if (useInstanceStyle) offset += SceneInstancePose.w;
         float branch = VertexSway.w + offset;
         float wave = .78 * sin(t * 1.65 + VertexSway.z + offset)
                    + .22 * sin(t * 4.37 + branch);
@@ -466,7 +446,7 @@ vec4 position(mat4 projection, vec4 vertex) {
             p += cardSize*(shadowRight*d.x*scale.x-shadowUp*d.y*scale.y)+rotated(n*scale)*cardOffset;
         }
     }
-    vec3 coord = sunSpace(origin+instanceOffset()+p);
+    vec3 coord = sunSpace(origin+instanceOffset()+instancePosition(p));
     distanceToSun = coord.z;
     vec4 clip = projection * vec4(coord.xy * resolution, 0., 1.);
     clip.z = coord.z*2.-1.;
@@ -537,7 +517,9 @@ extern highp float perspective, orthoFar, nearPlane, time;
 extern vec2 wind;
 extern bool grass;
 varying highp vec3 normalWS, pointWS;
+varying vec3 instanceTint;
 #ifdef VERTEX
+attribute vec3 SceneInstanceTint;
 attribute vec3 VertexNormal;
 vec3 rotateVector(vec3 v) {
     return v + 2.0 * cross(rotation.xyz, cross(rotation.xyz, v) + rotation.w * v);
@@ -546,8 +528,10 @@ vec4 position(mat4 projection, vec4 vertex) {
 #ifdef SCENE_DETAIL
     detailUV = VertexDetail;
 #endif
-    pointWS = origin + instanceOffset() + rotateVector(swayPosition(vertex.xyz, origin + instanceOffset()) * scale);
-    normalWS = rotateVector(VertexNormal / scale);
+    vec3 p = rotateVector(swayPosition(vertex.xyz, origin + instanceOffset()) * scale);
+    pointWS = origin + instanceOffset() + instancePosition(p);
+    normalWS = instanceRotation(rotateVector(VertexNormal / scale));
+    instanceTint = useInstanceStyle ? SceneInstanceTint : vec3(1.);
     if (grass) {
         float height = clamp(VertexTexCoord.y, 0.0, 1.0);
         float phase = dot(pointWS.xz, vec2(.7, .55)) + time * wind.y * 6.;
@@ -705,7 +689,7 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
 #ifdef POINT_COUNT
     illumination += localLight(n);
 #endif
-    return vec4(shadeFog(color.rgb * albedo.rgb * illumination, screen), 1.);
+    return vec4(shadeFog(color.rgb * albedo.rgb * instanceTint * illumination, screen), 1.);
 }
 #endif
 ]]
@@ -765,7 +749,7 @@ local function prepareGeometry(self, primitiveMesh)
   self.dirty = false
 end
 
-local function drawPart(g, shader, part)
+local function drawPart(g, shader, part, shadow)
   if part.swayControls then
     shader:send("swayEnabled", true)
     shader:send("swayControls", part.swayControls)
@@ -773,10 +757,22 @@ local function drawPart(g, shader, part)
   local model, buffer = part.instances, part.mesh.buffer
   if model then
     buffer:attachAttribute("SceneInstanceOffset", model.stream, "perinstance")
+    if model.varied then
+      buffer:attachAttribute("SceneInstancePose", model.stream, "perinstance")
+      if not shadow then
+        buffer:attachAttribute("SceneInstanceTint", model.stream, "perinstance")
+      end
+      shader:send("useInstanceStyle", true)
+    end
     shader:send("useInstanceOffsets", true)
     local ok, message = pcall(g.drawInstanced, buffer, model.count)
     shader:send("useInstanceOffsets", false)
     buffer:detachAttribute("SceneInstanceOffset")
+    if model.varied then
+      shader:send("useInstanceStyle", false)
+      buffer:detachAttribute("SceneInstancePose")
+      if not shadow then buffer:detachAttribute("SceneInstanceTint") end
+    end
     if not ok then error(message, 0) end
   else
     g.draw(buffer)
@@ -796,7 +792,7 @@ function Sun:prepare(primitiveMesh)
       end
       if values[1] ~= time or values[2] ~= gusts or values[3] ~= branches or values[4] ~= flutter then
         values[1], values[2], values[3], values[4] = time, gusts, branches, flutter
-        if self.shadowsEnabled and castsShadow(model, part) then refresh = true end
+        if self.shadowsEnabled and model.count ~= 0 and castsShadow(model, part) then refresh = true end
       end
     end
   end
@@ -830,7 +826,7 @@ function Sun:prepare(primitiveMesh)
   for _, model in ipairs(self.models) do
     transform(self.caster, model)
     for _, part in ipairs(model.parts) do
-      if castsShadow(model, part) then
+      if model.count ~= 0 and castsShadow(model, part) then
         local leaf = part.foliage
         local mask = leaf and leaf.shape
         -- A ground mesh's palette alpha holds material codes, not holes.
@@ -844,7 +840,7 @@ function Sun:prepare(primitiveMesh)
         self.caster:send("cardMode", leaf and leaf.facing or 0)
         self.caster:send("cardSize", leaf and leaf.size or 1)
         self.caster:send("cardOffset", leaf and leaf.offset or 0)
-        drawPart(g, self.caster, part)
+        drawPart(g, self.caster, part, true)
       end
     end
   end
@@ -915,17 +911,14 @@ function Sun:draw(camera, target, far)
   for _, model in ipairs(self.models) do
     local transformed = false
     for _, part in ipairs(model.parts) do
-      local extent, scale = part.mesh.extent, model.scale
-      local radius = math.sqrt((extent.x * scale[1])^2 + (extent.y * scale[2])^2
-        + (extent.z * scale[3])^2)
-      radius = radius + (model.reach or 0)
+      local radius = partRadius(model, part.mesh)
       if part.material.grass then radius = radius + .5 * math.abs(part.material.windStrength or 0) end
       local middle = model.pose.position
       if part.mesh.center then
         local p = partCenter(model, part)
         middle = { x = p[1], y = p[2], z = p[3] }
       end
-      if not part.foliage and camera:sphereVisible(middle, radius) then
+      if model.count ~= 0 and not part.foliage and camera:sphereVisible(middle, radius) then
         if not transformed then
           transform(shader, model)
           transformed = true
@@ -981,8 +974,7 @@ function Sun:far(camera, far)
     for _, part in ipairs(model.parts) do
       local p = partCenter(model, part)
       local z = (p[1] - eye.x) * f.x + (p[2] - eye.y) * f.y + (p[3] - eye.z) * f.z
-      local e, k = part.mesh.extent, model.scale
-      far = math.max(far, z + (model.reach or 0) + math.sqrt((e.x * k[1]) ^ 2 + (e.y * k[2]) ^ 2 + (e.z * k[3]) ^ 2) + 1)
+      if model.count ~= 0 then far = math.max(far, z + partRadius(model, part.mesh) + 1) end
     end
   end
   return far
@@ -990,7 +982,7 @@ end
 
 function Sun:release()
   for _, model in ipairs(self.models) do
-    clearOffsets(model)
+    model:_clearOffsets()
     model.owner = nil
   end
   self.models = {}

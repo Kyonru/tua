@@ -450,6 +450,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         module: "tuascene3d_daylight",
         file_name: "tuascene3d_daylight.lua",
         source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_daylight.lua"),
+        dependencies: &["tuascene3d_instances"],
+        explicit_import: false,
+    },
+    BundledRuntime {
+        module: "tuascene3d_instances",
+        file_name: "tuascene3d_instances.lua",
+        source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_instances.lua"),
         dependencies: &[],
         explicit_import: false,
     },
