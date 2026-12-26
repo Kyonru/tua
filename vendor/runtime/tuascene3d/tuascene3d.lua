@@ -573,7 +573,16 @@
 ---@field size number positive side length and texture period in world units
 ---@field active? boolean set false to skip sampling while there are no contacts
 
+---@class SceneTintMap
+---@field image Image borrowed linear texture, RGB multiplies surface color and alpha controls coverage
+---@field x number center X in world units
+---@field z number center Z in world units
+---@field size number side length in world units
+---@field strength? number blend from 0 (off) to 1 (default)
+---@field gain? number RGB multiplier from 0 to 8, default 1
+
 ---@class SceneDaylightMaterial
+---@field tintMap? SceneTintMap sample at rest in world XZ before wind or bending
 ---@field bendMap? SceneBendMap local bending on upright, non-casting daylight meshes rooted at local Y zero
 ---@field wind? SceneWind shared world-space gusts for painted surfaces and adopted sway meshes
 ---@field ramp? Image painted diffuse gradient

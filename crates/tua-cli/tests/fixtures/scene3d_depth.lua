@@ -448,6 +448,37 @@ local function verifyMeshSway(flutterWeight)
   assert(draw(0, updates) == straight)
   world:remove(model)
   assert(not world.sun.bendParts)
+  local tint = { image = image, x = 0, z = 3, size = 8, strength = 0 }
+  material.tintMap = tint
+  for _, key in ipairs({ "size", "gain", "strength", "x" }) do
+    local original = tint[key]
+    tint[key] = 0/0
+    assert(not pcall(world.addModel, world, reeds, pose))
+    tint[key] = original
+  end
+  assert(not world.sun.tintMaps)
+  model = world:addModel(reeds, pose)
+  updates = world.sun.shadowUpdates + 1
+  local plain, plainShadow = draw(0, updates)
+  assert(plain == straight)
+  tint.strength = 1
+  local painted, tintShadow = draw(0, updates)
+  assert(painted ~= plain and plainShadow == tintShadow)
+  tint.x = 8
+  assert(draw(0, updates) == plain)
+  tint.x = 0
+  tint.gain = 0.5
+  assert(draw(0, updates) ~= painted)
+  tint.gain = nil
+  map.active = true
+  assert(draw(0, updates) ~= painted)
+  map.active = false
+  assert(draw(0, updates) == painted)
+  data:setPixel(0, 0, 0, 0, 0, 0)
+  image:replacePixels(data)
+  assert(draw(0, updates) == plain)
+  world:remove(model)
+  assert(not world.sun.tintMaps)
   image:release()
   data:release()
   clock.time = 0 / 0

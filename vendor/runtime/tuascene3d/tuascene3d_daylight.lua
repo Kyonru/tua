@@ -228,6 +228,16 @@ local function checkBendMap(map)
   assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "bendMap needs an Image")
 end
 
+local function checkTintMap(map)
+  assert(type(map) == "table" and scalar(map.x) and scalar(map.z) and scalar(map.size)
+    and map.size >= 1e-6 and map.size <= 1e9, "tintMap needs finite x and z and a positive size")
+  assert(map.strength == nil or (scalar(map.strength) and map.strength >= 0 and map.strength <= 1),
+    "tintMap strength must be in [0, 1]")
+  assert(map.gain == nil or (scalar(map.gain) and map.gain >= 0 and map.gain <= 8),
+    "tintMap gain must be in [0, 8]")
+  assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "tintMap needs an Image")
+end
+
 function Sun:add(asset, pose, overrides)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   local parts = asset.parts or asset.meshes
@@ -256,6 +266,11 @@ function Sun:add(asset, pose, overrides)
       item.wind, item.wave, item.look = material.wind, {}, {}
       sampleWind(item)
     end
+    if material.tintMap ~= nil then
+      assert(not foliage and not material.grass, "tintMap needs a regular daylight material")
+      checkTintMap(material.tintMap)
+      item.tintMap = material.tintMap
+    end
     if material.bendMap ~= nil then
       assert(not foliage and not material.grass and material.castShadow == false,
         "bendMap needs a regular daylight material with castShadow = false")
@@ -268,6 +283,10 @@ function Sun:add(asset, pose, overrides)
   for _, part in ipairs(model.parts) do
     if part.mesh.detailTexture then self.detailCount = (self.detailCount or 0) + 1 end
     if part.wind then self.windCount = (self.windCount or 0) + 1 end
+    if part.tintMap then
+      self.tintMaps = self.tintMaps or {}
+      self.tintMaps[part.tintMap] = (self.tintMaps[part.tintMap] or 0) + 1
+    end
     if part.bendMap then
       self.bendParts = self.bendParts or {}
       self.bendParts[part] = part.bendMap
@@ -350,6 +369,11 @@ function Sun:remove(model)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
         if part.wind then self.windCount = self.windCount - 1 end
+        if part.tintMap then
+          local refs = self.tintMaps[part.tintMap] - 1
+          self.tintMaps[part.tintMap] = refs > 0 and refs or nil
+          if not next(self.tintMaps) then self.tintMaps = nil end
+        end
         if part.bendMap then
           self.bendParts[part] = nil
           if not next(self.bendParts) then self.bendParts = nil end
@@ -635,6 +659,11 @@ varying vec3 instanceTint;
 #ifdef VERTEX
 attribute vec3 SceneInstanceTint;
 attribute vec3 VertexNormal;
+#ifdef SCENE_TINT
+extern Image tintTexture;
+extern highp vec4 tintArea;
+extern float tintGain;
+#endif
 #ifdef SCENE_BEND
 extern Image bendTexture;
 extern highp vec3 bendArea;
@@ -648,6 +677,16 @@ vec4 position(mat4 projection, vec4 vertex) {
 #endif
     instanceTint = useInstanceStyle ? SceneInstanceTint : vec3(1.);
     vec3 base = origin + instanceOffset();
+#ifdef SCENE_TINT
+    if (tintArea.w > 0.) {
+        vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
+        vec2 delta = (rest.xz - tintArea.xy) * tintArea.z;
+        if (max(abs(delta.x), abs(delta.y)) <= .5) {
+            vec4 pigment = Texel(tintTexture, delta + .5);
+            instanceTint *= mix(vec3(1.), pigment.rgb * tintGain, pigment.a * tintArea.w);
+        }
+    }
+#endif
 #ifdef SCENE_WIND
     if (windWave.w > 0.) {
         float light;
@@ -1036,11 +1075,16 @@ function Sun:draw(camera, target, far)
       if map.active ~= false then bend = true end
     end
   end
-  if count > 0 or camera.fog or detail or wind or bend then
+  local tint = self.tintMaps
+  if tint then
+    for map in pairs(tint) do checkTintMap(map) end
+  end
+  if count > 0 or camera.fog or detail or wind or bend or tint then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
     if wind then key = "wind" .. key end
     if bend then key = "bend" .. key end
+    if tint then key = "tint" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
@@ -1048,6 +1092,7 @@ function Sun:draw(camera, target, far)
       if detail then prefix = prefix .. "#define SCENE_DETAIL\n" end
       if wind then prefix = prefix .. "#define SCENE_WIND\n" end
       if bend then prefix = prefix .. "#define SCENE_BEND\n" end
+      if tint then prefix = prefix .. "#define SCENE_TINT\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -1093,7 +1138,8 @@ function Sun:draw(camera, target, far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())
   shader:send("time", love.timer.getTime())
-  local boundBend
+  local boundBend, boundTint
+  if tint then shader:send("tintArea", noWind) end
   if bend then shader:send("bendArea", noSpec) end
   for _, model in ipairs(self.models) do
     local transformed = false
@@ -1146,6 +1192,20 @@ function Sun:draw(camera, target, far)
           shader:send("detailImage", part.mesh.detailTexture)
           shader:send("detailEnabled", true)
         end
+        if tint and part.tintMap ~= boundTint then
+          local map = part.tintMap
+          if map and map.strength ~= 0 then
+            local area = self.tintArea or {}
+            self.tintArea = area
+            area[1], area[2], area[3], area[4] = map.x, map.z, 1 / map.size, map.strength or 1
+            shader:send("tintArea", area)
+            shader:send("tintGain", map.gain or 1)
+            shader:send("tintTexture", map.image)
+          else
+            shader:send("tintArea", noWind)
+          end
+          boundTint = map
+        end
         if bend then
           local map = part.bendMap
           if map and map.active == false then map = nil end
@@ -1167,6 +1227,7 @@ function Sun:draw(camera, target, far)
       end
     end
   end
+  if tint then shader:send("tintTexture", self.defaultRamp) end
   if bend then shader:send("bendTexture", self.defaultRamp) end
   if detail then shader:send("detailImage", self.defaultRamp) end
   g.pop()
