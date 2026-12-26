@@ -1,4 +1,18 @@
 local Scene3D = require("tuascene3d")
+local grid = Scene3D.heightfield({
+  originX = -4,
+  originZ = -3,
+  spacingX = 2,
+  spacingZ = 3,
+  cellsX = 2,
+  cellsZ = 1,
+}, { 0, 4, 2, 8, 0, -2 })
+assert(grid:heightAt(-4, -3) == 0 and grid:heightAt(0, 0) == -2)
+assert(grid:heightAt(-3.5, -2.25) == 3 and grid:heightAt(-2.5, -0.75) == 3)
+assert(grid:heightAt(-3, -1.5) == 6 and grid:heightAt(-2, -1.5) == 2)
+assert(grid:heightAt(-4.01, -3) == nil and grid:heightAt(-1, 0.01) == nil)
+assert(grid:surface(-5, -3) == -2 and not pcall(grid.heightAt, grid, 0/0, 0))
+
 local world = Scene3D.world({ lighting = "daylight", msaa = 4, shadowResolution = 2048 })
 local mapSizes = {}
 local function renderer()

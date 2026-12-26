@@ -472,6 +472,7 @@
 
 ---@class SceneHeightfield
 ---@field grid fun(self: SceneHeightfield): SceneHeightGrid a copy of the origin, spacing and cell counts
+---@field heightAt fun(self: SceneHeightfield, x: number, z: number): number? World height including boundary samples, or nil outside.
 ---@field surface fun(self: SceneHeightfield, x: number, z: number): number, number, number
 ---@field corners fun(self: SceneHeightfield, i: number, j: number): number, number, number, number
 ---@field footprintRange fun(self: SceneHeightfield, x0: number, z0: number, x1: number, z1: number): number?, number?

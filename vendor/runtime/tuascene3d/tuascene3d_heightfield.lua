@@ -189,6 +189,13 @@ local function create(spec, samples)
     assert(finite(x) and finite(z), "expected finite surface coordinates")
     return surface(x, z)
   end
+  -- Unlike surface(), never extrapolate the outermost plane. The positive
+  -- boundary is the last row/column of samples, owned by the final cell.
+  function field:heightAt(x, z)
+    assert(finite(x) and finite(z), "expected finite surface coordinates")
+    if x < ox or z < oz or x > ox + cellsX * sx or z > oz + cellsZ * sz then return nil end
+    return (surface(x, z))
+  end
   function field:footprintRange(x0, z0, x1, z1)
     assert(
       finite(x0) and finite(z0) and finite(x1) and finite(z1),
