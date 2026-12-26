@@ -1252,6 +1252,7 @@ function Sun:release()
   end
   self.models = {}
   self.swayParts = nil
+  self.tintMaps, self.bendParts = nil, nil
   for _, shader in pairs(self.pointShaders or {}) do
     shader:release()
   end
