@@ -113,6 +113,7 @@ nav = [
       { "Fog, backgrounds and scene depth" = "features/experimental-3d/rendering.md" },
     ] },
     { "Fixed-Step Simulation" = "features/fixed-step.md" },
+    { "Frame Profiler" = "features/profiler.md" },
     { "Hex Grids" = "features/hex-grids.md" },
     { "Input" = "features/input.md" },
     { "Layout" = "features/layout.md" },

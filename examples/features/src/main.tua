@@ -107,6 +107,7 @@ local ScreenExample = require("screens")
 local CleanupScope = require("cleanup_scope")
 local TimerExample = require("timers")
 local FixedStepExample = require("fixed_step")
+local ProfilerExample = require("profiler")
 local HexExample = require("hex")
 local GridExample = require("grid")
 local PriorityQueueExample = require("priority_queue")
@@ -142,6 +143,7 @@ return {
   cleanupScope = CleanupScope,
   timers = TimerExample,
   fixedStep = FixedStepExample,
+  profiler = ProfilerExample,
   hex = HexExample,
   grid = GridExample,
   priorityQueue = PriorityQueueExample,

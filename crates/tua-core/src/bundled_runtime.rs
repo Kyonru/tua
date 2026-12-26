@@ -172,6 +172,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         explicit_import: true,
     },
     BundledRuntime {
+        module: "tuaprofiler",
+        file_name: "tuaprofiler.lua",
+        source: || include_str!("../../../vendor/runtime/tuaprofiler.lua"),
+        dependencies: &[],
+        explicit_import: true,
+    },
+    BundledRuntime {
         module: "tuafixedstep",
         file_name: "tuafixedstep.lua",
         source: || include_str!("../../../vendor/runtime/tuafixedstep.lua"),

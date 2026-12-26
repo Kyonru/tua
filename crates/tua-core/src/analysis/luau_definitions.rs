@@ -1570,6 +1570,11 @@ pub fn qualified_game_runtime_modules(config: &crate::ProjectConfig) -> Vec<Luau
         true,
     ));
     modules.push(game_runtime_interface(
+        crate::builtin_module::PROFILER.runtime,
+        &[crate::builtin_module::PROFILER.name],
+        true,
+    ));
+    modules.push(game_runtime_interface(
         crate::builtin_module::FIXED_STEP.runtime,
         &[crate::builtin_module::FIXED_STEP.name],
         true,
@@ -1671,6 +1676,7 @@ pub fn qualified_game_runtime(config: &crate::ProjectConfig, global: &str) -> Op
         "Screens" => Some(crate::builtin_module::SCREENS.runtime),
         "Timer" => Some(crate::builtin_module::TIMER.runtime),
         "FixedStep" => Some(crate::builtin_module::FIXED_STEP.runtime),
+        "Profiler" => Some(crate::builtin_module::PROFILER.runtime),
         "Hex" => Some(crate::builtin_module::HEX.runtime),
         "Layout" => Some(crate::builtin_module::LAYOUT.runtime),
         "Grid" => Some(crate::builtin_module::GRID.runtime),
@@ -1719,6 +1725,10 @@ fn append_qualified_game_definitions(
     source.push_str(TIMER_DEFINITION);
     source.push('\n');
     source.push_str(FIXED_STEP_DEFINITION);
+    source.push('\n');
+    source.push_str(include_str!(
+        "../../../../vendor/runtime/tuaprofiler.contract.d.luau"
+    ));
     source.push('\n');
     source.push_str(HEX_DEFINITION);
     source.push('\n');
@@ -3298,6 +3308,11 @@ local instancing: boolean = supported.instancing
 local maximum: number = love.graphics.getSystemLimits().texturesize
 local draws: number = love.graphics.getStats({}).drawcalls
 local switches: number = love.graphics.getStats().shaderswitches
+local profiler = Profiler.new()
+profiler:beginFrame()
+profiler:beginSection("draw")
+profiler:endSection()
+local cpu: number = profiler:endFrame().sections.draw.cpuMs
 local depth: boolean? = formats.depth24
 local mesh = love.graphics.newMesh(3, "triangles", "dynamic")
 mesh:setVertices({ { 0, 0 }, { 1, 0 }, { 1, 1 } })
@@ -3358,6 +3373,7 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
             .replace("instancing: boolean", "instancing: number")
             .replace("maximum: number", "maximum: string")
             .replace("draws: number", "draws: boolean")
+            .replace("cpu: number", "cpu: string")
             .replace("executable: string?", "executable: string")
             .replace("print(dt * 60)", "local wrong: string = dt")
             .replace("\"rgba8\"", "\"not-a-pixel-format\"")
@@ -3377,7 +3393,7 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
                 .iter()
                 .filter(|error| error.origin == LuauDiagnosticOrigin::Type)
                 .count()
-                >= 11,
+                >= 12,
             "{:?}",
             invalid.analysis.diagnostics
         );

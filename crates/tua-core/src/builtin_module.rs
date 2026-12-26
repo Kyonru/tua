@@ -167,6 +167,14 @@ pub(crate) const TIMER: BuiltinModule = BuiltinModule {
     documentation: "Create a timer group with `Timer.new()`. Schedule `after`, `every`, or `during` callbacks and advance the group with `timer:update(dt)`. Cancel individual handles or clear the group.",
 };
 
+pub(crate) const PROFILER: BuiltinModule = BuiltinModule {
+    name: "Profiler",
+    runtime: "tuaprofiler",
+    source: include_str!("../../../vendor/runtime/tuaprofiler.lua"),
+    summary: "per-frame CPU and rendering measurements",
+    documentation: "Call `Profiler.new()`, then `beginFrame` and `endFrame` around update and draw. Use `beginSection(name)` and `endSection()` for nested timings. Each frame reuses its result.",
+};
+
 pub(crate) const FIXED_STEP: BuiltinModule = BuiltinModule {
     name: "FixedStep",
     runtime: "tuafixedstep",
@@ -264,6 +272,7 @@ pub(crate) const MODULES: &[BuiltinModule] = &[
     SCOPE,
     SCREENS,
     TIMER,
+    PROFILER,
     FIXED_STEP,
     HEX,
     GRID,

@@ -8,6 +8,9 @@ Measure actual LÖVE frame behavior, record and replay inputs, and follow perfor
 
 [← Debugging overview](index.md)
 
+For measurements inside a game running on a handheld or without VS Code,
+see the [frame profiler](../../features/profiler.md).
+
 ## Capture LÖVE Performance {#capture-love-performance}
 
 Open the **Run and Debug** sidebar and expand **Tua LOVE Game**, then select

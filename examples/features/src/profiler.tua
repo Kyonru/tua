@@ -1,0 +1,15 @@
+-- Feature: measure sections of a frame without an editor connection.
+local profiler = Profiler.new()
+
+local function measure(update: () -> (), draw: () -> ()): FrameProfile
+  profiler:beginFrame()
+  profiler:beginSection("update")
+  update()
+  profiler:endSection()
+  profiler:beginSection("draw")
+  draw()
+  profiler:endSection()
+  return profiler:endFrame()
+end
+
+return measure

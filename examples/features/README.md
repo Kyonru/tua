@@ -29,6 +29,8 @@ guides cannot silently omit an example.
 - `src/world_wind.tua` connects a painted ground mesh and a grass buffer to
   one [wind clock](../../docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape).
 
+- `src/profiler.tua` returns a function that measures update and draw with
+  the [frame profiler](../../docs/features/profiler.md).
 - `src/fixed_step.tua` runs gameplay timers inside a fixed-rate tick and keeps a press
   from a frame with no tick. See the [fixed-step guide](../../docs/features/fixed-step.md) and
   `examples/framework/fixed-step`.

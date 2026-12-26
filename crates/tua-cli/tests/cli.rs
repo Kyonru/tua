@@ -9970,6 +9970,67 @@ fn bounded_queue_runtime_preserves_reentrant_drain_boundaries() {
 }
 
 #[test]
+fn profiler_and_conditional_expressions_run_in_emitted_lua() {
+    let temp = TempDir::new("profiler-conditional");
+    fs::write(
+        temp.path().join(CONFIG_FILE),
+        diagnostic_project_config(DEFAULT_CONFIG_TEXT),
+    )
+    .unwrap();
+    fs::create_dir_all(temp.path().join("src")).unwrap();
+    let main = temp.path().join("src/main.tua");
+    fs::write(
+        &main,
+        r##"local p = Profiler.new()
+p:beginFrame()
+p:beginSection("simulation")
+local function choose(value: boolean): boolean?
+  return if value then false else nil
+end
+local x = 10
+do
+  local x = if x > 0 then x + 1 else 0
+  assert(x == 11)
+end
+local function values(): (number, number)
+  return 1, 2
+end
+local pick: boolean? = if x > 0 then choose(true) else error("eager")
+assert(pick == false)
+assert((if x < 0 then 1 elseif x > 0 then choose(false) else 3) == nil)
+assert(select("#", if x > 0 then values() else 0) == 1)
+p:endSection()
+assert(p:endFrame().sections.simulation.calls == 1)
+"##,
+    )
+    .unwrap();
+    let build = || {
+        let result = tua()
+            .arg("build")
+            .current_dir(temp.path())
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+    };
+    build();
+    let out = temp.path().join("build");
+    assert!(out.join("tuaprofiler.lua").is_file());
+    let emitted = fs::read_to_string(out.join("main.lua")).unwrap();
+    assert!(!emitted.contains("and { ("), "{emitted}");
+    if let Some(lua) = working_lua_runtime() {
+        let result = Command::new(lua)
+            .current_dir(&out)
+            .arg("main.lua")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+    }
+    fs::write(main, "return 1\n").unwrap();
+    build();
+    assert!(!out.join("tuaprofiler.lua").exists());
+}
+
+#[test]
 fn shove_is_packaged_on_reference_and_removed_after_last_use() {
     let temp = TempDir::new("shove-opt-in");
     fs::write(

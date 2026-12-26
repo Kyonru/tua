@@ -17,6 +17,7 @@ for _, name in ipairs({
   "layout_tilt_test",
   "layout_inspect_test",
   "motion_test",
+  "profiler_test",
   "camera_test",
   "hotreload_test",
   "baton_test",

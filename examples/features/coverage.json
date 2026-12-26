@@ -9,6 +9,7 @@
   "features/screens.md": ["src/screens.tua"],
   "features/scope.md": ["src/cleanup_scope.tua"],
   "features/fixed-step.md": ["src/fixed_step.tua"],
+  "features/profiler.md": ["src/profiler.tua"],
   "features/hex-grids.md": ["src/hex.tua"],
   "features/layout.md": ["src/layout.tua"],
   "features/square-grids.md": ["src/grid.tua"],
