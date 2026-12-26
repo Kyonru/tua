@@ -126,6 +126,12 @@ Tua is designed around LOVE projects, so the language server includes built-in
 Lua and LOVE catalogs. Those catalogs power completions, hover, signature help,
 simple call diagnostics, virtual definitions, and object method knowledge.
 
+Graphics queries expose named fields. For example,
+`love.graphics.getSupported().instancing` is a boolean,
+`love.graphics.getSystemLimits().texturesize` is a number and
+`love.graphics.getStats().drawcalls` is a number. Passing a reusable
+table to `getStats` gives the same typed result.
+
 Luau source can use Tua's game-math helpers on `math` and `love.math`.
 
 ```tua

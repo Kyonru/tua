@@ -201,6 +201,22 @@ impl Generator {
                         functions.remove(2);
                         functions.remove(0);
                     }
+                    if path == ["love", "graphics"] {
+                        let record = match item.label {
+                            "getSupported" => Some("LoveGraphicsFeatures"),
+                            "getSystemLimits" => Some("LoveGraphicsLimits"),
+                            "getStats" => Some("LoveGraphicsStats"),
+                            _ => None,
+                        };
+                        if let Some(record) = record {
+                            for (_, result) in &mut functions {
+                                if result != "TuaLoveCatalogTable" {
+                                    return Err(format!("Unexpected pinned {} result", item.label));
+                                }
+                                *result = record.to_owned();
+                            }
+                        }
+                    }
                     if path == ["love", "graphics"] && item.label == "getCanvasFormats" {
                         // LÖVE reports a PixelFormat-keyed capability table.
                         // The optional readable flag selects a subset; absent
@@ -732,6 +748,23 @@ pub fn generate_love_definitions() -> Result<GeneratedLoveDefinitions, String> {
     // transferable host objects/tables, not a new general type engine.
     source.push_str("export type TuaLoveVariant = nil | number | string | boolean | Object | TuaLoveCatalogTable | TuaLightUserdata\n\n");
     generate_love_conf(&mut source)?;
+    for (record, keys, value) in [
+        ("LoveGraphicsFeatures", "GraphicsFeature", "boolean"),
+        ("LoveGraphicsLimits", "GraphicsLimit", "number"),
+    ] {
+        writeln!(source, "export type {record} = {{").unwrap();
+        for key in &enums[keys] {
+            writeln!(source, "  {key}: {value},").unwrap();
+        }
+        source.push_str("}\n");
+    }
+    source.push_str(
+        "export type LoveGraphicsStats = {\n\
+         drawcalls: number, drawcallsbatched: number, canvasswitches: number,\n\
+         shaderswitches: number, texturememory: number, images: number,\n\
+         canvases: number, fonts: number,\n\
+         }\n",
+    );
     // Actual stock LÖVE window mode result, separate from the optional
     // configuration input. The game may read and edit this returned table.
     source.push_str(
@@ -3260,6 +3293,11 @@ local typedPixels = love.image.newImageData(2, 2, "rgba8", string.rep("\0", 16))
 local _, _, flags = love.window.getMode()
 local vsync: number = flags.vsync
 local formats = love.graphics.getCanvasFormats()
+local supported = love.graphics.getSupported()
+local instancing: boolean = supported.instancing
+local maximum: number = love.graphics.getSystemLimits().texturesize
+local draws: number = love.graphics.getStats({}).drawcalls
+local switches: number = love.graphics.getStats().shaderswitches
 local depth: boolean? = formats.depth24
 local mesh = love.graphics.newMesh(3, "triangles", "dynamic")
 mesh:setVertices({ { 0, 0 }, { 1, 0 }, { 1, 1 } })
@@ -3317,6 +3355,9 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
         );
         let invalid_source = source
             .replace("first: string?", "first: boolean")
+            .replace("instancing: boolean", "instancing: number")
+            .replace("maximum: number", "maximum: string")
+            .replace("draws: number", "draws: boolean")
             .replace("executable: string?", "executable: string")
             .replace("print(dt * 60)", "local wrong: string = dt")
             .replace("\"rgba8\"", "\"not-a-pixel-format\"")
@@ -3336,7 +3377,7 @@ return canvas, canvasWithSettings, pixels, typedPixels, vsync, draw
                 .iter()
                 .filter(|error| error.origin == LuauDiagnosticOrigin::Type)
                 .count()
-                >= 8,
+                >= 11,
             "{:?}",
             invalid.analysis.diagnostics
         );
