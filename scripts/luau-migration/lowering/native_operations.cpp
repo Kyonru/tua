@@ -324,6 +324,20 @@ public:
                     throw std::runtime_error("Missing local annotation colon");
                 annotation(node->vars.data[i], concrete.varsAnnotationColonPositions.data[i]);
             }
+        // Moving the declaration before the condition must not change
+        // what an initializer (including a nested closure) captures.
+        if (!hoisted && node->vars.size == 1 && node->values.size == 1 && node->equalsSignLocation)
+        {
+            if (auto expr = node->values.data[0]->as<AstExprIfElse>())
+            {
+                const AstName name = node->vars.data[0]->name;
+                if (!referencesName(expr, name))
+                {
+                    conditional(expr, source.bytes(*node->equalsSignLocation), std::string(name.value) + " = ");
+                    return false;
+                }
+            }
+        }
         for (auto value : node->values)
             value->visit(this);
         return false;
@@ -374,7 +388,9 @@ public:
             erase({source.token(concrete.returnSpecifierPosition, ":").range.begin, bytes(node->returnAnnotation).end});
         auto outerLoops = std::move(loops);
         loops.clear();
+        ++functionDepth;
         node->body->visit(this);
+        --functionDepth;
         loops = std::move(outerLoops);
         return false;
     }
@@ -501,25 +517,116 @@ public:
         return false;
     }
 
+    static bool referencesName(AstExpr* expr, AstName name)
+    {
+        struct References : AstVisitor
+        {
+            AstName name;
+            bool found = false;
+            explicit References(AstName name) : name(name) {}
+            bool visit(AstExprLocal* node) override
+            {
+                found |= node->local->name == name;
+                return false;
+            }
+            bool visit(AstExprGlobal* node) override
+            {
+                found |= node->name == name;
+                return false;
+            }
+        } references(name);
+        expr->visit(&references);
+        return references.found;
+    }
+
+    bool visit(AstStatReturn* node) override
+    {
+        // Keep a chunk's final return visible to the dev reload hook.
+        if (functionDepth && node->list.size == 1)
+        {
+            if (auto expr = node->list.data[0]->as<AstExprIfElse>())
+            {
+                conditional(expr, source.token(node->location.begin, "return").range, "return ");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool visit(AstStatAssign* node) override
+    {
+        if (node->vars.size == 1 && node->values.size == 1)
+        {
+            auto target = node->vars.data[0]->as<AstExprLocal>();
+            auto expr = node->values.data[0]->as<AstExprIfElse>();
+            if (target && expr && !hoistedLocals.count(target->local))
+            {
+                conditional(expr, bytes(target), std::string(target->local->name.value) + " = ");
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool visit(AstExprIfElse* node) override
+    {
+        conditional(node, std::nullopt, "");
+        return false;
+    }
+
+    // A branch used as an argument, field, etc. must stay an expression.
+    // Two private function identities stand for false and nil. Allocate
+    // them once per module, never per evaluation. No dependency on globals.
+    void ensureBranchHelpers(Range anchor)
+    {
+        if (!encode.empty())
+            return;
+        encode = source.fresh("encode");
+        decode = source.fresh("decode");
+        prelude.push_back(gen("local " + encode + ", " + decode + "\n"
+            + encode + " = function(v) if v then return v elseif v == nil then return " + encode + " else return " + decode + " end end\n"
+            + decode + " = function(v) if v == " + encode + " then return nil elseif v == " + decode + " then return false end return v end\n",
+            anchor, "runtime-prelude", false));
+    }
+
+    void conditional(AstExprIfElse* node, std::optional<Range> prefix, const std::string& action)
     {
         constexpr const char* kind = "if-expression";
         std::vector<Piece> parts;
+        Range range = bytes(node);
+        // Lua's short circuit operators suffice when the only true arm
+        // cannot produce nil or false. Never infer this from annotations.
+        const auto value = node->trueExpr;
+        const auto boolean = value->as<AstExprConstantBool>();
+        const bool simple = !prefix && !cst<CstExprIfElse>(node).isElseIf &&
+            (value->is<AstExprConstantNumber>() || value->is<AstExprConstantString>() ||
+             value->is<AstExprTable>() || value->is<AstExprFunction>() || (boolean && boolean->value));
+        if (prefix)
+        {
+            appendTrivia(parts, {prefix->end, range.begin});
+            range.begin = prefix->begin;
+        }
+        else if (!simple)
+            ensureBranchHelpers(range);
+
         AstExprIfElse* branch = node;
-        size_t count = 0;
         for (;;)
         {
             const auto& concrete = cst<CstExprIfElse>(branch);
-            const auto first = source.token(branch->location.begin, count ? "elseif" : "if").range;
+            const auto first = source.token(branch->location.begin, branch == node ? "if" : "elseif").range;
             const auto then = source.token(concrete.thenPosition, "then").range;
             const auto otherwise = source.token(concrete.elsePosition, concrete.isElseIf ? "elseif" : "else").range;
-            parts.push_back(gen(count ? ") } or ((" : "((", first, kind));
+            if (prefix)
+                parts.push_back(gen(branch == node ? " if" : ") elseif", first, kind));
+            else if (simple)
+                parts.push_back(gen("((", first, kind));
+            else
+                parts.push_back(gen(branch == node ? "(" + decode + "((" : ")) or (", first, kind));
             parts.push_back(copy({first.end, then.begin}));
-            parts.push_back(gen(") and { (", then, kind));
+            parts.push_back(gen(prefix ? "then " + action + "(" : simple ? ") and (" : ") and " + encode + "((", then, kind));
             parts.push_back(copy({then.end, otherwise.begin}));
             branch->condition->visit(this);
             branch->trueExpr->visit(this);
-            ++count;
             if (concrete.isElseIf)
             {
                 branch = branch->falseExpr->as<AstExprIfElse>();
@@ -527,14 +634,13 @@ public:
                     throw std::runtime_error("Pinned elseif AST shape differs");
                 continue;
             }
-            parts.push_back(gen(") } or { (", otherwise, kind));
+            parts.push_back(gen(prefix ? ") else " + action + "(" : simple ? ") or (" : ")) or (", otherwise, kind));
             parts.push_back(copy({otherwise.end, bytes(branch->falseExpr).end}));
-            parts.push_back(gen(") }" + std::string(count, ')') + "[1]", otherwise, kind));
+            parts.push_back(gen(prefix ? ") end" : simple ? "))" : ")))", otherwise, kind));
             branch->falseExpr->visit(this);
             break;
         }
-        add(bytes(node), kind, std::move(parts));
-        return false;
+        add(range, kind, std::move(parts));
     }
 
     bool visit(AstStatWhile* node) override
@@ -735,6 +841,8 @@ private:
         std::vector<AstStat*> continues;
     };
     std::vector<Loop> loops;
+    size_t functionDepth = 0;
+    std::string encode, decode;
     std::map<std::string, std::string> helpers;
     std::map<AstLocal*, std::string> hoistedLocals;
 

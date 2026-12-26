@@ -121,6 +121,21 @@ end
 local b, absent = if mark("c", true) then values() else nil
 assert(b == 5 and absent == nil)
 assert((if mark("d", false) then 1 else nil) == nil)
+local x = 9
+do
+    local x = if true then function() return x end else nil
+    assert(x() == 9)
+end
+local function pick(value, ...)
+    local result = if value then ... else nil
+    result = if result then false else result
+    return if value then result else values()
+end
+assert(pick(true, 1) == false and pick(true, nil) == nil)
+assert(select("#", pick(false)) == 1)
+assert(select("#", if true then values() else nil) == 1)
+assert((if true then nil else error("eager")) == nil)
+assert((if false then 5 elseif true then false else 6) == false)
 assert(table.concat(log, ",") == "a,b,nested,c,d")
 print(table.concat(log, ","))
 ''',

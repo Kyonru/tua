@@ -1252,6 +1252,27 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
 
+    #[test]
+    fn conditional_values_use_statements_or_shared_expression_helpers() {
+        let emit = |source: &str| {
+            let plan = extract_luau_operation_plan(source).unwrap();
+            apply_luau_plan(source, &plan, &[]).unwrap().lua.code
+        };
+        let direct = emit("local function run()\nlocal bounce: number = if hit then -pin.bounce else 0\nbounce = if test then 2 else bounce\nreturn if hit then false elseif test then nil else f()\nend");
+        assert!(
+            !direct.contains("__tua_") && !direct.contains('{'),
+            "{direct}"
+        );
+        assert!(direct.contains("then bounce = (") && direct.contains("then return ("));
+        let nested = emit("local x = 1\ndo local x = if ok then function() return x end else nil\nuse(if x then x() else false) end");
+        assert_eq!(nested.matches("local __tua_encode_").count(), 1, "{nested}");
+        assert!(nested.contains("do local x = (("), "{nested}");
+        assert!(
+            !nested.contains('{') && nested.contains("use((__tua_decode_"),
+            "{nested}"
+        );
+    }
+
     fn copy(range: Range<usize>) -> LuauEmissionPart {
         LuauEmissionPart::SourceCopy(range)
     }

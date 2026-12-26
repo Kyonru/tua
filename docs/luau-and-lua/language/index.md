@@ -104,6 +104,12 @@ local mode: Mode = if moving then "walking" else "idle"
 
 Tua can infer game API names from configuration tables that already declare them.
 
+Conditional expressions preserve lazy branch selection, including `false`,
+`nil` and calls with multiple results. Each expression produces one value.
+Tua emits ordinary Lua branches where the surrounding statement permits it.
+Nested expressions can share two private functions created when the module
+loads. Neither path creates a temporary table for every evaluation.
+
 ## Modules And Interop
 
 Use ordinary `require("project.module")` or `require("./relative")`.

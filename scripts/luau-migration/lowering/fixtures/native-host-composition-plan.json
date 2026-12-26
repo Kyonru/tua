@@ -6,10 +6,26 @@
       {
         "kind": "if-expression",
         "range": [
-          42,
+          40,
           92
         ],
         "segments": [
+          {
+            "copy": [
+              41,
+              42
+            ],
+            "span": {
+              "end": [
+                1,
+                15
+              ],
+              "start": [
+                1,
+                14
+              ]
+            }
+          },
           {
             "anchor": [
               42,
@@ -26,7 +42,7 @@
                 15
               ]
             },
-            "text": "(("
+            "text": " if"
           },
           {
             "copy": [
@@ -60,7 +76,7 @@
                 23
               ]
             },
-            "text": ") and { ("
+            "text": "then choice = ("
           },
           {
             "copy": [
@@ -128,7 +144,7 @@
                 46
               ]
             },
-            "text": ") } or { ("
+            "text": ") else choice = ("
           },
           {
             "copy": [
@@ -162,7 +178,7 @@
                 46
               ]
             },
-            "text": ") })[1]"
+            "text": ") end"
           }
         ],
         "span": {
@@ -172,7 +188,7 @@
           ],
           "start": [
             1,
-            15
+            13
           ]
         }
       },
@@ -359,5 +375,5 @@
       "text": "\"pkg.key\""
     }
   ],
-  "expected": "-- keep require identities\nlocal choice = (( true ) and { ( require(\"pkg.a\") ) } or { ( require(\"pkg.b\")) })[1]\nlocal values = { key = 5 }\ndo local __tua_receiver_1 = values\nlocal __tua_key_2 = require(\"pkg.key\") \n__tua_receiver_1[__tua_key_2] = __tua_receiver_1[__tua_key_2] + ( 1)\nend\nreturn choice, values.key\n"
+  "expected": "-- keep require identities\nlocal choice   if true then choice = ( require(\"pkg.a\") ) else choice = ( require(\"pkg.b\")) end\nlocal values = { key = 5 }\ndo local __tua_receiver_1 = values\nlocal __tua_key_2 = require(\"pkg.key\") \n__tua_receiver_1[__tua_key_2] = __tua_receiver_1[__tua_key_2] + ( 1)\nend\nreturn choice, values.key\n"
 }
