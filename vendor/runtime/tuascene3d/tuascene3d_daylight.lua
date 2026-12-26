@@ -381,6 +381,10 @@ local sway = [[
 #ifdef VERTEX
 attribute vec3 SceneInstanceOffset;
 extern bool useInstanceOffsets, useInstanceStyle;
+#ifdef SCENE_TERRAIN
+extern bool useTerrainOffsets;
+attribute highp vec2 VertexRoot;
+#endif
 attribute vec4 SceneInstancePose;
 vec3 instanceRotation(vec3 p) {
     if (!useInstanceStyle) return p;
@@ -388,6 +392,15 @@ vec3 instanceRotation(vec3 p) {
     return vec3(cs.x*p.x + cs.y*p.z, p.y, cs.x*p.z - cs.y*p.x);
 }
 vec3 instancePosition(vec3 p) {
+#ifdef SCENE_TERRAIN
+    if (useTerrainOffsets) {
+        // Match the heightfield B-C diagonal. Every vertex of a tuft has
+        // the same anchor, independent of the current wind pose.
+        highp vec2 uv = clamp(VertexRoot, 0., 1.);
+        highp float d = max(uv.x + uv.y - 1., 0.);
+        p.y += dot(SceneInstancePose, vec4(max(1.-uv.x-uv.y, 0.), uv.x-d, uv.y-d, d));
+    }
+#endif
     return useInstanceStyle ? instanceRotation(p) * SceneInstancePose.z : p;
 }
 vec3 instanceOffset() { return useInstanceOffsets ? SceneInstanceOffset : vec3(0.); }
@@ -718,8 +731,9 @@ end
 local function prepareGeometry(self, primitiveMesh)
   local g = love.graphics
   if not self.shader then
-    self.shader = g.newShader(shared .. lit)
-    self.caster = g.newShader(shared .. depth)
+    self.vertexPrefix = self.world:supportsTerrainOffsets() and "#define SCENE_TERRAIN\n" or ""
+    self.shader = g.newShader(self.vertexPrefix .. shared .. lit)
+    self.caster = g.newShader(self.vertexPrefix .. shared .. depth)
     local pixels = love.image.newImageData(2, 1)
     pixels:setPixel(0, 0, 0.28, 0.32, 0.4, 1)
     pixels:setPixel(1, 0, 1, 1, 1, 1)
@@ -761,8 +775,12 @@ local function drawPart(g, shader, part, shadow)
   local model, buffer = part.instances, part.mesh.buffer
   if model then
     buffer:attachAttribute("SceneInstanceOffset", model.stream, "perinstance")
-    if model.varied then
+    if model.varied or model.terrainOffsets then
       buffer:attachAttribute("SceneInstancePose", model.stream, "perinstance")
+    end
+    if model.terrainOffsets then
+      shader:send("useTerrainOffsets", true)
+    elseif model.varied then
       if not shadow then
         buffer:attachAttribute("SceneInstanceTint", model.stream, "perinstance")
       end
@@ -772,9 +790,11 @@ local function drawPart(g, shader, part, shadow)
     local ok, message = pcall(g.drawInstanced, buffer, model.count)
     shader:send("useInstanceOffsets", false)
     buffer:detachAttribute("SceneInstanceOffset")
-    if model.varied then
+    if model.varied or model.terrainOffsets then buffer:detachAttribute("SceneInstancePose") end
+    if model.terrainOffsets then
+      shader:send("useTerrainOffsets", false)
+    elseif model.varied then
       shader:send("useInstanceStyle", false)
-      buffer:detachAttribute("SceneInstancePose")
       if not shadow then buffer:detachAttribute("SceneInstanceTint") end
     end
     if not ok then error(message, 0) end
@@ -875,7 +895,7 @@ function Sun:draw(camera, target, far)
         prefix = prefix .. "#define SCENE_FOG\n"
         source = source:gsub("// CAMERA_FOG", function() return self.fogSource end)
       end
-      shader = g.newShader(prefix .. shared .. source)
+      shader = g.newShader(prefix .. self.vertexPrefix .. shared .. source)
       self.pointShaders[key] = shader
     end
     if count > 0 then

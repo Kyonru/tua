@@ -100,6 +100,48 @@ local function verifyDetailMesh()
     draw(plain)
     if retained then
       local model = world:addModel({ parts = { { mesh = painted } } }, left)
+      assert(not pcall(model.reserveTerrainOffsets, model, 1))
+      if world:supportsTerrainOffsets() then
+        local function anchored(u, v, expected)
+          local buffer = g.newMesh({
+            { "VertexPosition", "float", 3 },
+            { "VertexTexCoord", "float", 2 },
+            { "VertexNormal", "float", 3 },
+            { "VertexRoot", "float", 2 },
+          }, {
+            { -0.25, -0.25, 0, 0, 0, 0, 0, -1, u, v },
+            { 0.25, -0.25, 0, 1, 0, 0, 0, -1, u, v },
+            { 0, 0.25, 0, 0.5, 1, 0, 0, -1, u, v },
+          }, "triangles", "static")
+          buffer:setTexture(base)
+          local mesh = scene.adoptMesh(buffer, extent)
+          local batch = world:addModel({ parts = { { mesh = mesh } } }, right)
+          batch:reserveTerrainOffsets(2)
+          local row = { x = 0, y = -1, z = 0, heights = { 0, 1, 2, 0 } }
+          batch:writeOffsets(1, { row })
+          assert(batch.reach == 1 and batch:offsetStats().bytes == 28)
+          assert(not pcall(batch.reserveOffsets, batch, 2, true))
+          row.heights[3] = math.huge
+          assert(not pcall(batch.writeOffsets, batch, 1, { row }))
+          assert(batch:offsetStats().writes == 1)
+          g.push("all")
+          g.setCanvas(target)
+          g.clear()
+          g.pop()
+          world:draw(view, "solid", nil, target)
+          local image = target:newImageData()
+          assert(image:getPixel(67, 48 - expected * 24) > 0, "incorrect terrain diagonal")
+          image:release()
+          world:remove(batch)
+          mesh:release()
+        end
+        anchored(0, 0, -1)
+        anchored(0.25, 0.5, 0.25)
+        anchored(0.75, 0.5, 0)
+        anchored(0.5, 0.5, 0.5)
+        anchored(1, 1, -1)
+        print("Terrain anchors passed")
+      end
       local shifts = { { x = 0, y = 0, z = 0 }, { x = -1.6, y = 0, z = 0 } }
       model:setOffsets(shifts)
       assert(not pcall(model.setOffsets, model, { { x = math.huge, y = 0, z = 0 } }))

@@ -2,7 +2,8 @@
 -- growth and bounds. The shared source mesh borrows attributes only at draw time.
 local Instances = {}
 local basic = { { "SceneInstanceOffset", "float", 3 } }
-local varied = { basic[1], { "SceneInstancePose", "float", 4 }, { "SceneInstanceTint", "float", 3 } }
+local terrain = { basic[1], { "SceneInstancePose", "float", 4 } }
+local varied = { basic[1], terrain[2], { "SceneInstanceTint", "float", 3 } }
 
 local function available(model)
   local sun = model.owner
@@ -26,7 +27,16 @@ end
 
 local function pack(p, style, strict)
   assert(type(p) == "table" and number(p.x) and number(p.y) and number(p.z), "expected finite x, y, z")
-  if not style then
+  if style == terrain then
+    local h = p.heights
+    assert(type(h) == "table" and number(h[1]) and number(h[2]) and number(h[3]) and number(h[4]),
+      "expected four finite terrain heights")
+    assert(p.yaw == nil and p.scale == nil and p.tint == nil and p.seed == nil,
+      "terrain offsets cannot vary pose, tint or seed")
+    return { p.x, p.y, p.z, h[1], h[2], h[3], h[4] }
+  end
+  assert(not strict or p.heights == nil, "reserve terrain offsets before supplying heights")
+  if style == basic then
     assert(not strict or (p.yaw == nil and p.scale == nil and p.tint == nil and p.seed == nil),
       "reserve varied offsets before supplying instance attributes")
     return { p.x, p.y, p.z }
@@ -60,18 +70,19 @@ local function upload(model, stream, rows, first, style)
   if #rows == 0 then return end
   stream:setVertices(rows, first, #rows)
   model.writes = (model.writes or 0) + 1
-  model.bytes = (model.bytes or 0) + #rows * (style and 40 or 12)
+  model.bytes = (model.bytes or 0) + #rows * (style == terrain and 28 or style == varied and 40 or 12)
 end
 
 local function allocate(model, capacity, style, rows)
-  local stream = love.graphics.newMesh(style and varied or basic, capacity, "points", "dynamic")
+  local stream = love.graphics.newMesh(style, capacity, "points", "dynamic")
   local ok, message = pcall(upload, model, stream, rows, 1, style)
   if not ok then
     stream:release()
     error(message, 0)
   end
   if model.stream then model.stream:release() end
-  model.stream, model.capacity, model.varied = stream, capacity, style
+  model.stream, model.capacity, model.offsetFormat = stream, capacity, style
+  model.varied, model.terrainOffsets = style == varied, style == terrain
   model.allocations = (model.allocations or 0) + 1
   for _, part in ipairs(model.parts) do part.instances = model end
 end
@@ -89,7 +100,11 @@ local function bounds(model, first, last)
       local r, k = 0, 1
       for i = (block - 1) * blockSize + 1, math.min(block * blockSize, model.count) do
         local p = model.rows[i]
-        r = math.max(r, p[1]^2 + p[2]^2 + p[3]^2)
+        local y = p[2]
+        if model.terrainOffsets then
+          y = math.max(math.abs(y + p[4]), math.abs(y + p[5]), math.abs(y + p[6]), math.abs(y + p[7]))
+        end
+        r = math.max(r, p[1]^2 + y^2 + p[3]^2)
         if model.varied then k = math.max(k, p[6]) end
       end
       blocks[block], scales[block] = r, k
@@ -105,24 +120,39 @@ function Instances:_clearOffsets()
   if not self.stream then return end
   self.stream:release()
   self.stream, self.capacity, self.count, self.varied = nil, nil, nil, nil
+  self.offsetFormat, self.terrainOffsets = nil, nil
   self.rows, self.blocks, self.scales = nil, nil, nil
   self.reach, self.maxScale = nil, nil
   for _, part in ipairs(self.parts) do part.instances = nil end
 end
 
-function Instances:reserveOffsets(capacity, style)
+local function reserve(self, capacity, style)
   available(self)
   supported(self)
   assert(index(capacity) and capacity > 0, "expected positive integer offset capacity")
-  assert(style == nil or type(style) == "boolean", "expected boolean varied flag")
-  if style == nil then style = self.varied or false end
-  assert(not self.stream or style == self.varied, "clear offsets before changing format")
+  assert(not self.stream or style == self.offsetFormat, "clear offsets before changing format")
   if self.capacity and capacity <= self.capacity then return end
   allocate(self, capacity, style, self.rows or {})
   if not self.rows then
     self.rows, self.blocks, self.scales, self.count = {}, {}, {}, 0
     bounds(self, 1, 0)
   end
+end
+
+function Instances:reserveOffsets(capacity, style)
+  assert(style == nil or type(style) == "boolean", "expected boolean varied flag")
+  local format = style and varied or basic
+  if style == nil and self.stream then format = self.offsetFormat end
+  reserve(self, capacity, format)
+end
+
+function Instances:reserveTerrainOffsets(capacity)
+  available(self)
+  assert(self.owner.world:supportsTerrainOffsets(), "terrain offsets need instancing and GLSL 3 support")
+  for _, part in ipairs(self.parts) do
+    assert(part.mesh.hasRoot, "terrain offsets require a float2 VertexRoot on every mesh")
+  end
+  reserve(self, capacity, terrain)
 end
 
 function Instances:setOffsets(offsets)
@@ -137,11 +167,12 @@ function Instances:setOffsets(offsets)
   end
   supported(self)
   local rows = {}
-  for i = 1, #offsets do rows[i] = pack(offsets[i], self.varied) end
+  local format = self.offsetFormat or basic
+  for i = 1, #offsets do rows[i] = pack(offsets[i], format) end
   if not self.stream or self.capacity < #rows then
-    allocate(self, #rows, self.varied or false, rows)
+    allocate(self, #rows, format, rows)
   else
-    upload(self, self.stream, rows, 1, self.varied)
+    upload(self, self.stream, rows, 1, self.offsetFormat)
   end
   self.rows, self.blocks, self.scales, self.count = rows, {}, {}, #rows
   bounds(self, 1, #rows)
@@ -162,11 +193,11 @@ function Instances:writeOffsets(first, offsets)
   if count == 0 then return end
   local rows, changed = {}, false
   for i = 1, count do
-    rows[i] = pack(offsets[i], self.varied, true)
+    rows[i] = pack(offsets[i], self.offsetFormat, true)
     if different(self.rows[first + i - 1], rows[i]) then changed = true end
   end
   if changed then
-    upload(self, self.stream, rows, first, self.varied)
+    upload(self, self.stream, rows, first, self.offsetFormat)
     for i, row in ipairs(rows) do self.rows[first + i - 1] = row end
   elseif last <= self.count then
     return

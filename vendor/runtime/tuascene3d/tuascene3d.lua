@@ -663,6 +663,7 @@
 ---@field scale? number Positive uniform multiplier.
 ---@field tint? number[] RGB multiplier in [0, 1].
 ---@field seed? number Phase offset for mesh sway.
+---@field heights? number[] Terrain stream only. Four corner heights relative to y, X first.
 
 ---@class SceneOffsetStats
 ---@field count number Active copies in the stream.
@@ -676,12 +677,14 @@
 ---@field setPosition fun(self: SceneModelInstance, position: ScenePoint)
 ---@field setOffsets fun(self: SceneModelInstance, offsets: ScenePoint[]) Draw one copy per world offset. An empty array restores one unshifted model.
 ---@field reserveOffsets fun(self: SceneModelInstance, capacity: number, varied?: boolean) Reserve instance storage. Pass true for yaw, uniform scale, tint and sway seed.
+---@field reserveTerrainOffsets fun(self: SceneModelInstance, capacity: number) Reserve four corner heights per copy. Requires a float2 VertexRoot.
 ---@field writeOffsets fun(self: SceneModelInstance, first: number, offsets: SceneInstanceOffset[]) Update a contiguous range starting at a one-based index.
 ---@field setOffsetCount fun(self: SceneModelInstance, count: number) Show an initialized prefix. Zero hides all copies.
 ---@field offsetStats fun(self: SceneModelInstance): SceneOffsetStats Inspect active copies, capacity and cumulative writes.
 ---@field setCastShadow fun(self: SceneModelInstance, enabled: boolean) Let this placement cast sun shadows; parts with castShadow = false stay off.
 
 ---@class SceneWorld
+---@field supportsTerrainOffsets fun(self: SceneWorld): boolean Whether this daylight renderer supports anchored terrain instances.
 ---@field emit fun(self: SceneWorld, effect: SceneParticleLayer[], position: ScenePoint, normal: ScenePoint): number
 ---@field addParticleField fun(self: SceneWorld, spec: SceneParticleFieldOptions): SceneParticleField
 ---@field startEmitter fun(self: SceneWorld, effect: SceneParticleLayer[], options: SceneEmitterOptions): SceneParticleEmitter
@@ -3220,8 +3223,11 @@ local function adoptMesh(buffer, extent, sway)
     "adoptMesh expects a triangle Mesh")
   local expected = { VertexPosition = 3, VertexTexCoord = 2, VertexNormal = 3 }
   if sway ~= nil then expected.VertexSway = 4 end
-  local hasFlutter = false
+  local hasFlutter, hasRoot = false, false
   for _, attribute in ipairs(buffer:getVertexFormat()) do
+    if attribute[1] == "VertexRoot" and attribute[2] == "float" and attribute[3] == 2 then
+      hasRoot = true
+    end
     if attribute[1] == "VertexFlutter" and attribute[2] == "float" and attribute[3] == 1 then
       hasFlutter = true
     end
@@ -3234,7 +3240,7 @@ local function adoptMesh(buffer, extent, sway)
   local e = checkPoint(extent)
   assert(e.x >= 0 and e.y >= 0 and e.z >= 0, "mesh extent must be nonnegative")
   local mesh = setmetatable({
-    buffer = buffer, extent = copyPoint(e), opaque = false, sway = sway, hasFlutter = hasFlutter,
+    buffer = buffer, extent = copyPoint(e), opaque = false, sway = sway, hasFlutter = hasFlutter, hasRoot = hasRoot,
   }, MeshAsset)
   if sway ~= nil then mesh:swayValues() end
   return mesh
@@ -4880,6 +4886,12 @@ end
 function World:setPointLights(lights)
   assert(self.sun, "point lights require a daylight world")
   self.sun:setPointLights(lights)
+end
+
+function World:supportsTerrainOffsets()
+  if not self.sun or not love or not love.graphics or not love.graphics.getSupported then return false end
+  local caps = love.graphics.getSupported()
+  return not not (caps and caps.instancing and caps.glsl3)
 end
 
 function World:addModel(asset, pose, overrides)

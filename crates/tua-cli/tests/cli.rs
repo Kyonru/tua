@@ -967,6 +967,11 @@ local function populate(model: SceneModelInstance): number
     { x = 2, y = 0, z = 0, scale = 1.2, yaw = 0.3, tint = { 1, 0.8, 0.7 }, seed = 9 },
   })
   model:setOffsetCount(1)
+  if world:supportsTerrainOffsets() then
+    model:setOffsets({})
+    model:reserveTerrainOffsets(4)
+    model:writeOffsets(1, { { x = 0, y = 0, z = 0, heights = { 0, 1, 2, 3 } } })
+  end
   local stats: SceneOffsetStats = model:offsetStats()
   return stats.bytes
 end
