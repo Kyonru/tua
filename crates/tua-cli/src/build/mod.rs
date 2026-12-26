@@ -988,7 +988,7 @@ fn write_output(guard: &OutputGuard, output_path: &Path, output: String) -> Resu
         fs::create_dir_all(parent).map_err(|source| io_diagnostic(parent, source))?;
     }
 
-    crate::atomic_fs::write(output_path, output)
+    crate::atomic_fs::write_if_changed(output_path, output)
         .map_err(|source| io_diagnostic(output_path, source))
 }
 

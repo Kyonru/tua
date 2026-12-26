@@ -94,7 +94,7 @@ fn write_source_map_artifacts(
         fs::create_dir_all(parent).map_err(|source| io_diagnostic(parent, source))?;
     }
 
-    crate::atomic_fs::write(&map_path, format!("{serialized}\n"))
+    crate::atomic_fs::write_if_changed(&map_path, format!("{serialized}\n"))
         .map_err(|source| io_diagnostic(&map_path, source))?;
 
     let debugger_map_path = debugger_source_map_path_for(output_path);
@@ -106,7 +106,7 @@ fn write_source_map_artifacts(
             .with_code(tua_core::DiagnosticCode::EMIT_IO)
     })?;
 
-    crate::atomic_fs::write(&debugger_map_path, format!("{serialized}\n"))
+    crate::atomic_fs::write_if_changed(&debugger_map_path, format!("{serialized}\n"))
         .map_err(|source| io_diagnostic(&debugger_map_path, source))
 }
 

@@ -1,6 +1,6 @@
 //! Prepare replacements beside their destination before publishing them.
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -31,6 +31,44 @@ pub(crate) fn with_write_digests<T>(run: impl FnOnce() -> T) -> (T, WriteDigests
     (result, WRITE_DIGESTS.with(|writes| writes.take().unwrap()))
 }
 
+// Only content outputs can reuse a file. Signals such as .tuahotreload
+// still need a fresh write even if their bytes happen to match.
+pub(crate) fn write_if_changed(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    let path = path.as_ref();
+    let bytes = bytes.as_ref();
+    if let Some(file) = matching_file(path, bytes.len() as u64)? {
+        if equal_contents(file, bytes)? {
+            return Ok(());
+        }
+    }
+    write(path, bytes)
+}
+
+fn matching_file(path: &Path, size: u64) -> io::Result<Option<File>> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing parent"))?;
+    tua_core::path_security::reject_symlink_path(parent, path).map_err(io::Error::other)?;
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() && meta.len() == size => Ok(File::open(path).ok()),
+        _ => Ok(None),
+    }
+}
+
+fn equal_contents(mut existing: File, mut desired: impl Read) -> io::Result<bool> {
+    let mut a = [0u8; 16384];
+    let mut b = [0u8; 16384];
+    loop {
+        let n = desired.read(&mut a)?;
+        if n == 0 {
+            return Ok(existing.read(&mut b)? == 0);
+        }
+        if existing.read_exact(&mut b[..n]).is_err() || a[..n] != b[..n] {
+            return Ok(false);
+        }
+    }
+}
+
 pub(crate) fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     let path = path.as_ref();
     let bytes = bytes.as_ref();
@@ -49,8 +87,18 @@ fn write_with(path: &Path, writer: impl FnOnce(&mut File) -> io::Result<()>) -> 
 }
 
 pub(crate) fn copy(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::io::Seek;
     let mut source = File::open(source)?;
-    let permissions = source.metadata()?.permissions();
+    let metadata = source.metadata()?;
+    let permissions = metadata.permissions();
+    if metadata.is_file() {
+        if let Some(file) = matching_file(destination, metadata.len())? {
+            if file.metadata()?.permissions() == permissions && equal_contents(file, &mut source)? {
+                return Ok(());
+            }
+            source.rewind()?;
+        }
+    }
     write_with_options(
         destination,
         |file| {
@@ -156,6 +204,32 @@ impl Drop for DirectoryStage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unchanged_outputs_keep_their_timestamp_but_same_size_edits_are_written() {
+        let stage = DirectoryStage::new(&std::env::temp_dir().join("tua-unchanged")).unwrap();
+        let target = stage.path().join("output");
+        let source = stage.path().join("input");
+        let bytes = vec![1; 17000];
+        fs::write(&source, &bytes).unwrap();
+        write_if_changed(&target, &bytes).unwrap();
+        let fixed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        File::options()
+            .write(true)
+            .open(&target)
+            .unwrap()
+            .set_modified(fixed)
+            .unwrap();
+        write_if_changed(&target, &bytes).unwrap();
+        copy(&source, &target).unwrap();
+        assert_eq!(fs::metadata(&target).unwrap().modified().unwrap(), fixed);
+        let mut changed = bytes.clone();
+        changed[16999] = 2;
+        write_if_changed(&target, &changed).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), changed);
+        copy(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), bytes);
+    }
 
     #[test]
     fn failed_write_preserves_previous_bytes_and_cleans_temporary_file() {

@@ -55,7 +55,7 @@ pub(super) fn reconcile(
         OutputGuard::for_root(root)
             .check(&path)
             .map_err(|error| io::Error::other(error.message))?;
-        crate::atomic_fs::write(
+        crate::atomic_fs::write_if_changed(
             path,
             serde_json::to_vec(&current).map_err(io::Error::other)?,
         )?;
@@ -76,7 +76,7 @@ pub(crate) fn record_written_outputs(root: &Path, paths: &[&Path]) -> io::Result
         let actual_path = owned_path(root, &name)?;
         manifest.insert(name, Some(fingerprint(&actual_path)?));
     }
-    crate::atomic_fs::write(
+    crate::atomic_fs::write_if_changed(
         root.join(MANIFEST),
         serde_json::to_vec(&manifest).map_err(io::Error::other)?,
     )

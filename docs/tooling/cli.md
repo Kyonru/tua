@@ -175,6 +175,10 @@ tua build
 Checks the project and writes emitted Lua to the configured output directory.
 Emission is blocked by errors by default.
 
+On a rebuild, Tua compares existing output bytes before replacing Lua,
+source maps and assets. Unchanged outputs keep their timestamps. Changes
+to asset permissions still propagate.
+
 Successful separate-output builds keep a persistent cache under
 `.tua/cache/build/`. When the compiler binary, configuration, project contents,
 declaration libraries, and output contents match the recorded successful build,

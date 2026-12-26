@@ -143,7 +143,8 @@ pub(crate) fn run_package(
     fs::create_dir_all(&dist).map_err(|error| io_error(&dist, error))?;
     let love_path = dist.join(format!("{name}.love"));
     check_package_path(workspace.root(), &love_path)?;
-    crate::atomic_fs::write(&love_path, &archive).map_err(|error| io_error(&love_path, error))?;
+    crate::atomic_fs::write_if_changed(&love_path, &archive)
+        .map_err(|error| io_error(&love_path, error))?;
     lines.push(format!(
         "packaged {} ({})",
         display(cwd, &love_path),
