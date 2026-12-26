@@ -26,6 +26,9 @@ guides cannot silently omit an example.
 
 ## Files
 
+- `src/world_wind.tua` connects a painted ground mesh and a grass buffer to
+  one [wind clock](../../docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape).
+
 - `src/fixed_step.tua` runs gameplay timers inside a fixed-rate tick and keeps a press
   from a frame with no tick. See the [fixed-step guide](../../docs/features/fixed-step.md) and
   `examples/framework/fixed-step`.

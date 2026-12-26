@@ -1,0 +1,31 @@
+-- Feature: share a wind clock between painted ground and swaying blades.
+-- Give the root vertices zero VertexSway displacement. Include the full
+-- reach in both horizontal axes of the buffer's local bounds.
+local function plant(ground: SceneMeshAsset, blades: Mesh, extent: ScenePoint)
+  local wind: SceneWind = {
+    time = 0,
+    x = 1,
+    z = 0.4,
+    wavelength = 27,
+    speed = 4.2,
+    gusts = 0.9,
+    contrast = 0.26,
+  }
+  local world = Scene3D.world({ lighting = "daylight" })
+  local field = Scene3D.adoptMesh(blades, extent, wind)
+  local model: SceneModelAsset = {
+    parts = {
+      { mesh = ground, material = { wind = wind } },
+      { mesh = field, material = { wind = wind, castShadow = false } },
+    },
+  }
+  world:addModel(model, { position = { x = 0, y = 0, z = 0 } })
+  -- Advance wind.time once per update. The caller still owns the ground.
+  local function release()
+    world:release()
+    field:release()
+  end
+  return world, wind, release
+end
+
+return { plant = plant }

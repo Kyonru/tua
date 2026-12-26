@@ -303,7 +303,7 @@ reuse the map or call `instance:setCastShadow(false)` for distant patches.
 Supply a `VertexSway` float4 alongside the usual mesh attributes. The first
 two values set maximum local X and Z displacements in mesh units. Set both
 to zero at roots. The last two values offset the slow and fast waves in
-radians. Instances add a phase offset from their world position. The GPU
+radians. Instances add a phase offset from their world position. By default the GPU
 moves vertices before scaling and rotation. Normals and collisions stay
 fixed. Grass, foliage cards and direct frame submissions have separate draw
 paths and do not use this clock.
@@ -321,6 +321,15 @@ All three effects stay within the original displacement limits.
 
 Give both copies of a shared corner the same phases and weight to keep the
 faces joined. Meshes without flutter can keep the original vertex format.
+
+With [shared world wind](surfaces.md#share-wind-across-a-landscape),
+pass the same `SceneWind` to the material and `adoptMesh`. The length of
+`VertexSway.xy` sets the maximum displacement. The shader multiplies it by
+the smallest model scale and the per-copy scale, then bends along the
+world XZ direction. Pad both horizontal bounds by this reach in local units.
+Pad all three axes if the mesh can tilt. The material supplies the gust
+strength (default 1) and direction. The mesh clock drives the local waves,
+branches and flutter.
 
 ### SceneStaticModel
 

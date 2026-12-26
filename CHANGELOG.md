@@ -7,6 +7,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Share wind across daylight surfaces](docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape) with one clock for terrain lighting, mesh sway and shadows.
+
 - [Anchor instanced meshes to terrain triangles](docs/features/experimental-3d/surfaces.md#anchor-a-patch-to-a-terrain-cell)
   and sample bounded terrain heights with `field:heightAt(x, z)`.
 - [Edit ranges of Scene3D instances](docs/features/experimental-3d/surfaces.md#edit-a-few-copies),

@@ -71,6 +71,7 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
+| `wind?` | [`SceneWind`](#scenewind) | Shared gusts on regular daylight surfaces. Incompatible with `grass = true` or `foliage`. |
 | `grass?` | `boolean` | weight wind by the mesh vertical UV |
 | `windStrength?` | `number` | Amount of vertex displacement. |
 | `windSpeed?` | `number` | Animation speed multiplier. |
@@ -114,6 +115,21 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `falloff?` | `number` | share of the viewport height over which blur grows to full, defaults to 0.3 |
 | `blur?` | `number` | largest blur radius as a share of the viewport height, up to 0.05, defaults to 0.01 |
 | `angle?` | `number` | band rotation in radians, defaults to 0 |
+
+## SceneWind {#scenewind}
+
+Mutate the same table between draws. See [wind across a landscape](../surfaces.md#share-wind-across-a-landscape).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `time` | `number` | Seconds shared by all participating materials |
+| `x`, `z` | `number` | World direction, normalized together. Set both to zero for calm. |
+| `wavelength?` | `number` | Positive distance between crests in world units, default 24 |
+| `speed?` | `number` | Signed travel in units per second, default 4. Zero stops the crests while local sway continues. |
+| `phase?` | `number` | Offset in radians, default 0 |
+| `gusts?` | `number` | Traveling push and light strength from 0 to 1, default 1 |
+| `contrast?` | `number` | Brightness variation from 0 to 1, default 0.2. Zero keeps only motion. |
+| `branches?`, `flutter?` | `number` | Optional [mesh sway](../reference.md#scenemeshsway) layers from 0 to 1, default 0 |
 
 ## SceneDepthOfField {#scenedepthoffield}
 

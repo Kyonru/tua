@@ -193,6 +193,55 @@ world:setPointLights({
 })
 ```
 
+### Share wind across a landscape
+
+To follow a gust from nearby grass onto a distant hill, give both materials
+the same [`SceneWind`](records/rendering.md#scenewind). The hill changes
+brightness. Blades with [vertex sway](reference.md#scenemeshsway) also bend.
+
+```lua
+local wind: SceneWind = {
+  time = 0,
+  x = 1,
+  z = 0.4,
+  wavelength = 27,
+  speed = 4.2,
+}
+local field = Scene3D.adoptMesh(
+  blades, extent, wind
+)
+local model: SceneModelAsset = {
+  parts = {
+    {
+      mesh = ground,
+      material = { wind = wind },
+    },
+    {
+      mesh = field,
+      material = {
+        wind = wind,
+        castShadow = false,
+      },
+    },
+  },
+}
+world:addModel(model, {
+  position = { x = 0, y = 0, z = 0 },
+})
+```
+
+Advance `wind.time += dt` once per update. Skip that line to pause every
+layer. Negate both `wind.x` and `wind.z` to turn the wind around. The shader
+samples the resting world position after transforms, so repeated patches
+and different levels of detail share one traveling wave.
+
+Set both displacement components to zero at the roots. Allow enough space
+in `extent` for the tips to bend in any direction. Distant grass can receive
+shadows with `castShadow = false` and keep the cached shadow map as it moves.
+
+See [the typed example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
+for mesh ownership and cleanup.
+
 ### Materials and shadow updates
 
 A painted material accepts a `ramp` image, `bias`, `specular` (enabled, size,

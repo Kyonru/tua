@@ -16,7 +16,7 @@
   "features/motion/index.md": ["src/motion.tua"],
   "features/input.md": ["src/input.tua"],
   "features/tweening.md": ["src/tweening.tua"],
-  "features/experimental-3d/index.md": ["src/box_picking.tua"],
+  "features/experimental-3d/index.md": ["src/box_picking.tua", "src/world_wind.tua"],
   "features/levels/index.md": ["src/level_authoring.tua"],
   "features/shove.md": ["src/virtual_viewport.tua"],
   "features/camera.md": ["src/camera.tua"],
