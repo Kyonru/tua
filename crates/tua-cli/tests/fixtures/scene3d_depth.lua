@@ -421,6 +421,35 @@ local function verifyMeshSway(flutterWeight)
   assert(trough ~= brighter and draw(0, updates+3) == trough)
   world:remove(model)
   assert(world.sun.windCount == 0 and not world.sun.swayParts)
+  local data = love.image.newImageData(1, 1)
+  data:setPixel(0, 0, 1, 128/255, 1, 1)
+  local image = g.newImage(data, { linear = true })
+  local map = { image = image, x = 0, z = 3, size = 8, active = false }
+  local material = { bendMap = map }
+  local reeds = { parts = { { mesh = asset, material = material } } }
+  assert(not pcall(world.addModel, world, reeds, pose))
+  material.castShadow = false
+  map.size = 0
+  assert(not pcall(world.addModel, world, reeds, pose))
+  map.size = 8
+  model = world:addModel(reeds, pose)
+  updates = world.sun.shadowUpdates + 1
+  local straight = draw(0, updates)
+  map.active = true
+  local pressed = draw(0, updates)
+  assert(pressed ~= straight, "bend map must lower the tip")
+  map.x = 8
+  assert(draw(0, updates) == straight, "bend map repeated outside its window")
+  map.x = 0
+  data:setPixel(0, 0, 1/255, 128/255, 1, 1)
+  image:replacePixels(data)
+  assert(draw(0, updates) ~= pressed, "bend direction did not change")
+  map.active = false
+  assert(draw(0, updates) == straight)
+  world:remove(model)
+  assert(not world.sun.bendParts)
+  image:release()
+  data:release()
   clock.time = 0 / 0
   world:draw(camera, "solid", nil, target)
   world:release()

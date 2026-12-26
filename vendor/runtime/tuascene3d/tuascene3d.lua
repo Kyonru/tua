@@ -566,7 +566,15 @@
 ---@field branches? number optional SceneMeshSway branch strength from 0 to 1
 ---@field flutter? number optional SceneMeshSway flutter strength from 0 to 1
 
+---@class SceneBendMap
+---@field image Image borrowed linear, repeating data texture for XZ displacement and pressure
+---@field x number center X of the active square in world units
+---@field z number center Z of the active square in world units
+---@field size number positive side length and texture period in world units
+---@field active? boolean set false to skip sampling while there are no contacts
+
 ---@class SceneDaylightMaterial
+---@field bendMap? SceneBendMap local bending on upright, non-casting daylight meshes rooted at local Y zero
 ---@field wind? SceneWind shared world-space gusts for painted surfaces and adopted sway meshes
 ---@field ramp? Image painted diffuse gradient
 ---@field bias? number offset along the diffuse ramp

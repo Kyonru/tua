@@ -221,6 +221,13 @@ local function sampleWind(part)
   return changed
 end
 
+local function checkBendMap(map)
+  assert(type(map) == "table" and scalar(map.x) and scalar(map.z) and scalar(map.size)
+    and map.size >= 1e-6 and map.size <= 1e9 and (map.active == nil or type(map.active) == "boolean"),
+    "bendMap needs finite x and z, a positive size and optional active flag")
+  assert(map.image and map.image.typeOf and map.image:typeOf("Image"), "bendMap needs an Image")
+end
+
 function Sun:add(asset, pose, overrides)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   local parts = asset.parts or asset.meshes
@@ -249,12 +256,22 @@ function Sun:add(asset, pose, overrides)
       item.wind, item.wave, item.look = material.wind, {}, {}
       sampleWind(item)
     end
+    if material.bendMap ~= nil then
+      assert(not foliage and not material.grass and material.castShadow == false,
+        "bendMap needs a regular daylight material with castShadow = false")
+      checkBendMap(material.bendMap)
+      item.bendMap = material.bendMap
+    end
     model.parts[i] = item
   end
   model:setTransform(pose)
   for _, part in ipairs(model.parts) do
     if part.mesh.detailTexture then self.detailCount = (self.detailCount or 0) + 1 end
     if part.wind then self.windCount = (self.windCount or 0) + 1 end
+    if part.bendMap then
+      self.bendParts = self.bendParts or {}
+      self.bendParts[part] = part.bendMap
+    end
     if part.mesh.sway or part.wind then
       self.swayParts = self.swayParts or {}
       self.swayParts[part] = model
@@ -333,6 +350,10 @@ function Sun:remove(model)
       for _, part in ipairs(model.parts) do
         if part.mesh.detailTexture then self.detailCount = self.detailCount - 1 end
         if part.wind then self.windCount = self.windCount - 1 end
+        if part.bendMap then
+          self.bendParts[part] = nil
+          if not next(self.bendParts) then self.bendParts = nil end
+        end
         if self.swayParts then self.swayParts[part] = nil end
       end
       if self.swayParts and not next(self.swayParts) then self.swayParts = nil end
@@ -614,6 +635,10 @@ varying vec3 instanceTint;
 #ifdef VERTEX
 attribute vec3 SceneInstanceTint;
 attribute vec3 VertexNormal;
+#ifdef SCENE_BEND
+extern Image bendTexture;
+extern highp vec3 bendArea;
+#endif
 vec3 rotateVector(vec3 v) {
     return v + 2.0 * cross(rotation.xyz, cross(rotation.xyz, v) + rotation.w * v);
 }
@@ -635,6 +660,28 @@ vec4 position(mat4 projection, vec4 vertex) {
         vec3 p = rotateVector(swayPosition(vertex.xyz, base) * scale);
         pointWS = base + instancePosition(p);
     }
+#ifdef SCENE_BEND
+    // Sample at rest, before wind. The displacement is already weighted
+    // by pressure so opposite directions can interpolate through zero.
+    if (bendArea.z > 0. && vertex.y > 0.) {
+        vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
+        vec2 delta = abs(rest.xz - bendArea.xy) * bendArea.z;
+        float edge = max(delta.x,delta.y);
+        if (edge < .5) {
+            vec3 mark = Texel(bendTexture, fract(rest.xz * bendArea.z)).rgb;
+            float fade = 1. - smoothstep(.44,.5,edge);
+            vec2 push = (mark.rg * 255. - 128.) / 127.;
+            push *= min(1.,mark.b / max(.0001,length(push)));
+            float pressure = mark.b * fade;
+            float lever = vertex.y * min(scale.x,min(scale.y,scale.z));
+            if (useInstanceStyle) lever *= SceneInstancePose.z;
+            pointWS = mix(pointWS,rest,pressure);
+            pointWS.xz += push * (.86 * lever * fade);
+            pointWS.y -= .78 * lever * pressure;
+            instanceTint *= 1. - .26 * pressure;
+        }
+    }
+#endif
     normalWS = instanceRotation(rotateVector(VertexNormal / scale));
     if (grass) {
         float height = clamp(VertexTexCoord.y, 0.0, 1.0);
@@ -982,16 +1029,25 @@ function Sun:draw(camera, target, far)
   local count = self.pointPositions and #self.pointPositions or 0
   local detail = (self.detailCount or 0) > 0
   local wind = (self.windCount or 0) > 0
-  if count > 0 or camera.fog or detail or wind then
+  local bend = false
+  if self.bendParts then
+    for _, map in pairs(self.bendParts) do
+      checkBendMap(map)
+      if map.active ~= false then bend = true end
+    end
+  end
+  if count > 0 or camera.fog or detail or wind or bend then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
     if wind then key = "wind" .. key end
+    if bend then key = "bend" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
       local prefix = count > 0 and "#define POINT_COUNT " .. count .. "\n" or ""
       if detail then prefix = prefix .. "#define SCENE_DETAIL\n" end
       if wind then prefix = prefix .. "#define SCENE_WIND\n" end
+      if bend then prefix = prefix .. "#define SCENE_BEND\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -1037,6 +1093,8 @@ function Sun:draw(camera, target, far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())
   shader:send("time", love.timer.getTime())
+  local boundBend
+  if bend then shader:send("bendArea", noSpec) end
   for _, model in ipairs(self.models) do
     local transformed = false
     for _, part in ipairs(model.parts) do
@@ -1088,11 +1146,28 @@ function Sun:draw(camera, target, far)
           shader:send("detailImage", part.mesh.detailTexture)
           shader:send("detailEnabled", true)
         end
+        if bend then
+          local map = part.bendMap
+          if map and map.active == false then map = nil end
+          if map ~= boundBend then
+            if map then
+              local area = self.bendArea or {}
+              self.bendArea = area
+              area[1], area[2], area[3] = map.x, map.z, 1 / map.size
+              shader:send("bendTexture", map.image)
+              shader:send("bendArea", area)
+            else
+              shader:send("bendArea", noSpec)
+            end
+            boundBend = map
+          end
+        end
         drawPart(g, shader, part)
         if part.mesh.detailTexture then shader:send("detailEnabled", false) end
       end
     end
   end
+  if bend then shader:send("bendTexture", self.defaultRamp) end
   if detail then shader:send("detailImage", self.defaultRamp) end
   g.pop()
 end
