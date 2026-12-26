@@ -125,6 +125,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | `setShadowPreset(name)` | — | Apply [off, handheld, balanced or high](surfaces.md#choose-shadow-quality). |
 | `setShadows(settings: SceneShadowSettings)` | — | Change only the supplied [shadow settings](records/rendering.md#sceneshadowsettings). [Guide](surfaces.md#choose-shadow-quality) |
 | `getShadows()` | [`SceneShadowSettings`](records/rendering.md#sceneshadowsettings) | Current settings with every field present. |
+| `setCloudShadows(layer: SceneCloudShadows?)` | — | Project a [moving density map](records/rendering.md#scenecloudshadows) along the sunlight. Pass `nil` to clear it. |
 | `shadowUpdates` | `number` | Number of completed shadow passes. |
 
 ## Camera and frame

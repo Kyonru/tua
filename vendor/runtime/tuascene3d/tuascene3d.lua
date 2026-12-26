@@ -687,7 +687,17 @@
 ---@field resolution? number Shadow map width and height in pixels. Defaults to the world's shadowResolution.
 ---@field filter? "soft"|"hard" Blend four depth comparisons, or use one for hard texel edges. Defaults to soft.
 
+---@class SceneCloudShadows
+---@field image Image Repeating density texture. Higher red values block more light.
+---@field size number World units per tile.
+---@field height number World Y of the cloud layer.
+---@field x? number Tile origin along X, defaults to 0.
+---@field z? number Tile origin along Z, defaults to 0.
+---@field strength? number Maximum light blocked, from 0 to 1. Defaults to 0.65.
+---@field softness? number Edge softness from 0 to 1. Defaults to 0.4.
+
 ---@class SceneDirectionalLight
+---@field setCloudShadows fun(self: SceneDirectionalLight, layer: SceneCloudShadows?) Borrow a live layer. Pass nil to clear it.
 ---@field setDirection fun(self: SceneDirectionalLight, rays: ScenePoint)
 ---@field setColor fun(self: SceneDirectionalLight, rgb: number[], intensity?: number)
 ---@field setShadows fun(self: SceneDirectionalLight, settings: SceneShadowSettings) Change only the supplied shadow settings.
@@ -4183,9 +4193,16 @@ local function renderSolid(world, camera, target, items, paint, preserveColor, b
     end
     shaders = world.detailShaders
   end
+  local clouds = world.sun and world.sun.clouds
+  if clouds then
+    world.sun.pointShaders = world.sun.pointShaders or {}
+    shaders = world.sun.pointShaders
+    key = (items and items.hasDetail and "cloudDetail:" or "cloud:") .. key
+  end
   local shader = shaders[key]
   if not shader then
     local define = fog and "#define SCENE_FOG\n" or ""
+    if clouds then define = define .. "#define SCENE_CLOUDS\n" end
     if ramp then define = define .. "#define SCENE_RAMP\n" end
     if items and items.hasDetail then define = define .. "#define SCENE_DETAIL\n" end
     local vertex, pixel = vertexShader, cutoutShader
@@ -4332,6 +4349,7 @@ local function renderSolid(world, camera, target, items, paint, preserveColor, b
       first = last + 1
     end
   end
+  if clouds then shader:send("cloudTexture", world.sun.defaultRamp) end
   if depthTarget then return camera.perspective and camera.near or far end
 end
 

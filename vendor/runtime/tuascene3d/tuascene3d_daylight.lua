@@ -95,6 +95,37 @@ function Sun:setDirection(rays)
   self.dirty = true
 end
 
+local function checkClouds(layer)
+  assert(type(layer) == "table" and layer.image and layer.image.typeOf
+    and layer.image:typeOf("Image"), "cloud shadows need an Image")
+  assert(scalar(layer.size) and layer.size >= 1e-6 and layer.size <= 1e9
+    and scalar(layer.height), "cloud shadows need a positive size and finite height")
+  assert((layer.x == nil or scalar(layer.x)) and (layer.z == nil or scalar(layer.z)),
+    "cloud shadow offsets must be finite")
+  assert(layer.strength == nil or (scalar(layer.strength) and layer.strength >= 0
+    and layer.strength <= 1), "cloud strength must be in [0, 1]")
+  assert(layer.softness == nil or (scalar(layer.softness) and layer.softness >= 0
+    and layer.softness <= 1), "cloud softness must be in [0, 1]")
+end
+
+function Sun:setCloudShadows(layer)
+  assert(self.world.solids and not self.world.drawing, "world is unavailable")
+  if layer ~= nil then checkClouds(layer) end
+  self.clouds = layer
+end
+
+local function bindClouds(self, shader)
+  local layer = self.clouds
+  local area, edge = self.cloudArea or {}, self.cloudEdge or {}
+  self.cloudArea, self.cloudEdge = area, edge
+  area[1], area[2] = layer.x or 0, layer.z or 0
+  area[3], area[4] = layer.height, 1 / layer.size
+  edge[1], edge[2] = layer.strength or 0.65, math.max(0.002, (layer.softness or 0.4) * 0.5)
+  shader:send("cloudTexture", layer.image)
+  shader:send("cloudArea", area)
+  shader:send("cloudEdge", edge)
+end
+
 function Sun:setColor(color, intensity)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   intensity = intensity or 1
@@ -632,7 +663,7 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
 local reception = [[
 // 0 skips shadows, 1 compares the nearest texel and 2 blends four.
 extern float shadowFilter;
-float sunlight(highp vec3 pointWS, highp vec3 normal) {
+float geometryLight(highp vec3 pointWS, highp vec3 normal) {
     if (shadowFilter < .5) return 1.;
     highp float texel = max(shadowSpan.x,shadowSpan.y)/resolution;
     highp vec3 coord = sunSpace(pointWS + sun*.008 + normal*texel*.7);
@@ -663,6 +694,23 @@ float sunlight(highp vec3 pointWS, highp vec3 normal) {
         }
     }
     return lit;
+}
+#ifdef SCENE_CLOUDS
+extern Image cloudTexture;
+extern highp vec4 cloudArea;
+extern vec2 cloudEdge;
+#endif
+float sunlight(highp vec3 pointWS, highp vec3 normal) {
+    float light = geometryLight(pointWS, normal);
+#ifdef SCENE_CLOUDS
+    // Intersect the light ray with the moving plane above the world.
+    if (sun.y > .001 && pointWS.y < cloudArea.z && cloudEdge.x > 0.) {
+        highp vec2 hit = pointWS.xz + sun.xz * ((cloudArea.z - pointWS.y) / sun.y);
+        float density = Texel(cloudTexture, (hit - cloudArea.xy) * cloudArea.w).r;
+        light *= 1. - cloudEdge.x * smoothstep(.5 - cloudEdge.y, .5 + cloudEdge.y, density);
+    }
+#endif
+    return light;
 }
 ]]
 local lit = sway .. [[
@@ -944,6 +992,7 @@ function Sun:receiverSource()
 end
 
 function Sun:bindReceiver(shader)
+  if self.clouds then bindClouds(self, shader) end
   shader:send("shadowMap", self.map or self.defaultRamp)
   shader:send("shadowFilter", self:filterValue())
   shader:send("resolution", self.resolution)
@@ -1037,6 +1086,7 @@ local function drawPart(g, shader, part, shadow)
 end
 
 function Sun:prepare(primitiveMesh)
+  if self.clouds then checkClouds(self.clouds) end
   local refresh = false
   if self.swayParts then
     for part, model in pairs(self.swayParts) do
@@ -1136,13 +1186,14 @@ function Sun:draw(camera, target, far)
   if roots then
     for map in pairs(roots) do checkColorMap(map, true) end
   end
-  if count > 0 or camera.fog or detail or wind or bend or tint or roots then
+  if count > 0 or camera.fog or detail or wind or bend or tint or roots or self.clouds then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
     if wind then key = "wind" .. key end
     if bend then key = "bend" .. key end
     if tint then key = "tint" .. key end
     if roots then key = "roots" .. key end
+    if self.clouds then key = "clouds" .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
@@ -1152,6 +1203,7 @@ function Sun:draw(camera, target, far)
       if bend then prefix = prefix .. "#define SCENE_BEND\n" end
       if tint then prefix = prefix .. "#define SCENE_TINT\n" end
       if roots then prefix = prefix .. "#define SCENE_ROOT_BLEND\n" end
+      if self.clouds then prefix = prefix .. "#define SCENE_CLOUDS\n" end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -1164,6 +1216,7 @@ function Sun:draw(camera, target, far)
       shader:send("pointPositions", unpack(self.pointPositions))
       shader:send("pointColors", unpack(self.pointColors))
     end
+    if self.clouds then bindClouds(self, shader) end
     if camera.fog then self.bindFog(shader, camera.fog) end
     shader:send("shadowMap", self.map or self.defaultRamp)
     shader:send("resolution", self.resolution)
@@ -1301,6 +1354,7 @@ function Sun:draw(camera, target, far)
       end
     end
   end
+  if self.clouds then shader:send("cloudTexture", self.defaultRamp) end
   if roots then shader:send("rootTexture", self.defaultRamp) end
   if tint then shader:send("tintTexture", self.defaultRamp) end
   if bend then shader:send("bendTexture", self.defaultRamp) end
@@ -1326,7 +1380,7 @@ function Sun:release()
     model.owner = nil
   end
   self.models = {}
-  self.swayParts = nil
+  self.swayParts, self.clouds = nil, nil
   self.tintMaps, self.rootMaps, self.bendParts = nil, nil, nil
   for _, shader in pairs(self.pointShaders or {}) do
     shader:release()

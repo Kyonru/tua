@@ -47,6 +47,39 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `range` | `number` | Positive world-space radius |
 | `intensity?` | `number` | Defaults to 1 |
 
+## SceneCloudShadows {#scenecloudshadows}
+
+Call `world.sun:setCloudShadows(layer)` once on a daylight world. The sun
+borrows the table and its image. Change the offsets in your update loop.
+The next draw projects the layer along the light direction onto sunlit
+surfaces below it. Local point lights keep their color and intensity.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `image` | `Image` | Tiling density map with repeat wrapping. Red values above 0.5 give more shade. |
+| `size` | `number` | World units per tile along X and Z, from 0.000001 to 1 billion. |
+| `height` | `number` | World Y of the horizontal layer. |
+| `x?`, `z?` | `number` | Tile origin in world units. Both default to 0. |
+| `strength?` | `number` | Maximum reduction in direct visibility, from 0 to 1. Defaults to 0.65. |
+| `softness?` | `number` | Transition width around density 0.5, from 0 for a crisp edge to 1 for a broad fade. Defaults to 0.4. |
+
+```lua
+-- Use a seamless grayscale image with linear data.
+local density = love.graphics.newImage("clouds.png", { linear = true })
+density:setWrap("repeat", "repeat")
+local layer: SceneCloudShadows =
+  { image = density, size = 180, height = 65, x = 0, softness = 0.4, strength = 0.75 }
+world.sun:setCloudShadows(layer)
+
+local function updateClouds(dt: number)
+  layer.x = ((layer.x or 0) + 2.5 * dt) % layer.size
+end
+```
+
+Clouds use a texture lookup in the receiving shader. They work with the
+geometry shadow map disabled. Moving the layer alone never redraws that
+map. Pass `nil` to `setCloudShadows` before releasing the image.
+
 ## SceneShadowSettings {#sceneshadowsettings}
 
 | Field | Type | Meaning |

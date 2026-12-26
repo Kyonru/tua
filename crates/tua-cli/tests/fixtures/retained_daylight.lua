@@ -183,5 +183,28 @@ assert(not pcall(world.sun.setShadows, world.sun, { filter = "blurry" }))
 assert(not pcall(world.sun.setShadows, world.sun, { resolution = 0 }))
 assert(not pcall(world.sun.setShadows, world.sun, { enabled = 1 }))
 assert(world.sun:getShadows().resolution == 512)
+
+-- The borrowed texture changes light on receivers, never caster geometry.
+local clouds = {
+  image = { typeOf = function(_, name) return name == "Image" end },
+  size = 120,
+  height = 40,
+}
+world.sun:setCloudShadows(clouds)
+world:draw(view)
+clouds.x, clouds.z = -2, 4
+clouds.strength, clouds.softness = 0, 1
+world:draw(view)
+clouds.softness = -0.1
+assert(not pcall(world.draw, world, view))
+clouds.softness = 0
+clouds.strength = 1.1
+assert(not pcall(world.sun.setCloudShadows, world.sun, clouds))
+clouds.strength = 1
+clouds.size = 0
+assert(not pcall(world.sun.setCloudShadows, world.sun, clouds))
+world.sun:setCloudShadows(nil)
+world:draw(view)
+assert(world.sun.shadowUpdates == 10, "moving clouds redrew the shadow map")
 world:release()
 print("Two shared car instances, independent movement, sun rotation, and shadow caching passed")
