@@ -22,6 +22,8 @@ grouped:stop()
 local freeze = Motion.hitStop()
 freeze:trigger(0.04)
 local remaining = freeze.remaining
+local play = Motion.sequence({{name = "play", duration = 0.25}})
+play:update(0.1)
 follow:setTarget(x, false)
 "#;
     project.write(
@@ -53,6 +55,7 @@ follow:setTarget(x, false)
                 "constraints",
                 "group",
                 "hitStop",
+                "sequence",
                 "shake",
                 "bob",
                 "damp",
@@ -74,6 +77,11 @@ follow:setTarget(x, false)
         (11, "grouped:", &["pause", "resume", "reset", "stop"][..]),
         (12, "freeze:", &["trigger", "update", "reset"][..]),
         (13, "freeze.", &["remaining"][..]),
+        (
+            14,
+            "play:",
+            &["entered", "isFinished", "reset", "update"][..],
+        ),
         (3, "arm:", &["solve", "joint", "tip"][..]),
         (4, "chain:", &["solve", "joint", "tip"][..]),
         (

@@ -61,7 +61,8 @@ guides cannot silently omit an example.
   bounds after resizing and inspects an overflowing toolbar. Try the
   [layout playground](../framework/layout-playground) to see the constraints live.
 - `src/motion.tua` uses [Motion and IK](../../docs/features/motion/index.md)
-  to guide a limb and a loose cord. Try the [Soundings workshop](../framework/motion).
+  to guide a limb and a loose cord. It also shows how a card's flash survives
+  a skipped frame. Try the [Soundings workshop](../framework/motion).
 - `src/timers.tua` shows recurring callbacks, cancelable handles, duration
   progress, a sequence written as one function and independent timing. See the [Timers guide](../../docs/features/timers.md)
   and `examples/framework/timers` for the playable LÖVE example.

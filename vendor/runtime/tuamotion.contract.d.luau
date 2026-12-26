@@ -143,7 +143,18 @@ export type HitStop = {
   update: (self: HitStop, dt: number) -> number,
   reset: (self: HitStop) -> (),
 }
+export type MotionPhase = { read name: string, read duration: number }
+export type MotionSequence = {
+  read phase: string?,
+  read elapsed: number,
+  read progress: number,
+  update: (self: MotionSequence, dt: number) -> (),
+  entered: (self: MotionSequence, name: string) -> boolean,
+  isFinished: (self: MotionSequence) -> boolean,
+  reset: (self: MotionSequence, delay: number?) -> (),
+}
 declare Motion: {
+  sequence: (steps: Readonly<{ MotionPhase }>, delay: number?) -> MotionSequence,
   hitStop: () -> HitStop,
   spring: (position: number, options: SpringOptions?) -> ScalarSpring,
   spring2: (x: number, y: number, options: SpringOptions?) -> VectorSpring2,

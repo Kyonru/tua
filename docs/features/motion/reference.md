@@ -14,6 +14,43 @@ module and its effects runtime. Dynamic indexing or passing the whole module
 to another function keeps all families available. `IK` and `Tween` remain
 independent.
 
+## Named phases
+
+`Motion.sequence(steps, delay?)` returns a `MotionSequence`. Declare phases
+in order with unique, nonempty names and positive durations in seconds.
+The sequence copies the timing information. You can reuse the declaration
+to deal several cards with different starting delays.
+
+```tua
+local play = Motion.sequence({
+  { name = "fly", duration = 0.25 },
+  { name = "flash", duration = 0.125 },
+  { name = "shrink", duration = 0.25 },
+})
+play:update(0.5)
+assert(play:entered("flash"))
+assert(play.phase == "shrink" and play.progress == 0.5)
+```
+
+Call `:update(dt)` once per tick with finite, nonnegative seconds.
+Use `phase` to set spring targets and `progress` to fade a highlight.
+Use `:entered(name)` for a one-time event such as a burst. It reports
+every phase started during the last update, including a phase crossed
+entirely in one slow frame. Reading it twice gives the same answer.
+The first update that reaches the start reports the first phase.
+
+| Member | Meaning |
+| --- | --- |
+| `phase` | Current name, or `nil` during the delay and after completion |
+| `progress` | Fraction of the current phase, 0 during the delay and 1 at completion |
+| `elapsed` | Seconds since the end of the delay, capped at the total duration |
+| `:isFinished()` | True when the last phase ends |
+| `:reset(delay?)` | Clear entry flags and restart with a new nonnegative delay, defaulting to zero |
+
+Skip updates to pause a sequence. The sequence and any [springs](springs.md)
+you drive with it have independent clocks. Stopping the sequence leaves the
+springs' existing velocities intact.
+
 ## Hit stop
 
 `Motion.hitStop()` returns an independent `HitStop`. Pass finite,

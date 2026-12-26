@@ -20,6 +20,16 @@ end
 -- Draw-only offsets leave the gameplay coordinates untouched.
 local drift = Motion.bob({ amplitude = 4, frequency = 1 })
 assert(drift:update(0.25) == 4)
+
+-- A slow frame crosses the flash without losing its one-shot spark cue.
+local play = Motion.sequence({
+  { name = "fly", duration = 0.25 },
+  { name = "flash", duration = 0.125 },
+  { name = "shrink", duration = 0.25 },
+})
+play:update(0.5)
+assert(play:entered("flash") and play.phase == "shrink" and play.progress == 0.5)
+
 local group = Motion.group()
 local icon = { scaleX = 1, scaleY = 1 }
 Motion.squash(icon, { group = group, strength = 0.2, duration = 0.2 })

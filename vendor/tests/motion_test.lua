@@ -12,6 +12,61 @@ local function distance(x, y, tx, ty)
   return math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2)
 end
 
+do
+  local steps = {
+    { name = "fly", duration = 0.25 },
+    { name = "flash", duration = 0.125 },
+    { name = "shrink", duration = 0.25 },
+  }
+  local a = Motion.sequence(steps, 0.25)
+  local b = Motion.sequence(steps)
+  steps[1].name = "changed"
+  assert(not a.phase and not a:isFinished() and b.phase == "fly")
+  a:update(0.125)
+  assert(not a:entered("fly") and a.elapsed == 0)
+  a:update(0.125)
+  assert(a:entered("fly") and a.progress == 0)
+  a:update(0.5)
+  assert(a:entered("flash") and a:entered("shrink") and not a:entered("fly"))
+  near(a.progress, 0.5)
+  a:update(0)
+  assert(not a:entered("shrink") and not a:entered("flash"))
+  a:update(10)
+  assert(a:isFinished() and a.phase == nil and a.progress == 1)
+  near(a.elapsed, 0.625)
+  b:update(1)
+  assert(b:entered("fly") and b:entered("flash") and b:entered("shrink"))
+  b:update(1)
+  assert(not b:entered("shrink"))
+  b:reset()
+  assert(b.phase == "fly" and not b:entered("fly"))
+  b:update(0.25)
+  assert(b.phase == "flash" and b.progress == 0)
+  assert(not pcall(Motion.sequence, {}))
+  assert(not pcall(Motion.sequence, { steps[1], steps[1] }))
+  assert(not pcall(Motion.sequence, { { name = "bad", duration = 0 } }))
+  assert(not pcall(b.reset, b, -0.1))
+  assert(not pcall(b.update, b, math.huge))
+
+  for _, fps in ipairs({ 30, 60, 120, 144 }) do
+    local timed = Motion.sequence({
+      { name = "draw", duration = 0.1 },
+      { name = "flip", duration = 0.2 },
+      { name = "settle", duration = 0.7 },
+    }, 0.5)
+    for _ = 1, fps / 2 do
+      timed:update(1 / fps)
+    end
+    assert(timed:entered("draw"))
+    for _ = 1, fps - 1 do
+      timed:update(1 / fps)
+    end
+    assert(not timed:isFinished())
+    timed:update(1 / fps)
+    assert(timed:isFinished() and timed.elapsed == 1)
+  end
+end
+
 local impact = Motion.hitStop()
 impact:trigger(0.05)
 near(impact:update(0.02), 0)

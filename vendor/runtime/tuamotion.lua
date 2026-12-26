@@ -59,6 +59,10 @@ function Motion.hitStop()
   return require("tuamotion_effects").hitStop()
 end
 
+function Motion.sequence(steps, delay)
+  return require("tuamotion_effects").sequence(steps, delay)
+end
+
 function Motion.update(dt)
   require("tuamotion_effects").default:update(dt)
 end

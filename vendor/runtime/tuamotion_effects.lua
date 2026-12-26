@@ -19,6 +19,78 @@ local function delta(dt)
   assert(check(dt) >= 0, "motion delta must be nonnegative")
 end
 
+-- A clock for named phases. Snapshot the boundaries so the same declaration
+-- can drive several independent actors. Crossing an entire phase in one tick
+-- still reports its entry, without running callbacks from inside the clock.
+local Sequence = {}
+Sequence.__index = Sequence
+
+function Effects.sequence(steps, delay)
+  assert(type(steps) == "table" and #steps > 0, "expected at least one motion phase")
+  local names, ends, indices = {}, {}, {}
+  local total = 0
+  for i = 1, #steps do
+    local step = steps[i]
+    local name = step.name
+    assert(
+      type(name) == "string" and name ~= "" and not indices[name],
+      "expected a unique phase name"
+    )
+    local finish = check(total + positive(step.duration))
+    assert(finish > total, "motion phase too short for the sequence")
+    names[i], ends[i], indices[name] = name, finish, i
+    total = finish
+  end
+  local self = setmetatable({ names = names, ends = ends, indices = indices }, Sequence)
+  self:reset(delay)
+  return self
+end
+
+function Sequence:reset(delay)
+  if delay == nil then
+    delay = 0
+  end
+  delta(delay)
+  self.delay = delay
+  self.index = delay > 0 and 0 or 1
+  self.phase = self.names[self.index]
+  self.elapsed, self.progress = 0, 0
+  self.first, self.last = 1, 0
+end
+
+function Sequence:update(dt)
+  delta(dt)
+  -- Repeated fractional ticks can land just short of an exact boundary.
+  -- Allow a billionth of this tick, never advancing a paused clock.
+  local tolerance = dt * 1e-9
+  self.first = self.last + 1
+  if self.delay - dt > tolerance then
+    self.delay = self.delay - dt
+    return
+  end
+  local i = math.max(1, self.index)
+  local ends = self.ends
+  local t = math.min(ends[#ends], self.elapsed + math.max(0, dt - self.delay))
+  while ends[i] and ends[i] - t <= tolerance do
+    t = math.max(t, ends[i])
+    i = i + 1
+  end
+  self.delay, self.elapsed = 0, t
+  self.index, self.last = i, math.min(i, #ends)
+  self.phase = self.names[i]
+  local start = ends[i - 1] or 0
+  self.progress = ends[i] and (t - start) / (ends[i] - start) or 1
+end
+
+function Sequence:entered(name)
+  local i = self.indices[name]
+  return i ~= nil and i >= self.first and i <= self.last
+end
+
+function Sequence:isFinished()
+  return self.index > #self.ends
+end
+
 -- Consume only the frozen part of a frame. A second impact can extend
 -- the pause without adding the durations of simultaneous contacts.
 local HitStop = {}
