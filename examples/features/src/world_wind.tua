@@ -1,7 +1,13 @@
 -- Feature: share a wind clock between painted ground and swaying blades.
 -- Give the root vertices zero VertexSway displacement. Include the full
 -- reach in both horizontal axes of the buffer's local bounds.
-local function plant(ground: SceneMeshAsset, blades: Mesh, extent: ScenePoint)
+-- Optional tracks use local Y as blade height. The caller owns the image.
+local function plant(
+  ground: SceneMeshAsset,
+  blades: Mesh,
+  extent: ScenePoint,
+  tracks: SceneBendMap?
+)
   local wind: SceneWind = {
     time = 0,
     x = 1,
@@ -16,7 +22,7 @@ local function plant(ground: SceneMeshAsset, blades: Mesh, extent: ScenePoint)
   local model: SceneModelAsset = {
     parts = {
       { mesh = ground, material = { wind = wind } },
-      { mesh = field, material = { wind = wind, castShadow = false } },
+      { mesh = field, material = { wind = wind, castShadow = false, bendMap = tracks } },
     },
   }
   world:addModel(model, { position = { x = 0, y = 0, z = 0 } })

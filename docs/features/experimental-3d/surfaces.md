@@ -242,6 +242,39 @@ shadows with `castShadow = false` and keep the cached shadow map as it moves.
 See [the typed example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
 for mesh ownership and cleanup.
 
+### Press grass down around an actor
+
+Give an upright mesh a [`SceneBendMap`](records/rendering.md#scenebendmap)
+to press down its tips without rewriting instance positions. Use a
+regular daylight material with `castShadow = false`. The mesh still
+receives shadows. This also works without wind.
+
+```lua
+local tracks: SceneBendMap = {
+  image = contacts,
+  x = 0,
+  z = 0,
+  size = 16,
+}
+local material: SceneDaylightMaterial = {
+  bendMap = tracks,
+  castShadow = false,
+}
+```
+
+1. Build a linear data image with repeat wrapping and bilinear filtering.
+   Clear each pixel to RGBA bytes `128, 128, 0, 255`.
+2. Paint only the tiles touched by actors. For a press toward positive X,
+   use `255, 128, 255, 255`. Upload changed rectangles with
+   `image:replacePixels`.
+3. Move `tracks.x` and `tracks.z` with the camera. Clear or replace slots
+   as they wrap. Set `tracks.active = false` when no marks are visible.
+
+Place the roots at local Y zero. Reserve at least 0.86 times the
+blade height in additional horizontal reach on each axis, or the
+wind reach if larger. The [wind example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
+accepts an optional map alongside its shared clock.
+
 ### Materials and shadow updates
 
 A painted material accepts a `ramp` image, `bias`, `specular` (enabled, size,

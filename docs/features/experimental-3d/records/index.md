@@ -67,6 +67,7 @@ runtime poses use radians. Authored level placements report heading in degrees.
     ---
 
     - <span id="scenecurvature"></span>[SceneCurvature](rendering.md#scenecurvature)
+    - <span id="scenebendmap"></span>[SceneBendMap](rendering.md#scenebendmap)
     - <span id="scenedaylightmaterial"></span>[SceneDaylightMaterial](rendering.md#scenedaylightmaterial)
     - <span id="scenedepthoffield"></span>[SceneDepthOfField](rendering.md#scenedepthoffield)
     - <span id="sceneemitteroptions"></span>[SceneEmitterOptions](rendering.md#sceneemitteroptions)

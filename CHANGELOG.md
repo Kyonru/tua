@@ -7,6 +7,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Press daylight meshes down around actors](docs/features/experimental-3d/surfaces.md#press-grass-down-around-an-actor) with an optional world-space contact texture.
+
 - [Share wind across daylight surfaces](docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape) with one clock for terrain lighting, mesh sway and shadows.
 
 - [Anchor instanced meshes to terrain triangles](docs/features/experimental-3d/surfaces.md#anchor-a-patch-to-a-terrain-cell)

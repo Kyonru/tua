@@ -63,6 +63,30 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `outlineWidth?` | `number` | dark face-edge width in world units |
 | `ditherLevels?` | `number` | ordered color levels per channel, integer from 2 to 256 |
 
+## SceneBendMap {#scenebendmap}
+
+Use [a moving contact window](../surfaces.md#press-grass-down-around-an-actor)
+on upright meshes. Keep the same record and edit its fields between draws.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `image` | `Image` | Caller-owned, repeating linear data texture. Release it after removing its models. |
+| `x`, `z` | `number` | Center of the active square in world units |
+| `size` | `number` | Side length and sampling period in world units, 0.000001 to 1 billion |
+| `active?` | `boolean` | Default true. With no active maps, the shader skips the contact variant. |
+
+UV is the fractional part of resting world XZ divided by `size`.
+The center controls clipping only. A fade across the outer 6% on each
+side hides wrap boundaries. The map addresses one surface per XZ position.
+
+Blue stores pressure from 0 to 255. Red and green store the XZ push
+already multiplied by pressure, encoded as `128 + 127 * component`.
+The shader caps the vector length at the pressure and ignores alpha.
+At full pressure it suppresses wind, moves the tip sideways by up to
+86% of its height and lowers it by 78%. The lever is positive local Y
+times the smallest model scale and per-copy scale. Normals, roots at Y
+zero and collisions stay fixed.
+
 ## SceneDaylightMaterial {#scenedaylightmaterial}
 
 | Field | Type | Meaning |
@@ -71,6 +95,7 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
+| `bendMap?` | [`SceneBendMap`](#scenebendmap) | Local contact on upright meshes. Requires `castShadow = false` and excludes `grass = true` and `foliage`. |
 | `wind?` | [`SceneWind`](#scenewind) | Shared gusts on regular daylight surfaces. Incompatible with `grass = true` or `foliage`. |
 | `grass?` | `boolean` | weight wind by the mesh vertical UV |
 | `windStrength?` | `number` | Amount of vertex displacement. |
