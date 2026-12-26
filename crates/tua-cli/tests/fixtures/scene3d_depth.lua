@@ -188,6 +188,42 @@ local function verifyDetailMesh()
       assert(copies.reach == 128 and copies:offsetStats().bytes == 200 + 131 * 12)
       world:remove(copies)
       assert(not copies.stream and not pcall(copies.reserveOffsets, copies, 2))
+      -- Cross product of the source triangle points toward +Z. The camera
+      -- and the light are both on the -Z side. Turning a copy flips both.
+      world.sun:setDirection({ x = 0, y = 0, z = 1 })
+      local function face(mode, angle, expected)
+        local part = { mesh = plain, material = { cull = mode } }
+        local m = world:addModel({ parts = { part } }, left)
+        m:reserveOffsets(1, true)
+        m:writeOffsets(1, { { x = 0, y = 0, z = 0, yaw = angle } })
+        g.push("all")
+        g.setMeshCullMode("front")
+        g.setFrontFaceWinding("cw")
+        g.setCanvas(target)
+        g.clear()
+        g.setCanvas()
+        world:draw(view, "solid", nil, target)
+        assert(g.getMeshCullMode() == "front" and g.getFrontFaceWinding() == "cw")
+        g.pop()
+        local pixels = target:newImageData()
+        local shadow = world.sun.map:newImageData()
+        local visible = pixels:getPixel(29, 48) > 0
+        local casts = shadow:getPixel(32, 32) < 1
+        assert(visible == expected and casts == expected,
+          ("%s yaw %.2f visible %s shadow %s"):format(mode, angle, tostring(visible), tostring(casts)))
+        pixels:release()
+        shadow:release()
+        world:remove(m)
+      end
+      face("none", 0, true)
+      face("back", 0, false)
+      face("back", math.pi, true)
+      face("front", 0, true)
+      face("front", math.pi, false)
+      local invalid = { parts = { { mesh = plain, material = { cull = "both" } } } }
+      assert(not pcall(world.addModel, world, invalid, left))
+      local mirrored = { position = left.position, scale = { x = -1, y = 1, z = 1 } }
+      assert(not pcall(world.addModel, world, { parts = { { mesh = plain } } }, mirrored))
       draw(painted)
     end
     world:release()

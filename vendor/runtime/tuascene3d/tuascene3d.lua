@@ -557,6 +557,7 @@
 ---@field ramp? Image painted diffuse gradient
 ---@field bias? number offset along the diffuse ramp
 ---@field foliage? SceneFoliageMaterial camera-facing cutout renderer
+---@field cull? "none"|"back"|"front" Face culling in the color and shadow passes. Defaults to none.
 ---@field grass? boolean weight wind by the mesh vertical UV
 ---@field windStrength? number
 ---@field windSpeed? number

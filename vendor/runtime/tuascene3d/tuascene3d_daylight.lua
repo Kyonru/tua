@@ -191,6 +191,9 @@ function Sun:add(asset, pose, overrides)
     assert(mesh.buffer and mesh.extent, "expected a live Scene3D mesh")
     local material = overrides and overrides[i] or part.material or {}
     assert(not mesh.sway or not (material.foliage or material.grass), "mesh sway needs a regular daylight material")
+    local cull = material.cull
+    assert(cull == nil or cull == "none" or cull == "front" or cull == "back", "invalid material cull mode")
+    assert(not material.foliage or not cull or cull == "none", "camera-facing foliage must be two-sided")
     local foliage
     if material.foliage then
       foliage = {}
@@ -200,7 +203,7 @@ function Sun:add(asset, pose, overrides)
       end
       setmetatable(foliage, getmetatable(material.foliage))
     end
-    model.parts[i] = { mesh = mesh, material = material, foliage = foliage }
+    model.parts[i] = { mesh = mesh, material = material, foliage = foliage, cull = cull or "none" }
   end
   model:setTransform(pose)
   for _, part in ipairs(model.parts) do
@@ -750,6 +753,7 @@ local function prepareGeometry(self, primitiveMesh)
 end
 
 local function drawPart(g, shader, part, shadow)
+  g.setMeshCullMode(part.cull)
   if part.swayControls then
     shader:send("swayEnabled", true)
     shader:send("swayControls", part.swayControls)
@@ -813,6 +817,8 @@ function Sun:prepare(primitiveMesh)
   g.setColor(1, 1, 1, 1)
   g.setDepthMode("less", true)
   g.setBlendMode("replace")
+  g.setFrontFaceWinding("ccw")
+  g.setMeshCullMode("none")
   g.setShader(self.caster)
   self.caster:send("cardMode", 0)
   self.caster:send("masked", false)
@@ -887,6 +893,7 @@ function Sun:draw(camera, target, far)
   end
   g.push("all")
   g.setColor(1, 1, 1, 1)
+  g.setFrontFaceWinding("ccw")
   g.setShader(shader)
   shader:send("eye", xyz(camera.eye))
   shader:send("rightAxis", xyz(camera.right))
