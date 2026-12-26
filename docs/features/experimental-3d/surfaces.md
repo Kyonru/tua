@@ -242,6 +242,28 @@ shadows with `castShadow = false` and keep the cached shadow map as it moves.
 See [the typed example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
 for mesh ownership and cleanup.
 
+### Color a field
+
+Give the ground and the plants the same [`SceneTintMap`](records/rendering.md#scenetintmap)
+to keep a dry patch visible as the camera moves from detailed blades to bare
+terrain. Paint the map with white for unchanged colors and cooler greens
+for shaded areas. Use transparent pixels over paths.
+
+```lua
+local tint: SceneTintMap = {
+  image = love.graphics.newImage("field.png", { linear = true }),
+  x = 0,
+  z = 0,
+  size = 128,
+}
+local soil: SceneDaylightMaterial = { tintMap = tint }
+local blades: SceneDaylightMaterial = { tintMap = tint, castShadow = false }
+```
+
+Pass these materials to the corresponding mesh parts. Adjust `tint.strength`
+between draws to fade both surfaces together. The [wind example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
+also shows how to combine the map with swaying tips and footprints.
+
 ### Press grass down around an actor
 
 Give an upright mesh a [`SceneBendMap`](records/rendering.md#scenebendmap)

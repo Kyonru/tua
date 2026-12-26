@@ -63,6 +63,25 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `outlineWidth?` | `number` | dark face-edge width in world units |
 | `ditherLevels?` | `number` | ordered color levels per channel, integer from 2 to 256 |
 
+## SceneTintMap {#scenetintmap}
+
+[Share a palette across the ground and plants](../surfaces.md#color-a-field).
+The shader samples each vertex at its resting world XZ position, before wind
+and contact. UV is `(position.xz - center) / size + 0.5`. Outside the square
+vertices keep their original color. Triangles interpolate the result, so
+use patches wider than the ground mesh spacing.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `image` | `Image` | Borrowed linear texture. RGB times gain multiplies surface color. Alpha weights the effect without changing opacity. |
+| `x`, `z` | `number` | Center in world units. U increases with X, V with Z. |
+| `size` | `number` | Side length in world units, 0.000001 to 1 billion |
+| `strength?` | `number` | Blend weight from 0 (disabled) to 1 (default), multiplied by alpha |
+| `gain?` | `number` | RGB multiplier from 0 to 8. Default 1. At 2 a half-gray texel preserves the original color. |
+
+Edit the same record between draws. The map affects neither geometry nor
+shadow casting. Remove all users before releasing the image.
+
 ## SceneBendMap {#scenebendmap}
 
 Use [a moving contact window](../surfaces.md#press-grass-down-around-an-actor)
@@ -95,6 +114,7 @@ zero and collisions stay fixed.
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
+| `tintMap?` | [`SceneTintMap`](#scenetintmap) | Color over world XZ on regular daylight meshes. Excludes `grass = true` and `foliage`. |
 | `bendMap?` | [`SceneBendMap`](#scenebendmap) | Local contact on upright meshes. Requires `castShadow = false` and excludes `grass = true` and `foliage`. |
 | `wind?` | [`SceneWind`](#scenewind) | Shared gusts on regular daylight surfaces. Incompatible with `grass = true` or `foliage`. |
 | `grass?` | `boolean` | weight wind by the mesh vertical UV |

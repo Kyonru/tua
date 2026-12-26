@@ -6,7 +6,8 @@ local function plant(
   ground: SceneMeshAsset,
   blades: Mesh,
   extent: ScenePoint,
-  tracks: SceneBendMap?
+  tracks: SceneBendMap?,
+  tint: SceneTintMap?
 )
   local wind: SceneWind = {
     time = 0,
@@ -21,8 +22,11 @@ local function plant(
   local field = Scene3D.adoptMesh(blades, extent, wind)
   local model: SceneModelAsset = {
     parts = {
-      { mesh = ground, material = { wind = wind } },
-      { mesh = field, material = { wind = wind, castShadow = false, bendMap = tracks } },
+      { mesh = ground, material = { wind = wind, tintMap = tint } },
+      {
+        mesh = field,
+        material = { wind = wind, castShadow = false, bendMap = tracks, tintMap = tint },
+      },
     },
   }
   world:addModel(model, { position = { x = 0, y = 0, z = 0 } })
