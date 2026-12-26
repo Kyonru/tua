@@ -22,6 +22,8 @@ hand:setFocus(1)
 local wheel = Layout.arc({ count = 4 })
 wheel:arrange(panel)
 local x, y = wheel:pose(2)
+local tile = Layout.surface(32, 24)
+local visible = tile:intersects(panel)
 local mine = { inspect = function() return true end }
 local Layout = mine
 assert(Layout.inspect())
@@ -35,6 +37,7 @@ return panel:contains(10, 10)
     server.send(completion_request(2, &uri, source, "Layout."));
     let module = completion_labels(server.output(), 2);
     for item in [
+        "surface",
         "inspect",
         "pick",
         "toLocal",
@@ -54,6 +57,11 @@ return panel:contains(10, 10)
         "measureText",
     ] {
         assert!(module.contains(&item), "{module:?}");
+    }
+    server.send(completion_request(40, &uri, source, "tile:"));
+    let surface = completion_labels(server.output(), 40);
+    for name in ["press", "drag", "release", "tilt", "lighting", "intersects"] {
+        assert!(surface.contains(&name), "{surface:?}");
     }
     server.send(completion_request(3, &uri, source, "panel:"));
     let labels = completion_labels(server.output(), 3);

@@ -27,6 +27,41 @@ local px, py = Layout.fromLocal(30, 40, card)
 near(px, 200)
 near(py, 150)
 
+do
+  local plane = { x = 80, y = 90, angle = 0.3, yaw = 0.4, pitch = -0.2, perspective = 180 }
+  local tile = Layout.surface(60, 90, plane)
+  local x, y = Layout.fromLocal(15, -22.5, plane)
+  assert(tile:contains(x, y) and Layout.pick({ tile }, x, y) == 1)
+  local yaw, pitch = tile:tilt(x, y, 0.4, 0.3)
+  near(yaw, 0.2)
+  near(pitch, 0.15)
+  assert(tile:press(x, y))
+  assert(not tile:drag(x + 4, y + 4, 8))
+  assert(tile:drag(1000, 2000, 8) and tile:drag(x, y, 8))
+  tile:release()
+  assert(not tile.dragging and not tile:drag(1000, 2000, 8))
+  assert(not tile:press(-500, 0))
+  local bounds = tile.bounds
+  tile:resize(40, 60)
+  assert(tile.bounds == bounds and bounds.x == -20 and bounds.height == 60)
+  plane.yaw = math.pi / 2
+  assert(not tile:contains(80, 90))
+  local a, b = tile:tilt(80, 90, 0.4, 0.3)
+  assert(a == 0 and b == 0)
+  plane.yaw, plane.pitch, plane.angle = math.pi, 0, 0
+  local diffuse, dx, dy = tile:lighting(-0.75, 0, 4)
+  near(diffuse, 0.8)
+  near(dx, 3)
+  near(dy, 0)
+  local screen = Layout.rect(0, 0, 120, 120)
+  assert(tile:intersects(screen))
+  plane.parent = { x = 65 }
+  assert(not tile:intersects(screen) and tile:intersects(screen, 6))
+  plane.parent.clip = Layout.rect(0, 0, 10, 10)
+  assert(not tile:press(145, 90))
+  assert(not pcall(tile.resize, tile, -1, 5))
+end
+
 -- A positive yaw sends the right edge away, so it draws shorter than the
 -- left. A positive pitch sends the top edge away, so the top is narrower.
 local turned = { yaw = 0.8, perspective = 200 }

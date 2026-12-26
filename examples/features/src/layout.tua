@@ -165,6 +165,17 @@ assert(px and py)
 local face = Layout.rect(-30, -45, 60, 90)
 assert(Layout.pick({ { bounds = face, transform = tilted } }, px, py) == 1)
 
+-- Keep one tilted surface for hit testing, highlights and drag capture.
+local tile = Layout.surface(60, 90, tilted)
+assert(tile:intersects(Layout.rect(0, 0, 320, 240)))
+assert(tile:press(px, py))
+local yaw, pitch = tile:tilt(px, py, 0.35, 0.3)
+assert(yaw > 0 and pitch > 0)
+assert(tile:drag(px + 40, py, 8))
+tile:release()
+local diffuse, dx, dy = tile:lighting(-0.3, -0.6, 10)
+assert(diffuse > 0 and dx == 3 and dy == 6)
+
 -- The final row only has one item. No horizontal wrap at its edge.
 local shelf = Layout.grid({ count = 9, cellWidth = 20, cellHeight = 20 })
 shelf:arrange(Layout.rect(0, 0, 80, 40))

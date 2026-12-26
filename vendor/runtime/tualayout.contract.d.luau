@@ -35,6 +35,19 @@ export type LayoutTransform = {
   clip: LayoutRect?,
   parent: LayoutTransform?,
 }
+export type LayoutSurface = {
+  read bounds: LayoutRect,
+  read transform: LayoutTransform,
+  read dragging: boolean,
+  resize: (self: LayoutSurface, width: number, height: number) -> (),
+  contains: (self: LayoutSurface, x: number, y: number) -> boolean,
+  press: (self: LayoutSurface, x: number, y: number) -> boolean,
+  drag: (self: LayoutSurface, x: number, y: number, threshold: number) -> boolean,
+  release: (self: LayoutSurface) -> (),
+  tilt: (self: LayoutSurface, x: number, y: number, maxYaw: number, maxPitch: number) -> (number, number),
+  lighting: (self: LayoutSurface, lightX: number, lightY: number, elevation: number) -> (number, number, number),
+  intersects: (self: LayoutSurface, viewport: LayoutRect, margin: number?) -> boolean,
+}
 export type LayoutTarget = {
   read bounds: LayoutRect,
   read visible: boolean?,
@@ -205,6 +218,7 @@ export type LayoutFan = LayoutGroup & {
 }
 
 declare Layout: {
+  surface: (width: number, height: number, transform: LayoutTransform?) -> LayoutSurface,
   inspect: (root: LayoutNode, viewport: LayoutRect) -> LayoutInspection,
   fromLocal: (x: number, y: number, transform: Readonly<LayoutTransform>) -> (number?, number?),
   toLocal: (x: number, y: number, transform: Readonly<LayoutTransform>) -> (number?, number?),

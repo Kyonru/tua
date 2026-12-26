@@ -58,7 +58,7 @@ guides cannot silently omit an example.
   See the [Resources guide](../../docs/features/resources.md) and playable `examples/framework/resources`.
 
 - `src/layout.tua` centers a [pause panel](../../docs/features/layout.md), tests its
-  bounds after resizing and inspects an overflowing toolbar. Try the
+  bounds after resizing, captures a drag on a tilted tile and inspects an overflowing toolbar. Try the
   [layout playground](../framework/layout-playground) to see the constraints live.
 - `src/motion.tua` uses [Motion and IK](../../docs/features/motion/index.md)
   to guide a limb and a loose cord. It also shows how a card's flash survives

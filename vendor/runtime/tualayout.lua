@@ -197,6 +197,95 @@ function Layout.fromLocal(x, y, transform)
   return x, y
 end
 
+-- Centered geometry shared by pointer input, projection and drawing. Each
+-- surface owns its bounds and gesture, and borrows the caller's transform.
+local Surface = {}
+Surface.__index = Surface
+
+function Layout.surface(width, height, transform)
+  local self = setmetatable({ transform = transform or {}, dragging = false }, Surface)
+  self:resize(width, height)
+  return self
+end
+
+function Surface:resize(width, height)
+  self.bounds = Layout.rect(-width / 2, -height / 2, width, height, self.bounds)
+end
+
+function Surface:contains(x, y)
+  local lx, ly = Layout.toLocal(x, y, self.transform)
+  return lx ~= nil and self.bounds:contains(lx, ly)
+end
+
+-- Keep capture when the pointer leaves the face. A drag stays a drag
+-- even when the pointer returns to the point where the press began.
+function Surface:press(x, y)
+  self:release()
+  if not self:contains(x, y) then
+    return false
+  end
+  self.pressX, self.pressY = x, y
+  return true
+end
+
+function Surface:drag(x, y, threshold)
+  if self.pressX and not self.dragging then
+    local distance = math.abs(x - self.pressX) + math.abs(y - self.pressY)
+    self.dragging = distance > size(threshold, "drag threshold")
+  end
+  return self.dragging
+end
+
+function Surface:release()
+  self.pressX, self.pressY, self.dragging = nil, nil, false
+end
+
+-- Positive pitch sends the top away. Return targets so the caller can
+-- apply its own springs without changing the last drawn transform.
+function Surface:tilt(x, y, maxYaw, maxPitch)
+  local lx, ly = Layout.toLocal(x, y, self.transform)
+  local box = self.bounds
+  if not lx or box.width == 0 or box.height == 0 then
+    return 0, 0
+  end
+  return math.max(-1, min(1, lx * 2 / box.width)) * maxYaw,
+    math.max(-1, min(1, -ly * 2 / box.height)) * maxPitch
+end
+
+-- Light direction in parent space, with unit height toward the viewer.
+-- Flip the normal on the back face. Elevation controls the cast offset.
+function Surface:lighting(lightX, lightY, elevation)
+  local t = self.transform
+  local _, _, _, _, _, _, nx, ny, nz = axes(t)
+  local c, s = math.cos(t.angle or 0), math.sin(t.angle or 0)
+  local x, y = s * ny - c * nx, -s * nx - c * ny
+  local dot = (x * lightX + y * lightY + nz) * (nz < 0 and -1 or 1)
+  local diffuse = math.max(0, dot / math.sqrt(1 + lightX * lightX + lightY * lightY))
+  return diffuse, -lightX * elevation, -lightY * elevation
+end
+
+-- Conservative projected bounds. A corner behind the viewer needs real
+-- clipping, so let the renderer decide in that case.
+function Surface:intersects(viewport, margin)
+  margin = size(margin or 0, "margin")
+  local b = self.bounds
+  local left, top, right, bottom = huge, huge, -huge, -huge
+  for i = 0, 3 do
+    local x = b.x + (i % 2) * b.width
+    local y = b.y + (i >= 2 and b.height or 0)
+    local px, py = Layout.fromLocal(x, y, self.transform)
+    if not px then
+      return true
+    end
+    left, top = min(left, px), min(top, py)
+    right, bottom = math.max(right, px), math.max(bottom, py)
+  end
+  return right + margin > viewport.x
+    and bottom + margin > viewport.y
+    and left - margin < viewport.x + viewport.width
+    and top - margin < viewport.y + viewport.height
+end
+
 local function available(target, index, eligible)
   local box = target.bounds
   return target.visible ~= false

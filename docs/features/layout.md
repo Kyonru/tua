@@ -572,6 +572,51 @@ checks the raised card first. The [dialogue showcase](dialogue/showcase.md)
 checks the viewport, adds the last drawn scroll offset to y and picks from
 the same rows it drew. It lets a disabled reply explain itself.
 
+## Interactive surfaces
+
+`Layout.surface(width, height, transform?)` returns a `LayoutSurface` with
+local bounds centered at zero. It retains the supplied `LayoutTransform`
+or creates one for you. Update the transform as your springs move and use
+`surface:resize(width, height)` to change the bounds in place. Draw mesh
+vertices through `Layout.fromLocal` using that same transform.
+
+```tua
+local card = Layout.surface(60, 90)
+card.transform.x, card.transform.y = 160, 120
+card.transform.perspective = 270
+if card:press(175, 105) then
+  local yaw, pitch = card:tilt(175, 105, 0.35, 0.3)
+  card.transform.yaw, card.transform.pitch = yaw, pitch
+  assert(card:drag(240, 105, 8))
+  card:release()
+end
+```
+
+- `:contains(x, y)` tests the projected face in root coordinates, including
+  ancestor clips. Test the frontmost item first when surfaces overlap.
+- `:press(x, y)` starts capture only on a hit and clears any previous gesture.
+  `:drag(x, y, threshold)` returns true once the sum of absolute horizontal
+  and vertical travel from the press exceeds the threshold. It stays true
+  outside the face and on returning to the origin. Call `:release()` on
+  release or cancellation. The read-only `dragging` flag then becomes false.
+- `:tilt(x, y, maxYaw, maxPitch)` returns two targets in radians. They
+  reach the respective limits at the edges and clamp beyond them. A
+  clipped point or collapsed face gives zero tilt. The call leaves the
+  transform untouched so you can also feed the results to springs.
+- `:lighting(lightX, lightY, elevation)` returns a two-sided diffuse factor
+  and two shadow offsets. The light points toward the source in parent
+  coordinates with unit height toward the viewer. For example, a light at
+  `(-0.3, -0.6)` and elevation 10 casts the shadow 3 right and 6 down.
+  The caller draws the shading.
+- `:intersects(viewport, margin?)` conservatively tests the projected bounds
+  against a root-space rectangle. A nonnegative margin reserves room for
+  outlines or shadows. Clips are ignored and a corner behind the viewer
+  keeps the surface eligible. Suspend idle effects once a panel has slid
+  away and wake them when it is requested again.
+
+See [visual refresh rate](motion/reference.md#visual-refresh-rate) to
+refresh a visible surface's artwork independently of its motion.
+
 ## Navigate by direction
 
 Use `grid:neighbor` for a regular grid. Here nine items fit into four
