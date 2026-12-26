@@ -20,6 +20,7 @@ use crate::build::run_build;
 use crate::error::CliError;
 use tua_core::path_security::reject_symlink_path;
 
+mod handheld;
 mod zip;
 
 /// Where packages are written, relative to the project root.
@@ -54,6 +55,8 @@ impl PackageTarget {
 pub struct PackageOptions {
     pub target: PackageTarget,
     pub list_targets: bool,
+    pub adb: Option<String>,
+    pub port: Option<String>,
     pub love: Option<PathBuf>,
     pub web_player: Option<PathBuf>,
     pub name: Option<String>,
@@ -67,6 +70,7 @@ pub(crate) fn run_package(
 ) -> Result<String, CliError> {
     let cwd = cwd.as_ref();
     let workspace = ProjectWorkspace::from_loaded(cwd, loaded.clone());
+    let device = handheld::Device::from_options(options)?;
     if options.list_targets {
         let targets = workspace.config().package_pipelines.iter().map(|pipeline| {
             serde_json::json!({
@@ -150,6 +154,10 @@ pub(crate) fn run_package(
         display(cwd, &love_path),
         human_size(archive.len())
     ));
+
+    if let Some(device) = device {
+        lines.push(device.update(&archive)?);
+    }
 
     match (&options.target, target_runtime) {
         (PackageTarget::Windows, Some(runtime)) => {

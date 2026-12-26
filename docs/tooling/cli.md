@@ -302,6 +302,7 @@ tua package --target macos --love /Applications/love.app
 tua package --target web --web-player path/to/love.js
 tua package --target custom:portable-port
 tua package --list-targets
+tua package --adb SERIAL --port moon-run --name Moon-Run
 ```
 
 Builds the project, then writes `dist/<name>.love`. `--target windows` or
@@ -312,6 +313,9 @@ player. Packaging never downloads anything. `--name` sets the game name
 identifier. See [Packaging Games](packaging.md).
 Custom targets come from `[[package_pipelines]]` in `tua.toml`; listing them
 does not build or execute a pipeline.
+
+Use [ADB deployment](packaging.md#knulli) to update an installed KNULLI port
+for the next launch. An identical archive skips the transfer.
 
 ## `actions init`
 

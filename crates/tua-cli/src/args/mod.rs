@@ -41,6 +41,7 @@ Options:
   --deny-warnings   With check, fail when warning diagnostics are present
   --maps <path>     With traceback, source-map directory or .lua.map.json file
   --target <kind>   With package, love (default), windows, macos, web, or custom:<name>
+  --adb <serial> --port <folder>  Update an installed KNULLI .love over ADB
   --list-targets    With package, print configured custom targets as JSON without building
   --love <path>     With package, the LOVE for Windows directory or love.app to fuse with;
                     with dev, replay or check, the LOVE executable to run
@@ -154,7 +155,7 @@ pub fn command_help(command: CommandName) -> &'static str {
         CommandName::Fmt => "tua fmt - format project source files\n\nUsage:\n  tua fmt [--check] [--language luau] [PATH ...]\n  tua fmt [--check] [--language luau] --stdin-filepath PATH\n\nExplicit paths accept Tua and Lua files within the current project.\nA standalone .tua or .luau path uses Luau formatting.\nStdin mode prints only formatted source and never writes files.\n",
         CommandName::Lint => "tua lint - run lint rules\n\nUsage:\n  tua lint [--strict]\n",
         CommandName::Build => "tua build - check and emit Lua output\n\nUsage:\n  tua build [--emit-on-error] [--no-cache] [--build-report]\n\n--no-cache bypasses the persistent successful-build cache.\n--build-report explains cache decisions and reports phase durations on stderr.\n",
-        CommandName::Package => "tua package - build and package a LOVE game\n\nUsage:\n  tua package [--target love|windows|macos|web|custom:<name>] [--love PATH] [--web-player PATH] [--name NAME] [--identifier ID]\n  tua package --list-targets\n",
+        CommandName::Package => "tua package - build and package a LOVE game\n\nUsage:\n  tua package [--target love|windows|macos|web|custom:<name>] [--love PATH] [--web-player PATH] [--name NAME] [--identifier ID]\n  tua package --name NAME --adb SERIAL --port FOLDER\n  tua package --list-targets\n",
         CommandName::Traceback => "tua traceback - remap generated Lua traceback lines\n\nUsage:\n  tua traceback [--maps PATH] [FILE]\n",
         CommandName::Watch => "tua watch - rebuild when source files change\n\nUsage:\n  tua watch\n",
         CommandName::Dev => "tua dev - rebuild and hot reload a LOVE game\n\nUsage:\n  tua dev [--love PATH] [--no-launch]\n",
@@ -288,7 +289,8 @@ where
                 };
                 options.love_executable = Some(PathBuf::from(path));
             }
-            flag @ ("--target" | "--love" | "--web-player" | "--name" | "--identifier")
+            flag @ ("--target" | "--love" | "--web-player" | "--name" | "--identifier"
+            | "--adb" | "--port")
                 if command == CommandName::Package =>
             {
                 index += 1;
@@ -305,6 +307,8 @@ where
                     }
                     "--love" => options.package.love = Some(PathBuf::from(value)),
                     "--web-player" => options.package.web_player = Some(PathBuf::from(value)),
+                    "--adb" => options.package.adb = Some(value.clone()),
+                    "--port" => options.package.port = Some(value.clone()),
                     "--name" => options.package.name = Some(value.clone()),
                     _ => options.package.identifier = Some(value.clone()),
                 }

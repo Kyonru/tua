@@ -271,6 +271,14 @@ fn rejects_unknown_options() {
 
 #[test]
 fn package_accepts_a_target_runtime_name_and_identifier() {
+    let CliAction::Command { options, .. } = parse_args([
+        "package", "--adb", "0123", "--port", "moon-run", "--name", "Moon-Run",
+    ])
+    .unwrap() else {
+        panic!("expected package")
+    };
+    assert_eq!(options.package.adb.as_deref(), Some("0123"));
+    assert_eq!(options.package.port.as_deref(), Some("moon-run"));
     assert_eq!(
         parse_args([
             "package",
@@ -293,6 +301,7 @@ fn package_accepts_a_target_runtime_name_and_identifier() {
                     web_player: None,
                     name: Some("Star Dust".to_owned()),
                     identifier: Some("io.example.stardust".to_owned()),
+                    ..Default::default()
                 }),
                 ..CommandOptions::default()
             },

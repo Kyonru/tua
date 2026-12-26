@@ -43,6 +43,29 @@ Game** task output for the compiler or packaging error. Files are written to
 the selected project's `dist/` directory. The macOS signing and notarization
 requirements below still apply before distribution.
 
+## Update an installed KNULLI port {#knulli}
+
+Install the port's launcher and game once using its normal setup instructions.
+With `adb` on your PATH, run `adb devices` and use the serial of the intended
+handheld. From the game directory, run the following command with that serial.
+
+```bash
+tua package --name Moon-Run --adb SERIAL --port moon-run
+```
+
+This updates `/userdata/roms/ports/moon-run/Moon-Run.love` for the next launch.
+The game keeps running. The launcher, controller mappings and saves stay in
+place. Use a single folder and a package name without the extension. Start
+both with an ASCII letter or digit and use letters, digits, dots, dashes or
+underscores. The command uses the default `love` target.
+
+Tua compares SHA-256 hashes to skip an identical installation. Otherwise
+it streams the archive to a temporary file beside the game, checks both the
+new archive and the previously installed version, then renames the file.
+The device needs `sha256sum`, `mktemp` and room for both copies. A missing
+game, a linked port folder or a failed check stops the update. The local
+`.love` remains in `dist/`.
+
 ## What Goes In
 
 The archive holds the build output directory: generated Lua, copied assets,
