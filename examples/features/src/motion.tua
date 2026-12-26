@@ -29,6 +29,9 @@ local play = Motion.sequence({
 })
 play:update(0.5)
 assert(play:entered("flash") and play.phase == "shrink" and play.progress == 0.5)
+local paint = Motion.cadence(12)
+assert(paint:due(0) and not paint:due(1 / 60))
+assert(not paint:due(0.02, false) and paint:due(0.03, true))
 
 local group = Motion.group()
 local icon = { scaleX = 1, scaleY = 1 }

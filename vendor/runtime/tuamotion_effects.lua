@@ -91,6 +91,41 @@ function Sequence:isFinished()
   return self.index > #self.ends
 end
 
+-- Sample expensive visual work independently of the animation clock.
+-- Keep the original beat through uneven frame times, dropping missed draws.
+local Cadence = {}
+Cadence.__index = Cadence
+
+function Effects.cadence(fps)
+  local period = fps == nil and 0 or check(1 / positive(fps))
+  return setmetatable({ period = period }, Cadence)
+end
+
+function Cadence:reset()
+  self.origin, self.last, self.tick = nil, nil, nil
+end
+
+function Cadence:due(now, visible)
+  check(now)
+  if visible == false then
+    self:reset()
+    return false
+  end
+  if self.period == 0 then
+    return true
+  end
+  if not self.origin or now < self.last then
+    self.origin, self.tick = now, -1
+  end
+  self.last = now
+  local tick = math.floor((now - self.origin) / self.period + 1e-9)
+  if tick <= self.tick then
+    return false
+  end
+  self.tick = tick
+  return true
+end
+
 -- Consume only the frozen part of a frame. A second impact can extend
 -- the pause without adding the durations of simultaneous contacts.
 local HitStop = {}

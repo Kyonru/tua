@@ -79,6 +79,7 @@ shake:stop()
         "Motion.hitStop().remaining = 1",
         "Motion.sequence({{name = 'in', duration = false}})",
         "Motion.sequence({{name = 'in', duration = 1}}).phase = 'out'",
+        "Motion.cadence(12):due(0, 1)",
         "Spring.new(0)",
         "Verlet.new()",
     ] {
@@ -92,6 +93,10 @@ shake:stop()
         ("return IK.chain({ lengths = { 10 } })", &["tuaik"][..]),
         (
             "return Motion.sequence({{name = 'fly', duration = 1}})",
+            &["tuamotion", "tuamotion_effects"][..],
+        ),
+        (
+            "return Motion.cadence(12):due(0)",
             &["tuamotion", "tuamotion_effects"][..],
         ),
         (

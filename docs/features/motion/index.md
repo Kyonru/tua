@@ -13,6 +13,7 @@ use ship with your game.
 | A floating coin, camera shake, recoil or squash on landing | [Named effects](effects.md) |
 | A camera that follows a moving target with momentum | [Springs](springs.md) |
 | A card that flies, flashes and shrinks into a badge | [Named phases](reference.md#named-phases) |
+| A slow animation inside a smoothly moving panel | [Visual refresh rate](reference.md#visual-refresh-rate) |
 | A custom sequence of timed property changes | [Tween](../tweening.md) |
 | An elbow or knee that bends to put a hand or foot on a target | [Two-bone IK](ik.md#reach-with-an-arm) |
 | A tentacle or hose with a fixed base and a target at the other end | [Chain IK](ik.md#reach-with-a-chain) |

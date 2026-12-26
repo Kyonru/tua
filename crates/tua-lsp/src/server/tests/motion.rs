@@ -24,6 +24,8 @@ freeze:trigger(0.04)
 local remaining = freeze.remaining
 local play = Motion.sequence({{name = "play", duration = 0.25}})
 play:update(0.1)
+local paint = Motion.cadence(12)
+local ready = paint:due(0)
 follow:setTarget(x, false)
 "#;
     project.write(
@@ -56,6 +58,7 @@ follow:setTarget(x, false)
                 "group",
                 "hitStop",
                 "sequence",
+                "cadence",
                 "shake",
                 "bob",
                 "damp",
@@ -82,6 +85,7 @@ follow:setTarget(x, false)
             "play:",
             &["entered", "isFinished", "reset", "update"][..],
         ),
+        (15, "paint:", &["due", "reset"][..]),
         (3, "arm:", &["solve", "joint", "tip"][..]),
         (4, "chain:", &["solve", "joint", "tip"][..]),
         (

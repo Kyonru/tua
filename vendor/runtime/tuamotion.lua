@@ -63,6 +63,10 @@ function Motion.sequence(steps, delay)
   return require("tuamotion_effects").sequence(steps, delay)
 end
 
+function Motion.cadence(fps)
+  return require("tuamotion_effects").cadence(fps)
+end
+
 function Motion.update(dt)
   require("tuamotion_effects").default:update(dt)
 end

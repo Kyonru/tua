@@ -153,8 +153,13 @@ export type MotionSequence = {
   isFinished: (self: MotionSequence) -> boolean,
   reset: (self: MotionSequence, delay: number?) -> (),
 }
+export type MotionCadence = {
+  due: (self: MotionCadence, now: number, visible: boolean?) -> boolean,
+  reset: (self: MotionCadence) -> (),
+}
 declare Motion: {
   sequence: (steps: Readonly<{ MotionPhase }>, delay: number?) -> MotionSequence,
+  cadence: (fps: number?) -> MotionCadence,
   hitStop: () -> HitStop,
   spring: (position: number, options: SpringOptions?) -> ScalarSpring,
   spring2: (x: number, y: number, options: SpringOptions?) -> VectorSpring2,

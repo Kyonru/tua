@@ -48,6 +48,7 @@ do
   assert(not pcall(b.reset, b, -0.1))
   assert(not pcall(b.update, b, math.huge))
 
+  local paint = Motion.cadence(12)
   for _, fps in ipairs({ 30, 60, 120, 144 }) do
     local timed = Motion.sequence({
       { name = "draw", duration = 0.1 },
@@ -64,7 +65,22 @@ do
     assert(not timed:isFinished())
     timed:update(1 / fps)
     assert(timed:isFinished() and timed.elapsed == 1)
+    paint:reset()
+    local count = 0
+    for frame = 0, fps * 5 - 1 do
+      if paint:due(frame / fps) then
+        count = count + 1
+      end
+    end
+    assert(count == 60)
   end
+  assert(paint:due(20) and not paint:due(20))
+  assert(not paint:due(20, false) and paint:due(20.01))
+  assert(paint:due(0) and not paint:due(0.01))
+  local uncapped = Motion.cadence()
+  assert(uncapped:due(0) and uncapped:due(0) and not uncapped:due(0, false))
+  assert(not pcall(Motion.cadence, 0))
+  assert(not pcall(paint.due, paint, 0 / 0))
 end
 
 local impact = Motion.hitStop()

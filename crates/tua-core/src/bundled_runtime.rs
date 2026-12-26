@@ -829,7 +829,7 @@ fn collect_motion_modules(source: &str, required: &mut BTreeSet<&'static str>) {
             Some(
                 "bob" | "sway" | "orbit" | "oscillate" | "bounce" | "shake" | "punch" | "recoil"
                 | "squash" | "decay" | "damp" | "group" | "update" | "clear" | "hitStop"
-                | "sequence",
+                | "sequence" | "cadence",
             ) => {
                 required.insert("tuamotion_effects");
             }

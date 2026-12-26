@@ -51,6 +51,30 @@ Skip updates to pause a sequence. The sequence and any [springs](springs.md)
 you drive with it have independent clocks. Stopping the sequence leaves the
 springs' existing velocities intact.
 
+## Visual refresh rate
+
+`Motion.cadence(fps?)` returns a `MotionCadence` for one visual layer.
+Pass a positive finite frequency, or omit it to allow every visible draw.
+
+```tua
+local paint = Motion.cadence(12)
+assert(paint:due(0))
+assert(not paint:due(1 / 60))
+assert(paint:due(2))
+assert(not paint:due(2, false))
+assert(paint:due(2.01, true))
+```
+
+Call `:due(now, visible?)` with **absolute seconds**. It returns true on
+the first visible sample and when a new interval begins. Missed intervals
+produce a single refresh. Passing `false` for visibility suppresses the
+refresh and makes the next visible sample immediate. A clock rewind or
+`:reset()` also restarts the schedule. Reset after losing a cached canvas.
+
+A handheld can repaint an illustration at 12 Hz while its
+mesh, glints and input continue at display rate. Keep gameplay and
+one-time events on their own clocks.
+
 ## Hit stop
 
 `Motion.hitStop()` returns an independent `HitStop`. Pass finite,
