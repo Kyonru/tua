@@ -9,6 +9,7 @@ local white = { 1, 1, 1 }
 local noRim = { 0, 0, 0, 0 }
 local noWind = { 0, 0, 0, 0 }
 local noSpec = { 0, 0, 0 }
+local redChannel = { 1, 0, 0 }
 local noTiling = { 1, 0, 0 }
 local noPaintArea = { 0, 0, 1, 1 }
 local noMaterial = { 0, 0, 0, 0 }
@@ -98,6 +99,12 @@ end
 local function checkClouds(layer)
   assert(type(layer) == "table" and layer.image and layer.image.typeOf
     and layer.image:typeOf("Image"), "cloud shadows need an Image")
+  local weights = layer.densityWeights
+  if weights ~= nil then
+    assert(type(weights) == "table" and #weights == 3
+      and scalar(weights[1]) and scalar(weights[2]) and scalar(weights[3]),
+      "cloud densityWeights need three finite numbers")
+  end
   assert(scalar(layer.size) and layer.size >= 1e-6 and layer.size <= 1e9
     and scalar(layer.height), "cloud shadows need a positive size and finite height")
   assert((layer.x == nil or scalar(layer.x)) and (layer.z == nil or scalar(layer.z)),
@@ -124,6 +131,7 @@ local function bindClouds(self, shader)
   shader:send("cloudTexture", layer.image)
   shader:send("cloudArea", area)
   shader:send("cloudEdge", edge)
+  shader:send("cloudWeights", layer.densityWeights or redChannel)
 end
 
 function Sun:setColor(color, intensity)
@@ -699,6 +707,7 @@ float geometryLight(highp vec3 pointWS, highp vec3 normal) {
 extern Image cloudTexture;
 extern highp vec4 cloudArea;
 extern vec2 cloudEdge;
+extern vec3 cloudWeights;
 #endif
 float sunlight(highp vec3 pointWS, highp vec3 normal) {
     float light = geometryLight(pointWS, normal);
@@ -706,7 +715,8 @@ float sunlight(highp vec3 pointWS, highp vec3 normal) {
     // Intersect the light ray with the moving plane above the world.
     if (sun.y > .001 && pointWS.y < cloudArea.z && cloudEdge.x > 0.) {
         highp vec2 hit = pointWS.xz + sun.xz * ((cloudArea.z - pointWS.y) / sun.y);
-        float density = Texel(cloudTexture, (hit - cloudArea.xy) * cloudArea.w).r;
+        vec3 fields = Texel(cloudTexture, (hit - cloudArea.xy) * cloudArea.w).rgb;
+        float density = dot(fields, cloudWeights);
         light *= 1. - cloudEdge.x * smoothstep(.5 - cloudEdge.y, .5 + cloudEdge.y, density);
     }
 #endif

@@ -688,7 +688,8 @@
 ---@field filter? "soft"|"hard" Blend four depth comparisons, or use one for hard texel edges. Defaults to soft.
 
 ---@class SceneCloudShadows
----@field image Image Repeating density texture. Higher red values block more light.
+---@field image Image Repeating density texture. Higher density blocks more light.
+---@field densityWeights? number[] Three live RGB coefficients. Defaults to the red channel {1, 0, 0}.
 ---@field size number World units per tile.
 ---@field height number World Y of the cloud layer.
 ---@field x? number Tile origin along X, defaults to 0.

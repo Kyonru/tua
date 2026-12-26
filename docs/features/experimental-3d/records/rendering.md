@@ -56,7 +56,8 @@ surfaces below it. Local point lights keep their color and intensity.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `image` | `Image` | Tiling density map with repeat wrapping. Red values above 0.5 give more shade. |
+| `image` | `Image` | Tiling density map with repeat wrapping. Density above 0.5 gives more shade. |
+| `densityWeights?` | `{ number }` | Three finite RGB coefficients. Defaults to `{ 1, 0, 0 }` for the red channel. |
 | `size` | `number` | World units per tile along X and Z, from 0.000001 to 1 billion. |
 | `height` | `number` | World Y of the horizontal layer. |
 | `x?`, `z?` | `number` | Tile origin in world units. Both default to 0. |
@@ -75,6 +76,12 @@ local function updateClouds(dt: number)
   layer.x = ((layer.x or 0) + 2.5 * dt) % layer.size
 end
 ```
+
+For evolving shadows, pack different density patterns into red, green
+and blue. The shader multiplies the sampled channels by `densityWeights`
+and adds the results before applying softness and strength. For example,
+`{ 0.75, 0.25, 0 }` blends the first two patterns. The weights can change
+between draws without replacing the image.
 
 Clouds use a texture lookup in the receiving shader. They work with the
 geometry shadow map disabled. Moving the layer alone never redraws that

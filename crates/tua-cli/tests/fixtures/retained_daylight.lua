@@ -195,6 +195,13 @@ world:draw(view)
 clouds.x, clouds.z = -2, 4
 clouds.strength, clouds.softness = 0, 1
 world:draw(view)
+clouds.densityWeights = { 0.75, -0.25, 0.5 }
+world:draw(view)
+clouds.densityWeights[1] = 0/0
+assert(not pcall(world.draw, world, view))
+clouds.densityWeights = { 1, 0 }
+assert(not pcall(world.sun.setCloudShadows, world.sun, clouds))
+clouds.densityWeights = nil
 clouds.softness = -0.1
 assert(not pcall(world.draw, world, view))
 clouds.softness = 0
