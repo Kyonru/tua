@@ -108,9 +108,9 @@ their anchor. The shader adds the anchor's interpolated height after
 applying the model pose, in both color and shadow passes.
 
 ```text
-A (0,0) ───── B (1,0)    X increases to the right
+A (0,0) ───── B (1,0)     +X →
   │        ╱  │
-  │     ╱     │          Z increases downwards
+  │     ╱     │           +Z ↓
   │  ╱        │
 C (0,1) ───── D (1,1)
 ```
@@ -121,7 +121,11 @@ origin at A, the instance's model pose is the identity and its original
 vertices start at ground level. All parts need `VertexRoot`.
 
 ```tua
-local function anchor(world: SceneWorld, field: SceneHeightfield, patch: SceneModelInstance)
+local function anchor(
+  world: SceneWorld,
+  field: SceneHeightfield,
+  patch: SceneModelInstance
+)
   if not world:supportsTerrainOffsets() then
     return false
   end
@@ -129,7 +133,12 @@ local function anchor(world: SceneWorld, field: SceneHeightfield, patch: SceneMo
   local a, b, c, d = field:corners(0, 0)
   patch:reserveTerrainOffsets(1)
   patch:writeOffsets(1, {
-    { x = grid.originX, y = 0, z = grid.originZ, heights = { a, b, c, d } },
+    {
+      x = grid.originX,
+      y = 0,
+      z = grid.originZ,
+      heights = { a, b, c, d },
+    },
   })
   return true
 end
