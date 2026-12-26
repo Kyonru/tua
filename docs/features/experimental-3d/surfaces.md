@@ -38,14 +38,79 @@ For many copies of a regular mesh, use `car:setOffsets({{x = 0, y = 0, z = 0}, {
 The GPU draws both cars in one draw per mesh part per pass. Each offset
 adds a world-space translation **after** the model pose. Include zero
 to keep a copy at the original position. Call `car:setOffsets({})` to
-restore a single car. Remove the placement to hide all copies.
+restore a single car. Use `car:setOffsetCount(0)` to hide an active stream.
 
 Submit a dense array when the set changes. The instance copies the values,
 reuses its GPU buffer when possible, and releases it on removal. Copies
-share scale and orientation. Sway uses each copy's world origin. The camera
+share scale and orientation by default. Sway uses each copy's world origin. The camera
 culls the group together, so keep each group near its own origin.
 This requires LÖVE instancing support. Ground, grass and camera-facing
 foliage materials use their own draw paths.
+
+### Edit a few copies
+
+For a changing group, reserve space once and write consecutive entries
+starting at **1**. The first reservation hides the original placement.
+This example adds two rocks, then moves just the second one.
+
+```lua
+local rocks = world:addModel(rockAsset, { position = { x = 0, y = 0, z = 0 } })
+rocks:reserveOffsets(64, true)
+rocks:writeOffsets(1, {
+  { x = -2, y = 0, z = 4 },
+  { x = 1, y = 0, z = 4, yaw = 0.7, scale = 0.8 },
+})
+
+rocks:writeOffsets(2, {
+  { x = 2, y = 0, z = 4, yaw = 0.7, scale = 0.8, tint = { 0.8, 0.9, 1 } },
+})
+```
+
+Each entry replaces a whole copy. A range can overwrite initialized
+entries or append directly after them. Writing past capacity or leaving
+a hole raises an error before changing the buffer. Repeating an unchanged
+range skips the write. Grow capacity by calling `reserveOffsets` again.
+Growth copies initialized entries, including hidden ones.
+
+| Operation | Result |
+| --- | --- |
+| `rocks:setOffsetCount(1)` | Keep the first rock visible. The second remains in storage. |
+| `rocks:setOffsetCount(0)` | Hide every copy and its shadow. |
+| `rocks:setOffsetCount(2)` | Restore both without uploading them again. |
+| `rocks:setOffsets({})` | Release the stream and draw one original placement. |
+
+For translations only, omit the second reservation argument. Each entry
+uses 12 bytes of vertex attributes. Pass `true` on the first reservation
+to use 40-byte entries with the following optional attributes.
+Clear the stream before switching formats.
+
+| Attribute | Default | Effect |
+| --- | --- | --- |
+| `yaw` | 0 | Rotate around world Y in radians after applying the model pose, before adding the world offset. |
+| `scale` | 1 | Apply a positive uniform multiplier about the model pivot. |
+| `tint` | White | Multiply the lit color by an RGB triple in [0, 1]. |
+| `seed` | 0 | Offset the phase of [mesh sway](reference.md#scenemeshsway). Identical seeds keep the same variation when copies move between slots. |
+
+A write makes entries through its last index visible. Shrink the active
+prefix again if needed. Use `rocks:offsetStats()` to inspect active count,
+capacity, allocations, writes and logical bytes submitted to LÖVE. The
+driver can transfer a different amount. For widespread changes, compare
+a single `setOffsets` call with many small writes on the target device.
+Keep spatial groups compact so the camera can reject a whole group.
+
+### Choose which faces to draw
+
+Daylight model parts default to `cull = "none"`. For a closed, consistently
+wound rock, try `{ mesh = rockMesh, material = { cull = "back" } }`.
+Use `"front"` to see the inside of a shell. Winding follows the triangle
+vertices, independent of the lighting normals. The color and shadow passes
+each test the selected face from their own viewpoint.
+
+Inspect all sides and the shadow before opting in. Keep blades, planes
+and leaf cards two-sided. Camera-facing foliage requires `"none"`.
+Negative model and copy scales are rejected. Reverse vertex order when
+mirroring source geometry. Culling skips rasterization of rejected faces.
+It leaves vertex storage and the submitted triangle count unchanged.
 
 <a id="emit-particles-at-a-contact"></a>
 <a id="vary-particles-within-one-layer"></a>

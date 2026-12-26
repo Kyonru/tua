@@ -7,6 +7,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Edit ranges of Scene3D instances](docs/features/experimental-3d/surfaces.md#edit-a-few-copies),
+  vary their poses, tint and sway phase, and [choose face culling](docs/features/experimental-3d/surfaces.md#choose-which-faces-to-draw)
+  per daylight material.
 - Draw translated [daylight model copies](docs/features/experimental-3d/surfaces.md#repeat-a-daylight-model) with GPU instancing.
 - Blend [a shared detail texture](docs/features/experimental-3d/surfaces.md#share-a-detail-texture)
   over packed Scene3D meshes with independent UVs and strengths.
