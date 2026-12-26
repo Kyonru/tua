@@ -151,11 +151,17 @@ function Instances:writeOffsets(first, offsets)
   available(self)
   assert(self.stream and type(offsets) == "table", "reserve offsets before writing a range")
   assert(index(first) and first > 0 and first <= #self.rows + 1, "offset range would leave a hole")
-  local last = first + #offsets - 1
+  local count = #offsets
+  local last = first + count - 1
   assert(last <= self.capacity, "offset range exceeds capacity")
-  if #offsets == 0 then return end
+  -- Lua can stop at any hole when measuring a sparse table. Reject keys
+  -- beyond that border before committing even the first row.
+  for key in next, offsets do
+    assert(index(key) and key > 0 and key <= count, "expected a dense offset range")
+  end
+  if count == 0 then return end
   local rows, changed = {}, false
-  for i = 1, #offsets do
+  for i = 1, count do
     rows[i] = pack(offsets[i], self.varied, true)
     if different(self.rows[first + i - 1], rows[i]) then changed = true end
   end
