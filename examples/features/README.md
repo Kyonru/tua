@@ -60,6 +60,8 @@ guides cannot silently omit an example.
 - `src/layout.tua` centers a [pause panel](../../docs/features/layout.md), tests its
   bounds after resizing, captures a drag on a tilted tile and inspects an overflowing toolbar. Try the
   [layout playground](../framework/layout-playground) to see the constraints live.
+- `src/surfaces.tua` draws a tilted label with a [shared mesh and cached canvases](../../docs/features/layout.md#draw-a-tilted-panel).
+  After `tua build`, run `love build --surface` and hover over the label.
 - `src/motion.tua` uses [Motion and IK](../../docs/features/motion/index.md)
   to guide a limb and a loose cord. It also shows how a card's flash survives
   a skipped frame. Try the [Soundings workshop](../framework/motion).

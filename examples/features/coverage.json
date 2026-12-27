@@ -11,7 +11,7 @@
   "features/fixed-step.md": ["src/fixed_step.tua"],
   "features/profiler.md": ["src/profiler.tua"],
   "features/hex-grids.md": ["src/hex.tua"],
-  "features/layout.md": ["src/layout.tua"],
+  "features/layout.md": ["src/layout.tua", "src/surfaces.tua"],
   "features/square-grids.md": ["src/grid.tua"],
   "features/timers.md": ["src/timers.tua"],
   "features/motion/index.md": ["src/motion.tua"],

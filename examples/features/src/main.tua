@@ -1,6 +1,17 @@
 -- Run only the animated shader example with love build --wave.
 local waveDemo = false
 for _, option in ipairs(arg or {}) do
+  if option == "--surface" then
+    local label = require("surfaces")
+    love.draw = function()
+      label.draw(love.mouse.getPosition())
+    end
+    love.quit = function()
+      label.release()
+      return false
+    end
+    return { shaders = require("shaders"), surfaces = label }
+  end
   if option == "--astronaut" then
     local astronaut = require("shaders")
     love.load = astronaut.load_astronaut
@@ -112,6 +123,7 @@ local HexExample = require("hex")
 local GridExample = require("grid")
 local PriorityQueueExample = require("priority_queue")
 local LayoutExample = require("layout")
+local SurfaceExample = require("surfaces")
 local MotionExample = require("motion")
 local CollisionExample = require("collision")
 local ResourceExample = require("resources")
@@ -148,6 +160,7 @@ return {
   grid = GridExample,
   priorityQueue = PriorityQueueExample,
   layout = LayoutExample,
+  surfaces = SurfaceExample,
   motion = MotionExample,
   collision = CollisionExample,
   resources = ResourceExample,

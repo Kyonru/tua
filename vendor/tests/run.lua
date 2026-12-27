@@ -21,6 +21,7 @@ for _, name in ipairs({
   "layout_pose_test",
   "layout_input_test",
   "layout_tilt_test",
+  "surface2d_test",
   "layout_inspect_test",
   "motion_test",
   "profiler_test",

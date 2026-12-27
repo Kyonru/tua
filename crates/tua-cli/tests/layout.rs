@@ -6,6 +6,47 @@ use std::process::Command;
 const EXAMPLE: &str = include_str!("../../../examples/features/src/layout.tua");
 
 #[test]
+fn surface_renderer_is_typed_and_only_bundled_on_demand() {
+    let project = support::TempDir::new("surface2d");
+    fs::create_dir(project.path().join("src")).unwrap();
+    let config = project.path().join("tua.toml");
+    let build = project.path().join("build");
+    let run = |target: &str, source: &str| {
+        fs::write(
+            &config,
+            format!("language = 'luau'\nsource = 'src'\nout = 'build'\ntarget = '{target}'\n"),
+        )
+        .unwrap();
+        fs::write(project.path().join("src/main.tua"), source).unwrap();
+        support::tua()
+            .arg("build")
+            .current_dir(project.path())
+            .output()
+            .unwrap()
+    };
+    let example = include_str!("../../../examples/features/src/surfaces.tua");
+    for prefix in ["", "local Surface2D = require(\"tuasurface2d\")\n"] {
+        let result = run("love11-luajit", &format!("{prefix}{example}"));
+        assert!(result.status.success(), "{result:?}");
+        let emitted = fs::read_to_string(build.join("main.lua")).unwrap();
+        assert_eq!(emitted.matches("require(\"tuasurface2d\")").count(), 1);
+        assert!(build.join("tuasurface2d.lua").is_file());
+        assert!(build.join("tualayout.lua").is_file());
+    }
+    let result = run("love11-luajit", "return Surface2D.grid(2, 3)");
+    assert!(result.status.success(), "{result:?}");
+    assert!(!build.join("tualayout.lua").exists());
+    for source in [
+        "return Surface2D.grid(false, 3)",
+        "return Surface2D.cache(4, function(key: string) return key end)",
+        "return Surface2D.grid(2, 3):draw(1, 2, 3)",
+    ] {
+        assert!(!run("love11-luajit", source).status.success(), "{source}");
+    }
+    assert!(!run("lua51", "return Surface2D.grid(2, 3)").status.success());
+}
+
+#[test]
 fn layout_is_typed_optional_and_runs_on_emitted_lua() {
     let project = support::TempDir::new("layout");
     fs::create_dir(project.path().join("src")).unwrap();
@@ -35,6 +76,7 @@ fn layout_is_typed_optional_and_runs_on_emitted_lua() {
             "{emitted}"
         );
         assert!(runtime.exists());
+        assert!(!build.join("tuasurface2d.lua").exists());
         assert!(!build.join("tuamotion.lua").exists());
         if let Some(lua) = support::lua_executable() {
             let result = Command::new(lua)

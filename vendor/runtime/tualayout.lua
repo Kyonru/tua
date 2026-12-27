@@ -212,6 +212,45 @@ function Surface:resize(width, height)
   self.bounds = Layout.rect(-width / 2, -height / 2, width, height, self.bounds)
 end
 
+-- Map normalized texture coordinates to root pixels. Keep the perspective
+-- divisor in the third row until the final divide, including across parents.
+-- The three rows belong to this surface and are reused on the next call.
+function Surface:projection(grow)
+  grow = size(grow or 0, "grow")
+  local t = self.transform
+  if t.parent then
+    checkParents(t)
+  end
+  local rows = self.rows or { {}, {}, {} }
+  self.rows = rows
+  local x, y, w = rows[1], rows[2], rows[3]
+  local bounds = self.bounds
+  x[1], x[2], x[3] = bounds.width + 2 * grow, 0, bounds.x - grow
+  y[1], y[2], y[3] = 0, bounds.height + 2 * grow, bounds.y - grow
+  w[1], w[2], w[3] = 0, 0, 1
+  while t do
+    local ux, uy, uz, vx, vy, vz = axes(t)
+    local sx = t.scaleX or 1
+    local sy = t.scaleY or sx
+    local c, s = math.cos(t.angle or 0), math.sin(t.angle or 0)
+    local depth = tilted(t) and t.perspective and 1 / t.perspective or 0
+    for i = 1, 3 do
+      local a = (x[i] - (t.pivotX or 0) * w[i]) * sx
+      local b = (y[i] - (t.pivotY or 0) * w[i]) * sy
+      local px, py = a * ux + b * vx, a * uy + b * vy
+      w[i] = w[i] + (a * uz + b * vz) * depth
+      x[i] = px * c - py * s + (t.x or 0) * w[i]
+      y[i] = px * s + py * c + (t.y or 0) * w[i]
+    end
+    -- An affine divisor reaches its minimum at a corner of the unit square.
+    if w[3] + min(0, w[1]) + min(0, w[2]) <= 0 then
+      return nil
+    end
+    t = t.parent
+  end
+  return rows
+end
+
 function Surface:contains(x, y)
   local lx, ly = Layout.toLocal(x, y, self.transform)
   return lx ~= nil and self.bounds:contains(lx, ly)

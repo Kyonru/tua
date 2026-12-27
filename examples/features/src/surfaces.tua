@@ -1,0 +1,39 @@
+-- Feature: draw a tilted label and pick it with the same transform.
+local g = love.graphics
+local panel = Layout.surface(160, 60, { x = 240, y = 160, yaw = 0.4, perspective = 320 })
+local grid = Surface2D.grid(4, 2)
+local shader = g.newShader(
+  [[
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+  return Texel(tex, uv) * color;
+}
+]],
+  Surface2D.vertexShader
+)
+
+local labels = Surface2D.cache(4, function(text: string): Canvas
+  local canvas = g.newCanvas(160, 60)
+  g.push("all")
+  g.setCanvas(canvas)
+  g.origin()
+  g.setShader()
+  g.setScissor()
+  g.clear(0.1, 0.2, 0.4, 1)
+  g.setColor(1, 1, 1, 1)
+  g.print(text, 16, 20)
+  g.pop()
+  return canvas
+end)
+
+local function draw(x: number, y: number)
+  local label = if panel:contains(x, y) then "Ready!" else "Hover here"
+  grid:draw(panel, labels:get(label), shader)
+end
+
+local function release()
+  labels:clear()
+  grid:release()
+  shader:release()
+end
+
+return { draw = draw, release = release }

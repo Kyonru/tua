@@ -20,6 +20,7 @@ runtime modules when used.
 | Track a player or control a view | [Camera](camera.md) |
 | Design and preview GLSL effects | [Shader Graph](shader-graph/index.md) |
 | Arrange panels, HUDs and overlays | [Layout](layout.md) |
+| Draw tilted panels and reuse canvases in LÖVE | [Surface2D](layout.md#draw-a-tilted-panel) |
 | Draw at a fixed logical resolution | [Virtual resolution and layers](shove.md) |
 | Place and render objects in world space | [Experimental 3D](experimental-3d/index.md) |
 | Import painted terrain and authored levels | [Level authoring](levels/index.md) |

@@ -1624,6 +1624,11 @@ pub fn qualified_game_runtime_modules(config: &crate::ProjectConfig) -> Vec<Luau
             true,
         ));
         modules.push(game_runtime_interface(
+            crate::builtin_module::SURFACE_2D.runtime,
+            &[crate::builtin_module::SURFACE_2D.name],
+            true,
+        ));
+        modules.push(game_runtime_interface(
             crate::builtin_module::ASSETS.runtime,
             &[crate::builtin_module::ASSETS.name],
             true,
@@ -1690,6 +1695,13 @@ pub fn qualified_game_runtime(config: &crate::ProjectConfig, global: &str) -> Op
                 .is_some() =>
         {
             Some(crate::builtin_module::PHYSICS.runtime)
+        }
+        "Surface2D"
+            if crate::ProjectTarget::parse(&config.target)
+                .love_version
+                .is_some() =>
+        {
+            Some(crate::builtin_module::SURFACE_2D.runtime)
         }
         "Assets"
             if crate::ProjectTarget::parse(&config.target)
@@ -1780,6 +1792,10 @@ fn append_qualified_game_definitions(
         source.push_str(PHYSICS_DEFINITION);
         source.push('\n');
         source.push_str(ASSETS_DEFINITION);
+        source.push('\n');
+        source.push_str(include_str!(
+            "../../../../vendor/runtime/tuasurface2d.contract.d.luau"
+        ));
         source.push('\n');
         source.push_str(super::luau_project::resources::DEFAULT_DECLARATION);
         source.push('\n');

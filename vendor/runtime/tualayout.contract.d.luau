@@ -40,6 +40,7 @@ export type LayoutSurface = {
   read transform: LayoutTransform,
   read dragging: boolean,
   resize: (self: LayoutSurface, width: number, height: number) -> (),
+  projection: (self: LayoutSurface, grow: number?) -> {{number}}?,
   contains: (self: LayoutSurface, x: number, y: number) -> boolean,
   press: (self: LayoutSurface, x: number, y: number) -> boolean,
   drag: (self: LayoutSurface, x: number, y: number, threshold: number) -> boolean,

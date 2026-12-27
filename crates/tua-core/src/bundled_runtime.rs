@@ -277,6 +277,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         explicit_import: true,
     },
     BundledRuntime {
+        module: "tuasurface2d",
+        file_name: "tuasurface2d.lua",
+        source: || include_str!("../../../vendor/runtime/tuasurface2d.lua"),
+        dependencies: &[],
+        explicit_import: true,
+    },
+    BundledRuntime {
         module: "tuaassets",
         file_name: "tuaassets.lua",
         source: || include_str!("../../../vendor/runtime/tuaassets.lua"),

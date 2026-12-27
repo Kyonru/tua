@@ -617,6 +617,63 @@ end
 See [visual refresh rate](motion/reference.md#visual-refresh-rate) to
 refresh a visible surface's artwork independently of its motion.
 
+## Draw a tilted panel
+
+Use `Surface2D` to draw a tilted panel, card or label in LÖVE. The grid can
+draw every panel in a hand, including its shadow and outline. The vertices
+stay fixed and the vertex shader projects them using the same transform as
+`:contains`. The game still chooses the texture, pixel shader and draw order.
+
+From `examples/features`, run `tua build` and `love build --surface`. Move the
+pointer over the tilted label to change its text. The
+[example](https://github.com/Kyonru/tua/blob/main/examples/features/src/surfaces.tua) paints each label on
+first use. Its drawing code follows this pattern.
+
+```tua
+local panel = Layout.surface(160, 60, { x = 240, y = 160, yaw = 0.4, perspective = 320 })
+local grid = Surface2D.grid(4, 2)
+local shader = love.graphics.newShader([[
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+  return Texel(tex, uv) * color;
+}
+]], Surface2D.vertexShader)
+
+local function draw(texture: Canvas)
+  grid:draw(panel, texture, shader)
+end
+```
+
+Choose positive integer column and row counts. More cells smooth the texture
+mapping at steep angles. Try 6 × 8 on desktop and 3 × 4 on handheld.
+`grid:draw(panel, texture, shader, grow?)` accepts an image or canvas. A
+nonnegative `grow` expands each edge in local units without changing picking.
+The call preserves the current shader, uses the current graphics transform
+and returns false without drawing if a corner reaches or passes the viewer.
+Set any scissor yourself. Call `grid:release()` when done.
+
+For custom rendering, `panel:projection(grow?)` returns three borrowed rows
+or nil at the same visibility limit. Multiply each row by the column
+`(u, v, 1)` for normalized coordinates from 0 to 1. Divide the first two
+results by the third to get the root pixel position. The next projection
+of this surface reuses those rows.
+
+### Cache painted canvases
+
+`Surface2D.cache(capacity, paint)` takes a positive integer limit and a
+function that returns a fresh canvas for each missing string key. Include
+everything that affects the static image in the key. Save and restore the
+graphics state around painting. Keep independently animated layers separate.
+
+- `cache:get(key)` borrows a canvas. Use it immediately. A miss at capacity
+  releases the least recently used entry after painting succeeds.
+- A change in window dimensions or DPI scale clears the cache on the next
+  lookup. Call `cache:clear()` after a display mode reset at the same size,
+  a change of theme or font, and when leaving the scene. The cache owns the
+  canvases and releases them. The game owns the shaders.
+
+Only projects using `Surface2D` bundle `tuasurface2d.lua`. Plain Lua uses
+`local Surface2D = require("tuasurface2d")`. A cache alone needs no `Layout`.
+
 ## Navigate by direction
 
 Use `grid:neighbor` for a regular grid. Here nine items fit into four

@@ -247,6 +247,14 @@ pub(crate) const PHYSICS: BuiltinModule = BuiltinModule {
     documentation: "Create a native physics world with `Physics.new({ layers = {...} })`. Register stock LÖVE fixtures with typed owners and named masks, then step the world and consume contact events after the native lock is released.",
 };
 
+pub(crate) const SURFACE_2D: BuiltinModule = BuiltinModule {
+    name: "Surface2D",
+    runtime: "tuasurface2d",
+    source: include_str!("../../../vendor/runtime/tuasurface2d.lua"),
+    summary: "projected LÖVE meshes and bounded canvas caches",
+    documentation: "Draw a Layout surface with a shared `Surface2D.grid(columns, rows)` and a shader using `Surface2D.vertexShader`. Use `Surface2D.cache(capacity, paint)` to reuse canvases by key.",
+};
+
 pub(crate) const ASSETS: BuiltinModule = BuiltinModule {
     name: "Assets",
     runtime: "tuaassets",
@@ -282,6 +290,7 @@ pub(crate) const MODULES: &[BuiltinModule] = &[
     IK,
     COLLISION,
     PHYSICS,
+    SURFACE_2D,
     ASSETS,
     SHOVE,
     PGM,
