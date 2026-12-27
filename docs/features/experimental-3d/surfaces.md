@@ -179,6 +179,46 @@ It leaves vertex storage and the submitted triangle count unchanged.
 
 For bursts, trails and looping GPU fields, see [Particle effects](particles.md).
 
+### Light small surface details
+
+Use a normal map for chips, grooves and stones set into a path. Keep a mesh
+for anything that needs a silhouette, a cast shadow or a collision surface.
+A normal map changes how the surface catches light as the sun moves.
+An occlusion map darkens ambient light in crevices. You can use either alone.
+
+The mesh here already has its color texture. Load both data maps in linear
+space and use the same texture coordinates as the color image.
+
+```tua
+local normal = love.graphics.newImage("path-normal.png", { linear = true })
+local seams = love.graphics.newImage("path-occlusion.png", { linear = true })
+local stone: SceneDaylightMaterial = {
+  normalMap = normal,
+  normalStrength = 0.65,
+  occlusionMap = seams,
+}
+world:addModel({ parts = { { mesh = pathMesh, material = stone } } }, {
+  position = { x = 0, y = 0, z = 0 },
+})
+```
+
+- Use tangent-space RGB normals. Red points toward increasing U, green
+  toward decreasing V and blue away from the surface. A flat texel is
+  approximately (128, 128, 255). Invert green if ridges look like grooves.
+- Set `stone.normalStrength` to 0 to check the original lighting. The
+  default is 1. The occlusion map uses red, with white for exposed areas
+  and black for fully occluded ambient light.
+- Use ordinary daylight meshes with UVs, such as `Scene3D.indexedMesh`.
+  Palette-based `groundMesh`, grass and camera-facing foliage use other
+  coordinate conventions. Degenerate UVs and devices without fragment
+  derivatives fall back to the mesh normal.
+
+Set the images when adding the model. They belong to the caller. Release
+them after removing all users. Mapped parts use separate shader variants,
+so nearby plain meshes skip the extra sampling. Group similar materials
+together to reduce shader switches. These maps leave the shadow map,
+depth and physical terrain unchanged.
+
 ### Point lights
 
 Use up to four unshadowed point lights to illuminate painted mesh models near a lamp

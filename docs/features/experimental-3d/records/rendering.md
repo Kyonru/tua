@@ -170,6 +170,9 @@ zero and collisions stay fixed.
 | `bias?` | `number` | offset along the diffuse ramp |
 | `foliage?` | `SceneFoliageMaterial` | camera-facing cutout renderer |
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
+| `normalMap?` | `Image` | [Tangent-space normal texture](../surfaces.md#light-small-surface-details) at the base UVs. Use linear RGB, red toward +U and green toward −V. |
+| `normalStrength?` | `number` | Nonnegative slope multiplier. Requires `normalMap`. Defaults to 1. Zero uses the mesh normal. |
+| `occlusionMap?` | `Image` | Ambient light multiplier in the linear red channel at the base UVs. White preserves ambient light. |
 | `rootBlend?` | [`SceneRootBlend`](#scenerootblend) | Fade from ground RGB into the mesh texture. Excludes `grass = true` and `foliage`. |
 | `tintMap?` | [`SceneTintMap`](#scenetintmap) | Color over world XZ on regular daylight meshes. Excludes `grass = true` and `foliage`. |
 | `bendBySway?` | `boolean` | With a bend map, use twice the length of `VertexSway.xy` as horizontal reach. Zero-weight vertices and meshes without sway stay fixed. Default false uses positive local Y. |
