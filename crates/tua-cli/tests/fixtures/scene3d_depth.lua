@@ -39,6 +39,83 @@ local function verify(options, first, second)
   out:release()
 end
 
+local function verifySurfaceMaps()
+  local data = love.image.newImageData(1, 1)
+  local function image(r, green, b)
+    data:setPixel(0, 0, r, green, b, 1)
+    return g.newImage(data, { linear = true })
+  end
+  local base = image(1, 1, 1)
+  local normal = image(1, 0.5, 0.7)
+  local occlusion = image(0.12, 1, 1)
+  local function triangle(u, v)
+    local buffer = g.newMesh({
+      { "VertexPosition", "float", 3 },
+      { "VertexTexCoord", "float", 2 },
+      { "VertexNormal", "float", 3 },
+    }, {
+      { -0.7, -1, 0, 0, 0, 0, 0, -1 },
+      { 0.7, -1, 0, u, 0, 0, 0, -1 },
+      { 0, 1, 0, 0.5 * u, v, 0, 0, -1 },
+    }, "triangles", "static")
+    buffer:setTexture(base)
+    return scene.adoptMesh(buffer, { x = 1, y = 1, z = 0 })
+  end
+  local mesh, mirrored, flat = triangle(1, 1), triangle(-1, 1), triangle(0, 0)
+  local world = scene.world({ lighting = "daylight", shadowResolution = 64 })
+  world.sun:setDirection({ x = -1, y = 0, z = 0.2 })
+  local target = g.newCanvas(96, 96)
+  local camera = facingPlusZ({ projection = "orthographic", span = 4 })
+  camera:setViewport(0, 0, 96, 96)
+  local function place(asset, material, x)
+    return world:addModel({ parts = { { mesh = asset, material = material } } },
+      { position = { x = x, y = 0, z = 3 } })
+  end
+  for _, bad in ipairs({
+    { normalMap = 1 }, { occlusionMap = {} }, { normalStrength = 1 },
+    { normalMap = normal, normalStrength = -1 }, { normalMap = normal, normalStrength = 0 / 0 },
+    { normalMap = normal, grass = true }, { occlusionMap = occlusion, foliage = {} },
+  }) do
+    assert(not pcall(place, mesh, bad, 0))
+  end
+  local function read()
+    world:draw(camera, "solid", nil, target)
+    local pixels = target:newImageData()
+    local left, right = pixels:getPixel(29, 48), pixels:getPixel(67, 48)
+    pixels:release()
+    return left, right
+  end
+  local function draw(asset, material)
+    local instance = place(asset, material, 0.8)
+    local neighbor = place(mesh, {}, -0.8)
+    local left, right = read()
+    world:remove(instance)
+    world:remove(neighbor)
+    return left, right
+  end
+  local plain = draw(mesh, {})
+  assert(plain > 0 and not world.sun.pointShaders)
+  local bright, nextPart = draw(mesh, { normalMap = normal })
+  assert(bright > plain and nextPart == plain, "normal leaked into the next material")
+  assert(draw(mirrored, { normalMap = normal }) < plain)
+  assert(draw(flat, { normalMap = normal }) == plain)
+  assert(draw(mesh, { normalMap = normal, normalStrength = 0 }) == plain)
+  assert(draw(mesh, { occlusionMap = occlusion }) < plain)
+  local settings = { normalMap = normal, occlusionMap = occlusion }
+  place(mesh, settings, 0.8)
+  place(mesh, {}, -0.8)
+  local combined, clean = read()
+  assert(combined < bright and clean == plain)
+  local updates = world.sun.shadowUpdates
+  settings.normalStrength = 0
+  assert(read() < combined and world.sun.shadowUpdates == updates)
+  world:release()
+  assert(normal:getWidth() == 1 and occlusion:getWidth() == 1)
+  for _, item in ipairs({ mesh, mirrored, flat, base, normal, occlusion, data, target }) do
+    item:release()
+  end
+end
+
 local function verifyDetailMesh()
   local data = love.image.newImageData(1, 1)
   data:setPixel(0, 0, 1, 0, 0, 1)
@@ -2898,6 +2975,7 @@ function love.load()
     verifyCurvature()
     verifyShadowMapSize()
     verifyGroundChunk()
+    verifySurfaceMaps()
     verifyDetailMesh()
     verifyMeshSway()
     verifyMeshSway(0)

@@ -329,6 +329,17 @@ function Sun:add(asset, pose, overrides)
       setmetatable(foliage, getmetatable(material.foliage))
     end
     local item = { mesh = mesh, material = material, foliage = foliage, cull = cull or "none" }
+    if material.normalMap ~= nil or material.occlusionMap ~= nil or material.normalStrength ~= nil then
+      assert(not foliage and not material.grass and not mesh.ground, "surface maps need a regular daylight mesh with UVs")
+      local normal, occlusion = material.normalMap, material.occlusionMap
+      assert(normal == nil or (type(normal) == "userdata" and normal:typeOf("Image")), "normalMap needs an Image")
+      assert(occlusion == nil or (type(occlusion) == "userdata" and occlusion:typeOf("Image")), "occlusionMap needs an Image")
+      local strength = material.normalStrength
+      assert(strength == nil or (normal and scalar(strength) and strength >= 0),
+        "normalStrength needs a normalMap and a finite nonnegative value")
+      item.normalMap, item.occlusionMap = normal, occlusion
+      item.surface = normal and (occlusion and "both" or "normal") or "occlusion"
+    end
     if material.wind ~= nil then
       assert(not foliage and not material.grass, "world wind needs a regular daylight material")
       item.wind, item.wave, item.look = material.wind, {}, {}
@@ -959,8 +970,43 @@ float pixelWidth(float value) {
     return 0.;
 #endif
 }
+#ifdef SCENE_NORMAL_MAP
+extern Image surfaceNormal;
+extern float normalStrength;
+// Differentiate before any discard. Build an orthonormal frame from the
+// deformed triangle, preserving mirrored UVs and non-uniform scale.
+vec3 surfaceDirection(vec3 n, vec2 uv) {
+#if !defined(GL_ES) || __VERSION__ >= 300 || defined(GL_OES_standard_derivatives)
+    highp vec3 dx = dFdx(pointWS), dy = dFdy(pointWS);
+    highp vec2 u = dFdx(uv), v = dFdy(uv);
+    highp float determinantUV = u.x*v.y-u.y*v.x;
+    highp vec3 t = (dx*v.y-dy*u.y)*sign(determinantUV);
+    highp vec3 alongV = (dy*u.x-dx*v.x)*sign(determinantUV);
+    t -= n*dot(t,n);
+    highp vec3 b = cross(n,t);
+    highp float orientation = sign(dot(b,alongV));
+    vec3 sampleN = Texel(surfaceNormal, uv).rgb*2.-1.;
+    // The two center codes of an 8-bit channel straddle zero.
+    if (orientation == 0. || normalStrength == 0. || all(lessThan(abs(sampleN.xy),vec2(.004)))) return n;
+    vec3 slope = normalize(t)*sampleN.x-normalize(b)*(orientation*sampleN.y);
+    return normalize(n*max(.001,sampleN.z)+slope*normalStrength);
+#else
+    return n;
+#endif
+}
+#endif
+#ifdef SCENE_OCCLUSION_MAP
+extern Image surfaceOcclusion;
+#endif
 vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
-    vec3 n = normalize(normalWS);
+    vec3 geometric = normalize(normalWS);
+    vec3 n = geometric;
+#ifdef SCENE_NORMAL_MAP
+    n = surfaceDirection(geometric, uv);
+#endif
+#ifdef SCENE_OCCLUSION_MAP
+    float occlusion = Texel(surfaceOcclusion, uv).r;
+#endif
     float lit = dot(n, sun);
     vec4 albedo = Texel(base, grass ? vec2(uv.x,1.-uv.y) : uv);
 #ifdef SCENE_DETAIL
@@ -974,7 +1020,7 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
 #ifdef SCENE_ROOT_BLEND
     albedo.rgb = mix(albedo.rgb, rootPaint.rgb, max(rootPaint.a, 0.));
 #endif
-    float visibility = sunlight(pointWS,n);
+    float visibility = sunlight(pointWS,geometric);
     if (grass) {
         vec3 blade = Texel(ramp, vec2(uv.y, .5)).rgb;
         vec3 rgb = blade * (.72 + .28 * max(lit,0.)) * sunColor * mix(vec3(.55,.63,.72),vec3(1.),visibility);
@@ -993,8 +1039,16 @@ vec4 effect(vec4 color, Image base, vec2 uv, vec2 screen) {
     vec3 halfway = normalize(sun+view);
     float shine = pow(clamp(.5+.5*dot(n,halfway),0.,1.),max(.001,100.*(1.-spec.y)*(1.-spec.y)));
     width = max(max(.0001, .1 * spec.z), pixelWidth(shine));
-    paint = mix(paint,specColor,visibility*spec.x*smoothstep(.5-width,.5+width,shine));
-    vec3 illumination = paint * sunColor * mix(vec3(.55,.63,.72),vec3(1.),visibility);
+    float highlight = visibility*spec.x*smoothstep(.5-width,.5+width,shine);
+    vec3 fill = vec3(.55,.63,.72);
+    vec3 light = mix(fill,vec3(1.),visibility);
+#ifdef SCENE_OCCLUSION_MAP
+    // Attenuate only the ambient component of the diffuse ramp.
+    vec3 diffuse = paint*(light-fill*(1.-occlusion));
+    vec3 illumination = mix(diffuse,specColor*light,highlight)*sunColor;
+#else
+    vec3 illumination = mix(paint,specColor,highlight) * sunColor * light;
+#endif
 #ifdef POINT_COUNT
     illumination += localLight(n);
 #endif
@@ -1181,30 +1235,11 @@ function Sun:prepare(primitiveMesh)
   self.shadowUpdates = self.shadowUpdates + 1
 end
 
-function Sun:draw(camera, target, far)
-  if #self.models == 0 then
-    return
-  end
+-- Select maps per visible part. In particular a mapped floor must not
+-- add derivatives or samplers to the rest of a densely planted world.
+local function litShader(self, camera, target, far, count, detail, wind, bend, tint, roots, surface)
   local g, shader = love.graphics, self.shader
-  local count = self.pointPositions and #self.pointPositions or 0
-  local detail = (self.detailCount or 0) > 0
-  local wind = (self.windCount or 0) > 0
-  local bend = false
-  if self.bendParts then
-    for _, map in pairs(self.bendParts) do
-      checkBendMap(map)
-      if map.active ~= false then bend = true end
-    end
-  end
-  local tint = self.tintMaps
-  if tint then
-    for map in pairs(tint) do checkColorMap(map) end
-  end
-  local roots = self.rootMaps
-  if roots then
-    for map in pairs(roots) do checkColorMap(map, true) end
-  end
-  if count > 0 or camera.fog or detail or wind or bend or tint or roots or self.clouds then
+  if count > 0 or camera.fog or detail or wind or bend or tint or roots or self.clouds or surface then
     local key = camera.fog and "fog" .. count or count
     if detail then key = "detail" .. key end
     if wind then key = "wind" .. key end
@@ -1212,6 +1247,7 @@ function Sun:draw(camera, target, far)
     if tint then key = "tint" .. key end
     if roots then key = "roots" .. key end
     if self.clouds then key = "clouds" .. key end
+    if surface then key = surface .. key end
     self.pointShaders = self.pointShaders or {}
     shader = self.pointShaders[key]
     if not shader then
@@ -1222,6 +1258,10 @@ function Sun:draw(camera, target, far)
       if tint then prefix = prefix .. "#define SCENE_TINT\n" end
       if roots then prefix = prefix .. "#define SCENE_ROOT_BLEND\n" end
       if self.clouds then prefix = prefix .. "#define SCENE_CLOUDS\n" end
+      if surface then
+        if surface ~= "occlusion" then prefix = prefix .. "#define SCENE_NORMAL_MAP\n" end
+        if surface ~= "normal" then prefix = prefix .. "#define SCENE_OCCLUSION_MAP\n" end
+      end
       local source = lit
       if camera.fog then
         prefix = prefix .. "#define SCENE_FOG\n"
@@ -1244,10 +1284,6 @@ function Sun:draw(camera, target, far)
     shader:send("shadowSpan", self.span)
     shader:send("sun", self.light)
   end
-  g.push("all")
-  g.setColor(1, 1, 1, 1)
-  g.setFrontFaceWinding("ccw")
-  g.setShader(shader)
   shader:send("eye", xyz(camera.eye))
   shader:send("rightAxis", xyz(camera.right))
   shader:send("upAxis", xyz(camera.up))
@@ -1268,10 +1304,51 @@ function Sun:draw(camera, target, far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())
   shader:send("time", love.timer.getTime())
+  return shader
+end
+
+local function clearTextures(self, shader, detail, bend, tint, roots, surface)
+  if self.clouds then shader:send("cloudTexture", self.defaultRamp) end
+  if roots then shader:send("rootTexture", self.defaultRamp) end
+  if tint then shader:send("tintTexture", self.defaultRamp) end
+  if bend then shader:send("bendTexture", self.defaultRamp) end
+  if detail then shader:send("detailImage", self.defaultRamp) end
+  if surface and surface ~= "normal" then shader:send("surfaceOcclusion", self.defaultRamp) end
+  if surface and surface ~= "occlusion" and shader:hasUniform("surfaceNormal") then
+    shader:send("surfaceNormal", self.defaultRamp)
+  end
+end
+
+function Sun:draw(camera, target, far)
+  if #self.models == 0 then
+    return
+  end
+  local g = love.graphics
+  local count = self.pointPositions and #self.pointPositions or 0
+  local detail = (self.detailCount or 0) > 0
+  local wind = (self.windCount or 0) > 0
+  local bend = false
+  if self.bendParts then
+    for _, map in pairs(self.bendParts) do
+      checkBendMap(map)
+      if map.active ~= false then bend = true end
+    end
+  end
+  local tint = self.tintMaps
+  if tint then
+    for map in pairs(tint) do checkColorMap(map) end
+  end
+  local roots = self.rootMaps
+  if roots then
+    for map in pairs(roots) do checkColorMap(map, true) end
+  end
+  g.push("all")
+  g.setColor(1, 1, 1, 1)
+  g.setFrontFaceWinding("ccw")
+  -- Share camera and light uniforms across nonadjacent parts of the
+  -- same variant. Do not allocate a cache for the ordinary draw path.
+  local shader, surface, plain, variants
   local boundBend, boundSway, boundTint, boundRoots
-  if roots then shader:send("rootArea", noWind) end
-  if tint then shader:send("tintArea", noWind) end
-  if bend then shader:send("bendArea", noWind) end
   for _, model in ipairs(self.models) do
     local transformed = false
     for _, part in ipairs(model.parts) do
@@ -1283,11 +1360,36 @@ function Sun:draw(camera, target, far)
         middle = { x = p[1], y = p[2], z = p[3] }
       end
       if model.count ~= 0 and not part.foliage and camera:sphereVisible(middle, radius) then
+        if not shader or surface ~= part.surface then
+          surface = part.surface
+          if surface then
+            variants = self.surfaceShaders or {}
+            self.surfaceShaders = variants
+            shader = variants[surface]
+          else
+            shader = plain
+          end
+          if not shader then
+            shader = litShader(self, camera, target, far, count, detail, wind, bend, tint, roots, surface)
+            if surface then variants[surface] = shader else plain = shader end
+          end
+          g.setShader(shader)
+          transformed = false
+          boundBend, boundSway, boundTint, boundRoots = nil, nil, nil, nil
+          if roots then shader:send("rootArea", noWind) end
+          if tint then shader:send("tintArea", noWind) end
+          if bend then shader:send("bendArea", noWind) end
+        end
         if not transformed then
           transform(shader, model)
           transformed = true
         end
         local m = part.material
+        if part.normalMap and shader:hasUniform("surfaceNormal") then
+          shader:send("surfaceNormal", part.normalMap)
+          shader:send("normalStrength", m.normalStrength or 1)
+        end
+        if part.occlusionMap then shader:send("surfaceOcclusion", part.occlusionMap) end
         shader:send("grass", m.grass == true)
         shader:send("wind", { m.windStrength or 0, m.windSpeed or 1 })
         shader:send("cutoff", m.alphaCutoff or 0.5)
@@ -1373,11 +1475,13 @@ function Sun:draw(camera, target, far)
       end
     end
   end
-  if self.clouds then shader:send("cloudTexture", self.defaultRamp) end
-  if roots then shader:send("rootTexture", self.defaultRamp) end
-  if tint then shader:send("tintTexture", self.defaultRamp) end
-  if bend then shader:send("bendTexture", self.defaultRamp) end
-  if detail then shader:send("detailImage", self.defaultRamp) end
+  if plain then clearTextures(self, plain, detail, bend, tint, roots) end
+  if variants then
+    for mode, program in pairs(variants) do
+      clearTextures(self, program, detail, bend, tint, roots, mode)
+      variants[mode] = nil
+    end
+  end
   g.pop()
 end
 

@@ -590,6 +590,9 @@
 ---@field strength? number root color weight from 0 (off) to 1 (default)
 
 ---@class SceneDaylightMaterial
+---@field normalMap? Image linear tangent-space RGB at base UVs, red toward +U and green toward -V
+---@field normalStrength? number nonnegative normal slope multiplier, defaults to 1
+---@field occlusionMap? Image linear red channel at base UVs, white leaves ambient light unchanged
 ---@field rootBlend? SceneRootBlend fade from the ground texture at local Y zero into the mesh texture
 ---@field tintMap? SceneTintMap sample at rest in world XZ before wind or bending
 ---@field bendMap? SceneBendMap contact on non-casting daylight meshes
