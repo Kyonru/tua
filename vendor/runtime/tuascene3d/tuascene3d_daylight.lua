@@ -344,6 +344,11 @@ function Sun:add(asset, pose, overrides)
       checkColorMap(material.rootBlend, true)
       item.rootBlend = material.rootBlend
     end
+    if material.bendBySway ~= nil then
+      assert(type(material.bendBySway) == "boolean" and (not material.bendBySway or material.bendMap),
+        "bendBySway needs a boolean and a bendMap when enabled")
+      item.bendBySway = material.bendBySway
+    end
     if material.bendMap ~= nil then
       assert(not foliage and not material.grass and material.castShadow == false,
         "bendMap needs a regular daylight material with castShadow = false")
@@ -761,7 +766,7 @@ extern float tintGain;
 #endif
 #ifdef SCENE_BEND
 extern Image bendTexture;
-extern highp vec3 bendArea;
+extern highp vec4 bendArea;
 #endif
 vec3 rotateVector(vec3 v) {
     return v + 2.0 * cross(rotation.xyz, cross(rotation.xyz, v) + rotation.w * v);
@@ -810,7 +815,10 @@ vec4 position(mat4 projection, vec4 vertex) {
 #ifdef SCENE_BEND
     // Sample at rest, before wind. The displacement is already weighted
     // by pressure so opposite directions can interpolate through zero.
-    if (bendArea.z > 0. && vertex.y > 0.) {
+    // The origin of a batch need not coincide with any one plant's roots.
+    bool bySway = bendArea.w > 0.;
+    float flex = bySway ? (swayEnabled ? length(VertexSway.xy) : 0.) : vertex.y;
+    if (bendArea.z > 0. && flex > 0.) {
         vec3 rest = base + instancePosition(rotateVector(vertex.xyz * scale));
         vec2 delta = abs(rest.xz - bendArea.xy) * bendArea.z;
         float edge = max(delta.x,delta.y);
@@ -820,11 +828,11 @@ vec4 position(mat4 projection, vec4 vertex) {
             vec2 push = (mark.rg * 255. - 128.) / 127.;
             push *= min(1.,mark.b / max(.0001,length(push)));
             float pressure = mark.b * fade;
-            float lever = vertex.y * min(scale.x,min(scale.y,scale.z));
+            float lever = flex * min(scale.x,min(scale.y,scale.z));
             if (useInstanceStyle) lever *= SceneInstancePose.z;
             pointWS = mix(pointWS,rest,pressure);
-            pointWS.xz += push * (.86 * lever * fade);
-            pointWS.y -= .78 * lever * pressure;
+            pointWS.xz += push * ((bySway ? 2. : .86) * lever * fade);
+            if (!bySway) pointWS.y -= .78 * lever * pressure;
             instanceTint *= 1. - .26 * pressure;
         }
     }
@@ -1260,10 +1268,10 @@ function Sun:draw(camera, target, far)
   shader:send("sunColor", self.color)
   shader:send("shadowFilter", self:filterValue())
   shader:send("time", love.timer.getTime())
-  local boundBend, boundTint, boundRoots
+  local boundBend, boundSway, boundTint, boundRoots
   if roots then shader:send("rootArea", noWind) end
   if tint then shader:send("tintArea", noWind) end
-  if bend then shader:send("bendArea", noSpec) end
+  if bend then shader:send("bendArea", noWind) end
   for _, model in ipairs(self.models) do
     local transformed = false
     for _, part in ipairs(model.parts) do
@@ -1346,17 +1354,18 @@ function Sun:draw(camera, target, far)
         if bend then
           local map = part.bendMap
           if map and map.active == false then map = nil end
-          if map ~= boundBend then
+          if map ~= boundBend or (map and part.bendBySway ~= boundSway) then
             if map then
               local area = self.bendArea or {}
               self.bendArea = area
               area[1], area[2], area[3] = map.x, map.z, 1 / map.size
+              area[4] = part.bendBySway and 1 or 0
               shader:send("bendTexture", map.image)
               shader:send("bendArea", area)
             else
-              shader:send("bendArea", noSpec)
+              shader:send("bendArea", noWind)
             end
-            boundBend = map
+            boundBend, boundSway = map, part.bendBySway
           end
         end
         drawPart(g, shader, part)

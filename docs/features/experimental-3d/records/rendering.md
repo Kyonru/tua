@@ -172,7 +172,8 @@ zero and collisions stay fixed.
 | `cull?` | `"none"\|"back"\|"front"` | [Faces to skip](../surfaces.md#choose-which-faces-to-draw) in the color and shadow passes. Defaults to `"none"`, the only supported value for camera-facing foliage. |
 | `rootBlend?` | [`SceneRootBlend`](#scenerootblend) | Fade from ground RGB into the mesh texture. Excludes `grass = true` and `foliage`. |
 | `tintMap?` | [`SceneTintMap`](#scenetintmap) | Color over world XZ on regular daylight meshes. Excludes `grass = true` and `foliage`. |
-| `bendMap?` | [`SceneBendMap`](#scenebendmap) | Local contact on upright meshes. Requires `castShadow = false` and excludes `grass = true` and `foliage`. |
+| `bendBySway?` | `boolean` | With a bend map, use twice the length of `VertexSway.xy` as horizontal reach. Zero-weight vertices and meshes without sway stay fixed. Default false uses positive local Y. |
+| `bendMap?` | [`SceneBendMap`](#scenebendmap) | Local contact on upright or sway-weighted meshes. Requires `castShadow = false` and excludes `grass = true` and `foliage`. |
 | `wind?` | [`SceneWind`](#scenewind) | Shared gusts on regular daylight surfaces. Incompatible with `grass = true` or `foliage`. |
 | `grass?` | `boolean` | weight wind by the mesh vertical UV |
 | `windStrength?` | `number` | Amount of vertex displacement. |

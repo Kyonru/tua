@@ -592,7 +592,8 @@
 ---@class SceneDaylightMaterial
 ---@field rootBlend? SceneRootBlend fade from the ground texture at local Y zero into the mesh texture
 ---@field tintMap? SceneTintMap sample at rest in world XZ before wind or bending
----@field bendMap? SceneBendMap local bending on upright, non-casting daylight meshes rooted at local Y zero
+---@field bendMap? SceneBendMap contact on non-casting daylight meshes
+---@field bendBySway? boolean weight contact by VertexSway instead of local height, for rooted or hanging plants
 ---@field wind? SceneWind shared world-space gusts for painted surfaces and adopted sway meshes
 ---@field ramp? Image painted diffuse gradient
 ---@field bias? number offset along the diffuse ramp

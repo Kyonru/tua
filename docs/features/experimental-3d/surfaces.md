@@ -322,6 +322,13 @@ blade height in additional horizontal reach on each axis, or the
 wind reach if larger. The [wind example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/world_wind.tua)
 accepts an optional map alongside its shared clock.
 
+For vines or plants batched across hills, set `bendBySway = true` on the
+material. The same contact map can press grass down and brush leaves
+sideways. Give anchors zero `VertexSway.xy` and reserve twice the length
+of that vector on both horizontal axes of the mesh bounds. Contact
+replaces wind in proportion to pressure and leaves the vertex height
+unchanged. A mesh without sway stays rigid.
+
 ### Materials and shadow updates
 
 A painted material accepts a `ramp` image, `bias`, `specular` (enabled, size,

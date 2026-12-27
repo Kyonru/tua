@@ -448,6 +448,24 @@ local function verifyMeshSway(flutterWeight)
   assert(draw(0, updates) == straight)
   world:remove(model)
   assert(not world.sun.bendParts)
+  -- The same map can touch foliage at arbitrary elevations. A tip with
+  -- zero weight must not move or darken, even above the world origin.
+  material.bendBySway = "yes"
+  assert(not pcall(world.addModel, world, reeds, pose))
+  material.bendBySway = true
+  model = world:addModel(reeds, pose)
+  local relaxed = draw(0, updates)
+  map.active = true
+  assert(draw(0, updates) ~= relaxed)
+  rows[3][9] = 0
+  buffer:setVertex(3, rows[3])
+  local anchored = draw(0, updates)
+  map.active = false
+  assert(draw(0, updates) == anchored)
+  rows[3][9] = 1
+  buffer:setVertex(3, rows[3])
+  world:remove(model)
+  material.bendBySway = nil
   local tint = { image = image, x = 0, z = 3, size = 8, strength = 0 }
   material.tintMap = tint
   for _, key in ipairs({ "size", "gain", "strength", "x" }) do
@@ -458,7 +476,6 @@ local function verifyMeshSway(flutterWeight)
   end
   assert(not world.sun.tintMaps)
   model = world:addModel(reeds, pose)
-  updates = world.sun.shadowUpdates + 1
   local plain, plainShadow = draw(0, updates)
   assert(plain == straight)
   tint.strength = 1
@@ -494,7 +511,6 @@ local function verifyMeshSway(flutterWeight)
   roots.height = 0.45
   roots.strength = 0
   model = world:addModel(reeds, pose)
-  updates = world.sun.shadowUpdates + 1
   local bare = draw(0, updates)
   roots.strength = 1
   local blended = draw(0, updates)
