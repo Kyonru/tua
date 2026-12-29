@@ -1,0 +1,65 @@
+-- Feature: extrude a pixel-art key into a solid with a graffiti outline and
+-- an ink border, then stand it in a daylight world. The caller releases the
+-- world, then the sprite.
+local KEY = {
+  "....######......",
+  "...##....##.....",
+  "..##......##....",
+  "..##......##....",
+  "..##......##....",
+  "...##....##.....",
+  "....######......",
+  "......##........",
+  "......##........",
+  "......#####.....",
+  "......##........",
+  "......####......",
+  "......##........",
+  "......######....",
+  "......##........",
+  "................",
+}
+
+local INK = { 0.1, 0.05, 0.15 }
+
+-- One pixel for each character, gold where the line has a #.
+local function pixels(): ImageData
+  local data = love.image.newImageData(#KEY[1], #KEY)
+  for y, line in ipairs(KEY) do
+    for x = 1, #line do
+      if line:sub(x, x) == "#" then
+        data:setPixel(x - 1, y - 1, 1, 0.78, 0.2, 1)
+      end
+    end
+  end
+  return data
+end
+
+local function stand()
+  local data = pixels()
+  local key = Scene3D.extrudedSprite(data, {
+    height = 1,
+    depth = 0.2,
+    outline = {
+      color = INK,
+      sides = { 0.55, 0.2, 0.75 },
+    },
+    border = {
+      color = INK,
+    },
+  })
+  -- The model keeps what it needs from the pixels.
+  data:release()
+  local world = Scene3D.world({ lighting = "daylight" })
+  world:addModel(key, {
+    position = { x = 0, y = 0, z = 0 },
+    yaw = 0.4,
+  })
+  local function release()
+    world:release()
+    key:release()
+  end
+  return world, key:bounds(), release
+end
+
+return { stand = stand }

@@ -517,6 +517,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         explicit_import: false,
     },
     BundledRuntime {
+        module: "tuascene3d_extrude",
+        file_name: "tuascene3d_extrude.lua",
+        source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_extrude.lua"),
+        dependencies: &[],
+        explicit_import: false,
+    },
+    BundledRuntime {
         module: "tuascene3d_paint",
         file_name: "tuascene3d_paint.lua",
         source: || include_str!("../../../vendor/runtime/tuascene3d/tuascene3d_paint.lua"),
@@ -639,6 +646,7 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
         "rivers",
         "riverSurface",
         "foliageMaterial",
+        "extrudedSprite",
         "daylight",
         "addModel",
         "emit",
@@ -720,6 +728,9 @@ pub fn bundled_runtime_requirements(source: &str) -> BTreeSet<&'static str> {
                     }
                     "foliageMaterial" => {
                         required.insert("tuascene3d_foliage");
+                    }
+                    "extrudedSprite" => {
+                        required.insert("tuascene3d_extrude");
                     }
                     "setResolution" | "setTiltShift" | "setDepthOfField" | "setOutline" => {
                         required.insert("tuascene3d_lens");
@@ -942,6 +953,19 @@ local ignored = "require(\"brinevector\")"
         assert!(!carved.contains("tuascene3d_water"));
         let dry = "local name = 'rivers' -- { rivers = {} } and Scene3D.riverSurface";
         assert!(!bundled_runtime_requirements(dry).contains("tuascene3d_river"));
+    }
+
+    #[test]
+    fn extrusion_is_selected_by_its_factory_name() {
+        for source in [
+            "local token = Scene3D.extrudedSprite(data, { height = 1, depth = 0.2 })",
+            "local scene = Scene3D\nlocal make = scene.extrudedSprite",
+            "local make = Scene3D['extrudedSprite']",
+        ] {
+            assert!(bundled_runtime_requirements(source).contains("tuascene3d_extrude"));
+        }
+        let dry = "local extrudedSprite = 'extrudedSprite' -- Scene3D.extrudedSprite";
+        assert!(!bundled_runtime_requirements(dry).contains("tuascene3d_extrude"));
     }
 
     #[test]

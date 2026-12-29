@@ -1003,6 +1003,7 @@ fn retain_scene_extensions(required: &mut BTreeSet<&'static str>, enabled: bool)
         required.remove("tuascene3d_water");
         required.remove("tuascene3d_foliage");
         required.remove("tuascene3d_lens");
+        required.remove("tuascene3d_extrude");
         required.remove("tuascene3d_daylight");
         required.remove("tuascene3d_instances");
     }

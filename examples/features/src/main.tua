@@ -135,6 +135,7 @@ local Camera = require("camera")
 local VirtualViewport = require("virtual_viewport")
 local BoxPicking = require("box_picking")
 local WorldWind = require("world_wind")
+local ExtrudedSprite = require("extruded_sprite")
 local LevelAuthoring = require("level_authoring")
 local Tweening = require("tweening")
 local Audio = require("audio")
@@ -200,6 +201,7 @@ return {
   virtualViewport = VirtualViewport,
   boxPicking = BoxPicking,
   worldWind = WorldWind,
+  extrudedSprite = ExtrudedSprite,
   levelAuthoring = LevelAuthoring,
   tweening = Tweening,
   audio = Audio,

@@ -28,6 +28,8 @@ guides cannot silently omit an example.
 
 - `src/world_wind.tua` connects a painted ground mesh and a grass buffer to
   one [wind clock](../../docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape).
+- `src/extruded_sprite.tua` turns a pixel-art key into a solid with an outline
+  and an ink border. See [extruded sprites](../../docs/features/experimental-3d/sprites.md#extrude-a-sprite-into-a-solid).
 
 - `src/profiler.tua` returns a function that measures update and draw with
   the [frame profiler](../../docs/features/profiler.md).

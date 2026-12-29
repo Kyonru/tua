@@ -7,6 +7,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Extrude a sprite into a solid](docs/features/experimental-3d/sprites.md#extrude-a-sprite-into-a-solid)
+  daylight model with `Scene3D.extrudedSprite`, with an optional outline ring
+  and an inside-out border line around its edges.
+
 - [Press daylight meshes down around actors](docs/features/experimental-3d/surfaces.md#press-grass-down-around-an-actor) with an optional world-space contact texture.
 
 - [Share wind across daylight surfaces](docs/features/experimental-3d/surfaces.md#share-wind-across-a-landscape) with one clock for terrain lighting, mesh sway and shadows.

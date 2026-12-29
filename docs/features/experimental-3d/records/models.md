@@ -77,6 +77,35 @@ Look up billboard placement and style, directional layouts, sprite stacks and me
 | `depth` | `number` | Full extent along local Z. |
 | `height` | `number` | Full vertical extent in world units. |
 
+## SceneExtrudeOptions {#sceneextrudeoptions}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `height` | `number` | World height of the whole image, transparent margins included. The width follows its aspect. |
+| `depth` | `number` | Thickness along local Z in world units. |
+| `cells?` | `number` | Blocks across the image's longer side. Omit for one block per pixel. |
+| `alphaCutoff?` | `number` | Share of a block that must be opaque, above 0 and up to 1. Defaults to 0.5. |
+| `sides?` | `"edge"\|{ number }` | Stretch the edge pixels' colors across the depth, or give one RGB color. Defaults to `"edge"`. |
+| `outline?` | [`SceneExtrudeOutline`](#sceneextrudeoutline) | Ring of blocks around the sprite, set back from its faces. |
+| `border?` | [`SceneExtrudeBorder`](#sceneextrudeborder) | Line around the whole solid, drawn inside out. |
+| `anchor?` | `"feet"\|"center"` | `"feet"` stands the lowest solid block on the origin; `"center"` uses the image's center. Defaults to `"feet"`. |
+| `material?` | [`SceneDaylightMaterial`](rendering.md#scenedaylightmaterial) | Appearance of the solid. The border borrows its ramp and bias. |
+
+## SceneExtrudeOutline {#sceneextrudeoutline}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `cells?` | `number` | Blocks the ring reaches past the sprite. Defaults to 1. |
+| `color?` | `{ number }` | RGB of the ring's faces. Defaults to black. |
+| `sides?` | `{ number }` | RGB of the ring's sides, the sprite's 3D block. Defaults to `color`. |
+
+## SceneExtrudeBorder {#sceneextrudeborder}
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `cells?` | `number` | Blocks the line reaches past the solid on every side. Defaults to 1. |
+| `color?` | `{ number }` | RGB of the line. Defaults to black. |
+
 ## SceneMeshPose {#scenemeshpose}
 
 Position locates the authored pivot. Omitted rotation is zero and omitted scale is one.

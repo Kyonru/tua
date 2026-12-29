@@ -87,6 +87,7 @@ See the [build and run instructions](../../getting-started/examples.md#examplesf
 | A river or waterfall carved into a heightmap | [Carve rivers and waterfalls](surfaces.md#carve-rivers-and-waterfalls) |
 | A character that rides a lift, detects a trigger or lands on a platform | [Movement, collisions and sensors](movement.md) |
 | An actor that faces the camera or a field of plants that bends in the wind | [Billboards, sprite stacks and batches](sprites.md) |
+| A pixel-art key or token with solid sides and an inked outline | [Extrude a sprite into a solid](sprites.md#extrude-a-sprite-into-a-solid) |
 | Textured triangles or an imported actor that triggers an event during a clip | [Meshes and animated models](models.md) |
 | A landing burst, drifting dust or looping GPU embers | [Particle effects](particles.md) |
 | A lamp that lights nearby props | [Point lights and daylight materials](surfaces.md#point-lights) |

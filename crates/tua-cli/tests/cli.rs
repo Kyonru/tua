@@ -1171,6 +1171,112 @@ return { world = world, populate = populate, material = material, stone = stone 
 }
 
 #[test]
+fn scene3d_extruded_sprite_is_typed_and_only_bundled_on_use() {
+    let temp = TempDir::new("scene3d-extrude");
+    fs::create_dir_all(temp.path().join("src")).unwrap();
+    let config = format!("language = \"luau\"\n{DEFAULT_CONFIG_TEXT}\n[scene3d]\nenabled = true\n");
+    fs::write(temp.path().join(CONFIG_FILE), config).unwrap();
+    let main = temp.path().join("src/main.tua");
+    let build = || {
+        tua()
+            .arg("build")
+            .current_dir(temp.path())
+            .output()
+            .unwrap()
+    };
+    let extrude = temp.path().join("build/tuascene3d_extrude.lua");
+
+    fs::write(
+        &main,
+        "local world = Scene3D.world({ lighting = \"daylight\" })\nprint(world)\n",
+    )
+    .unwrap();
+    let plain = build();
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert!(!extrude.exists());
+
+    // Every option, and the result placed as a model.
+    fs::write(
+        &main,
+        r#"local data = love.image.newImageData(4, 4)
+local token = Scene3D.extrudedSprite(data, {
+  height = 1,
+  depth = 0.25,
+  cells = 4,
+  alphaCutoff = 0.5,
+  sides = "edge",
+  outline = {
+    cells = 1,
+    color = { 0, 0, 0 },
+    sides = { 0, 0, 1 },
+  },
+  border = {
+    cells = 2,
+    color = { 0, 0, 0 },
+  },
+  anchor = "feet",
+  material = {
+    castShadow = false,
+  },
+})
+local world = Scene3D.world({ lighting = "daylight" })
+local placed = world:addModel(token, { position = { x = 0, y = 0, z = 0 } })
+local bounds = token:bounds()
+print(placed, bounds.max.y, #token.parts)
+token:release()
+"#,
+    )
+    .unwrap();
+    let typed = build();
+    assert!(
+        typed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&typed.stderr)
+    );
+    assert!(extrude.is_file());
+
+    if let Some(love) = support::love_executable() {
+        let runtime = TempDir::new("scene3d-extrude-runtime");
+        support::copy_dir_all(&temp.path().join("build"), runtime.path()).unwrap();
+        fs::write(
+            runtime.path().join("main.lua"),
+            include_str!("fixtures/scene3d_extrude.lua"),
+        )
+        .unwrap();
+        let child = Command::new(love)
+            .arg(runtime.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let result = support::wait_for_child_output(child, Duration::from_secs(20));
+        assert!(result.status.success(), "{result:?}");
+    }
+
+    // An Image keeps no pixels in LÖVE, so the source must be ImageData.
+    fs::write(
+        &main,
+        "local canvas = love.graphics.newCanvas(4, 4)\nlocal token = Scene3D.extrudedSprite(canvas, { height = 1, depth = 0.2, anchor = \"top\" })\nprint(token)\n",
+    )
+    .unwrap();
+    let invalid = build();
+    assert!(!invalid.status.success());
+    let stderr = String::from_utf8_lossy(&invalid.stderr);
+    assert!(
+        stderr.contains("main.tua:2:") && stderr.contains(r#"Type '"top"' could not be converted"#),
+        "{stderr}"
+    );
+
+    fs::write(&main, "print(42)\n").unwrap();
+    assert!(build().status.success());
+    assert!(!extrude.exists());
+}
+
+#[test]
 fn builtin_camera_checks_and_bundles() {
     let temp = TempDir::new("builtin-camera");
 

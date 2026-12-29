@@ -619,6 +619,31 @@
 ---@class SceneModelAsset
 ---@field parts SceneModelPart[]
 
+---@class SceneExtrudeOutline
+---@field cells? number blocks the ring reaches past the sprite, defaults to 1
+---@field color? number[] RGB of the ring's faces, defaults to black
+---@field sides? number[] RGB of the ring's sides, the sprite's 3D block, defaults to color
+
+---@class SceneExtrudeBorder
+---@field cells? number blocks the line reaches past the solid on every side, defaults to 1
+---@field color? number[] RGB of the line, defaults to black
+
+---@class SceneExtrudeOptions
+---@field height number world height of the whole image, transparent margins included; width follows its aspect
+---@field depth number thickness along local Z in world units
+---@field cells? number blocks across the image's longer side; omit for one block per pixel
+---@field alphaCutoff? number share of a cell that must be opaque to make a block, in (0, 1], defaults to 0.5
+---@field sides? "edge"|number[] stretch the edge cells' colors across the depth, or one RGB; defaults to "edge"
+---@field outline? SceneExtrudeOutline ring of blocks around the sprite, set back from its faces
+---@field border? SceneExtrudeBorder line around the whole solid, drawn inside out
+---@field anchor? "feet"|"center" feet stands the lowest solid cell on the origin, center uses the image center; defaults to feet
+---@field material? SceneDaylightMaterial appearance of the solid; the border borrows its ramp and bias
+
+---@class SceneExtrudedSprite
+---@field parts SceneModelPart[] the solid, then the border when there is one
+---@field bounds fun(self: SceneExtrudedSprite): SceneModelBounds solid extrema in model space, without the border
+---@field release fun(self: SceneExtrudedSprite) release the meshes and atlas after the last draw
+
 ---@alias SceneParticleValue number|{min:number,max:number}
 
 ---@class SceneParticleLayer
@@ -3123,6 +3148,13 @@ local function spriteStack(image, layout)
   }, StackAsset)
 end
 
+---@param source ImageData|Canvas sprite pixels; an Image keeps none, so load ImageData
+---@param options SceneExtrudeOptions
+---@return SceneExtrudedSprite
+local function extrudedSprite(source, options)
+  return require("tuascene3d_extrude").build(source, options)
+end
+
 -- Bake unit-sized quads once. Each placement supplies its dimensions and yaw to the shader.
 function StackAsset:getMesh()
   if self.mesh then
@@ -4998,6 +5030,7 @@ return {
   _meshFormat = meshFormat,
   _fitModelBox = fitModelBox,
   spriteStack = spriteStack,
+  extrudedSprite = extrudedSprite,
   directionalSprite = directionalSprite,
   billboardArt = billboardArt,
   depthPass = depthPass,

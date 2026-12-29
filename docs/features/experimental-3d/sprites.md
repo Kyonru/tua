@@ -4,7 +4,7 @@ icon: lucide/images
 
 # Billboards, sprite stacks and batches
 
-Use a billboard for a facing sprite, a directional sprite for different views of an actor and a stack for a prop assembled from horizontal slices. In a field of repeated plants, a retained batch lets the camera reject whole patches. The individual and batched examples below share the same world coordinates.
+Use a billboard for a facing sprite, a directional sprite for different views of an actor, a stack for a prop assembled from horizontal slices and an extruded sprite for a pixel-art prop with solid sides. In a field of repeated plants, a retained batch lets the camera reject whole patches. The individual and batched examples below share the same world coordinates.
 
 Choose the artwork by moving the camera around the object:
 
@@ -13,6 +13,7 @@ Choose the artwork by moving the camera around the object:
 | A glowing pickup or painted impact | Billboard or billboard art | The same silhouette stays readable as the camera turns. |
 | An enemy with a front, side and back | Directional sprite sheet | With eight views, a quarter turn around a stationary enemy advances two cells on the horizontal row. |
 | A chunky battery with a visible top | Sprite stack | The horizontal slices give the prop depth, including when seen from above. |
+| A key, coin or token drawn as one sprite | Extruded sprite | The sprite keeps its face and gains sides in its edge colors, so it stays solid edge-on. |
 | A prop with a doorway or an asymmetric silhouette | [Imported model](models.md) | The side and back have their own geometry. Add a collider for the doorway. |
 | A meadow with many copies of one plant | Billboard batch with sway | The base stays planted while the tip moves. Camera-facing cards still have a flat silhouette. |
 
@@ -90,6 +91,37 @@ frame:stack(battery, { position = feet, yaw = math.rad(90) }, {
 Use equal-sized cells with no gutters. The first cell is the bottom slice. Cells proceed left to right, then down the next row. Unused trailing cells are allowed. Position is the center of the bottom slice, and the last slice sits at the specified height. A one-slice asset stays at its base. At zero yaw the top of the artwork points along +Z. The stack shares the box and billboard depth buffer. Add a box separately if the stack needs to participate in ray queries.
 
 Walk around the battery to see the slice edges describe its depth. For a character whose limbs must move independently, use an [animated model](models.md#play-an-imported-actor) and a [character collider](movement.md#moving-a-queryable-character).
+
+## Extrude a sprite into a solid
+
+`Scene3D.extrudedSprite` turns a sprite's opaque pixels into a solid model for a daylight world. Pass the pixels as `ImageData` or a `Canvas`; LÖVE keeps no copy of an `Image`'s pixels. Build the model once and place it with `world:addModel`.
+
+```tua
+local pixels = love.image.newImageData("assets/key.png")
+local key = Scene3D.extrudedSprite(pixels, {
+  height = 1,
+  depth = 0.2,
+  outline = { color = { 0.1, 0.05, 0.15 }, sides = { 0.55, 0.2, 0.75 } },
+  border = { color = { 0.1, 0.05, 0.15 } },
+})
+pixels:release()
+world:addModel(key, { position = { x = 0, y = 0, z = 2 }, yaw = 0.4 })
+```
+
+Each opaque pixel becomes a block. The blocks' faces merge into rectangles, so a sprite costs triangles along its outline, not for every pixel. `height` is the height of the whole image in world units, including transparent margins. The width follows the image's aspect, and `depth` is the thickness along local Z. The front faces +Z.
+
+A large image needs fewer blocks. Pass `cells` to read it as that many blocks across its longer side. Each block takes the average color of its pixels, weighted by alpha. `alphaCutoff` sets how much of a block must be opaque, and defaults to 0.5. A grid may hold at most 262,144 blocks, outline and border included.
+
+The front and back show the sprite's pixels. By default each side stretches its edge pixel's color across the depth. Pass `sides = { r, g, b }` to give every side one color.
+
+- **`outline`** adds a ring of blocks around the sprite with rounded corners, `cells` wide (default 1). Its faces sit a little behind the sprite's and take `color`, black by default. Its sides take `sides`, so a contrasting color reads as a 3D block, as in graffiti lettering.
+- **`border`** draws a line `cells` wide around the whole solid in `color`, black by default. It is a second, larger copy turned inside out, drawn with its front faces culled. It shows only beyond the solid's edges, including around holes, and casts no shadow.
+
+The default `anchor = "feet"` stands the lowest solid block on the origin, so transparent rows below the sprite drop away. `anchor = "center"` puts the center of the image on the origin. Both center the image on X and the depth on Z. `bounds()` gives the solid's extent without the border.
+
+Pass `material` for the solid's [daylight material](records/rendering.md#scenedaylightmaterial). The border borrows its `ramp` and `bias`. The solid's faces wind outward, so `cull = "back"` is safe on it. The model owns its meshes and a small color atlas. Call `release()` after its last draw.
+
+The [typed example](https://github.com/Kyonru/tua-lang/blob/main/examples/features/src/extruded_sprite.tua) builds a key from a few lines of text.
 
 ## Fields of static billboards
 

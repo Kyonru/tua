@@ -54,6 +54,7 @@ uses the same world contract as inference.
 | `Scene3D.billboardBatch(image: Image, placements: { SceneBillboardPlacement }, cellSize: number?)` | [`SceneBillboardBatch`](#scenebillboardbatch) | Omit cellSize for one patch; supply a positive size to cull smaller X/Z patches. |
 | `Scene3D.lineBatch(style: SceneLineStyle)` | [`SceneLineBatch`](#scenelinebatch) | Create a refillable batch of ribbons sharing a width and tint. |
 | `Scene3D.spriteStack(image: Image, layout: SceneStackLayout)` | [`SceneStackAsset`](records/index.md#opaque-handles) | Read an atlas as horizontal slices, bottom first. |
+| `Scene3D.extrudedSprite(source: ImageData\|Canvas, options: SceneExtrudeOptions)` | [`SceneExtrudedSprite`](#sceneextrudedsprite) | Turn opaque pixels into a solid model for `addModel`, with an optional outline and border. [Guide](sprites.md#extrude-a-sprite-into-a-solid) |
 | `Scene3D.directionalSprite(image: Image, layout: SceneDirectionalLayout)` | [`SceneDirectionalAsset`](records/index.md#opaque-handles) | Select atlas views from heading and camera elevation. |
 | `Scene3D.billboardArt(paint: fun(p: ScenePainter))` | [`ScenePaintArt`](#scenepaintart) | Record local painter commands once for repeated submissions. |
 | `Scene3D.depthPass()` | [`SceneDepthPass`](#scenedepthpass) | Allocate a readable floating-point depth canvas on demand. |
@@ -332,6 +333,16 @@ world XZ direction. Pad both horizontal bounds by this reach in local units.
 Pad all three axes if the mesh can tilt. The material supplies the gust
 strength (default 1) and direction. The mesh clock drives the local waves,
 branches and flutter.
+
+### SceneExtrudedSprite
+
+Place it with `world:addModel` in a daylight world. [Guide](sprites.md#extrude-a-sprite-into-a-solid)
+
+| Member | Returns | Behavior |
+| --- | --- | --- |
+| `parts` | `{ SceneModelPart }` | The solid, then the border when there is one. |
+| `bounds()` | [`SceneModelBounds`](records/models.md#scenemodelbounds) | Model-space extent of the solid, without the border. |
+| `release()` | — | Release the meshes and atlas after the last draw. |
 
 ### SceneStaticModel
 
