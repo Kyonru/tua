@@ -1,5 +1,6 @@
 //! Android debug builds and explicit, serial-scoped ADB operations.
 mod apk;
+mod logs;
 use crate::{package::PackageOptions, CliError};
 pub(crate) use apk::build_apk;
 use std::fs::File;
@@ -129,50 +130,6 @@ impl Device {
             .map_err(|_| CliError::usage(format!("{id} is no longer running")))?;
         Ok(value)
     }
-    pub(crate) fn logs(&self, pid: &str) -> Result<String, CliError> {
-        self.text(&[
-            "logcat",
-            "-d",
-            "--pid",
-            pid,
-            "-s",
-            "SDL/APP",
-            "LOVE",
-            "AndroidRuntime",
-            "libc:F",
-        ])
-    }
-    pub(crate) fn history(&self, id: &str) -> Result<String, CliError> {
-        if !apk::valid_id(id) {
-            return Err(CliError::usage("invalid Android application identifier"));
-        }
-        let list = self.text(&["shell", "pm", "list", "packages", "-U", id])?;
-        let uid = package_uid(&list, id).ok_or_else(|| {
-            CliError::usage(format!(
-                "{id} is not installed on {}. Use the same --name or --identifier as tua run.",
-                self.serial
-            ))
-        })?;
-        let logs = self.text(&[
-            "logcat",
-            "-d",
-            &format!("--uid={uid}"),
-            "-s",
-            "SDL/APP",
-            "LOVE",
-            "AndroidRuntime",
-            "libc:F",
-        ])?;
-        Ok(format!(
-            "{id} on {} (retained logs across launches)\n{}",
-            self.serial,
-            if logs.is_empty() {
-                "No retained game logs."
-            } else {
-                &logs
-            }
-        ))
-    }
     pub(crate) fn run(
         &self,
         apk: &Path,
@@ -198,7 +155,7 @@ impl Device {
                 "{id} failed during startup\n{logs}"
             )));
         }
-        if options.logs {
+        if options.logs && !options.follow {
             message.push('\n');
             message.push_str(&logs);
         }

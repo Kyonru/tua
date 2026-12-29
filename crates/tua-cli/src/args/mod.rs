@@ -45,6 +45,7 @@ Options:
   --target <kind>   With package, love (default), windows, macos, web, android, or custom:<name>
   --adb <serial> --port <folder>  Update an installed KNULLI .love over ADB
   --list-targets    With package, print configured custom targets as JSON without building
+  --follow          With Android logs or run, stream new messages until Ctrl+C
   --android         Run, replay or read logs on Android, optionally with --device SERIAL
   --love <path>     With Android, the official LÖVE 11.5 APK. With desktop packaging, the Windows directory or love.app
                     With desktop dev, replay or check, the LÖVE executable
@@ -162,8 +163,8 @@ pub fn command_help(command: CommandName) -> &'static str {
         CommandName::Fmt => "tua fmt - format project source files\n\nUsage:\n  tua fmt [--check] [--language luau] [PATH ...]\n  tua fmt [--check] [--language luau] --stdin-filepath PATH\n\nExplicit paths accept Tua and Lua files within the current project.\nA standalone .tua or .luau path uses Luau formatting.\nStdin mode prints only formatted source and never writes files.\n",
         CommandName::Lint => "tua lint - run lint rules\n\nUsage:\n  tua lint [--strict]\n",
         CommandName::Build => "tua build - check and emit Lua output\n\nUsage:\n  tua build [--emit-on-error] [--no-cache] [--build-report]\n\n--no-cache bypasses the persistent successful-build cache.\n--build-report explains cache decisions and reports phase durations on stderr.\n",
-        CommandName::Logs => "tua logs - read retained app logs without launching or rebuilding\n\nUsage:\n  tua logs --android [--device SERIAL] [--name NAME] [--identifier ID]\n",
-        CommandName::Run => "tua run - install and launch a debug APK on an authorized device\n\nUsage:\n  tua run --android [--device SERIAL] [--love APK] [--name NAME] [--identifier ID] [--logs] [--screenshot FILE]\n",
+        CommandName::Logs => "tua logs - read app logs without launching or rebuilding\n\nUsage:\n  tua logs --android [--device SERIAL] [--name NAME] [--identifier ID] [--follow]\n\nBy default print retained messages. With --follow, stream new messages until Ctrl+C.\n",
+        CommandName::Run => "tua run - install and launch a debug APK on an authorized device\n\nUsage:\n  tua run --android [--device SERIAL] [--love APK] [--name NAME] [--identifier ID] [--logs] [--follow] [--screenshot FILE]\n\n--logs prints startup messages. --follow includes startup and streams until Ctrl+C.\n",
         CommandName::Package => "tua package - build and package a LOVE game\n\nUsage:\n  tua package [--target love|windows|macos|web|android|custom:<name>] [--love PATH] [--web-player PATH] [--name NAME] [--identifier ID]\n  tua package --name NAME --adb SERIAL --port FOLDER\n  tua package --list-targets\n",
         CommandName::Traceback => "tua traceback - remap generated Lua traceback lines\n\nUsage:\n  tua traceback [--maps PATH] [FILE]\n",
         CommandName::Watch => "tua watch - rebuild when source files change\n\nUsage:\n  tua watch\n",
@@ -261,6 +262,9 @@ where
         match arg.as_str() {
             "--android" if matches!(command, CommandName::Run | CommandName::Logs) => {
                 options.package.target = PackageTarget::Android
+            }
+            "--follow" if matches!(command, CommandName::Run | CommandName::Logs) => {
+                options.package.follow = true
             }
             "--logs" if command == CommandName::Run => options.package.logs = true,
             "--device" | "--screenshot"

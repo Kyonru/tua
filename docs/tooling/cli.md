@@ -299,10 +299,12 @@ emitted runtime files.
 ```bash
 tua run --android --device emulator-5554 --logs --screenshot launch.png
 tua logs --android --device emulator-5554
+tua logs --android --device emulator-5554 --follow
 ```
 
 `run` builds, installs and launches the debug APK. `logs` reads app logs
 across launches and maps tracebacks to local source where maps exist.
+Add `--follow` to either command to stream new messages until Ctrl+C.
 See [Android setup and options](packaging.md#android).
 
 ## `package`

@@ -170,6 +170,21 @@ restarting. Android can rotate old logs out. With `emit_maps = true`, Tua
 uses the local build's maps and retains generated Lua locations. Check the
 timestamp and use maps from the corresponding build when comparing versions.
 
+### Follow a running game
+
+To catch a failure as it happens, start the stream, reproduce the issue
+on the device and press Ctrl+C in the terminal. The game keeps running.
+
+```sh
+tua logs --android --name Demo --follow
+```
+
+The stream starts at the device's current time and leaves its log buffer
+intact. It follows the app's UID through process restarts. To include
+startup messages for a new build, use `tua run --android --name Demo --follow`.
+Tua loads the source maps once when the stream opens. Start a fresh stream
+after installing a different build.
+
 ## Other Platforms
 
 Players on Linux, or anyone with LOVE installed, can run the `.love` file

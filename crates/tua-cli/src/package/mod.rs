@@ -59,6 +59,7 @@ pub struct PackageOptions {
     pub list_targets: bool,
     pub launch: bool,
     pub logs: bool,
+    pub follow: bool,
     pub device: Option<String>,
     pub screenshot: Option<PathBuf>,
     pub adb: Option<String>,
@@ -83,6 +84,10 @@ pub(crate) fn android_logs(
     let name = package_name(options.name.as_deref(), workspace.root());
     let id = android_id(options, &name);
     let device = crate::android::Device::select(options.device.as_deref())?;
+    if options.follow {
+        let since = device.timestamp()?;
+        return device.follow(&id, workspace.primary_output_root(), &since, "");
+    }
     let logs = device.history(&id)?;
     Ok(crate::android::remap(
         &logs,
@@ -199,7 +204,11 @@ pub(crate) fn run_package(
             crate::android::build_apk(&archive, &name, &id, options.love.as_deref(), &apk)?;
             lines.push(format!("packaged {}", display(cwd, &apk)));
             if let Some(device) = device {
+                let since = options.follow.then(|| device.timestamp()).transpose()?;
                 lines.push(device.run(&apk, &id, options, &out_dir)?);
+                if let Some(since) = since {
+                    return device.follow(&id, &out_dir, &since, &lines.join("\n"));
+                }
             }
         }
         (PackageTarget::Windows, Some(runtime)) => {

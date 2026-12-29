@@ -10,6 +10,7 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 - [Android debug builds](docs/tooling/packaging.md#android) in the CLI and
   VS Code package picker. Launch with `tua run --android`, inspect mapped
   errors with `tua logs --android` and test with `tua replay --android`.
+  Add `--follow` to Android run or logs to stream live tracebacks.
 
 - [Extrude a sprite into a solid](docs/features/experimental-3d/sprites.md#extrude-a-sprite-into-a-solid)
   daylight model with `Scene3D.extrudedSprite`, with an optional outline ring

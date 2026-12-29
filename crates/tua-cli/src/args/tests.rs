@@ -484,21 +484,23 @@ fn android_commands_separate_launch_from_packaging_and_log_access() {
         "--device",
         "emulator-5554",
         "--logs",
+        "--follow",
         "--screenshot",
         "game.png",
     ])
     .unwrap() else {
         panic!("expected run")
     };
-    assert!(options.package.launch && options.package.logs);
+    assert!(options.package.launch && options.package.logs && options.package.follow);
     assert_eq!(options.package.device.as_deref(), Some("emulator-5554"));
     assert_eq!(options.package.screenshot, Some("game.png".into()));
     let CliAction::Command { options, .. } =
-        parse_args(["logs", "--android", "--name", "Moon-Run"]).unwrap()
+        parse_args(["logs", "--android", "--name", "Moon-Run", "--follow"]).unwrap()
     else {
         panic!("expected logs")
     };
     assert!(!options.package.launch);
+    assert!(options.package.follow);
     assert_eq!(options.package.name.as_deref(), Some("Moon-Run"));
     let CliAction::Command { options, .. } =
         parse_args(["replay", "scenario.lua", "--android", "--device", "phone"]).unwrap()
@@ -509,6 +511,8 @@ fn android_commands_separate_launch_from_packaging_and_log_access() {
     assert!(replay.android);
     assert_eq!(replay.device.as_deref(), Some("phone"));
     assert!(parse_args(["run"]).is_err());
+    assert!(parse_args(["logs", "--follow"]).is_err());
+    assert!(parse_args(["package", "--target", "android", "--follow"]).is_err());
     assert!(parse_args(["run", "--android", "--love", "--logs"]).is_err());
     assert!(parse_args(["logs", "--android", "--screenshot", "capture.png"]).is_err());
     assert!(parse_args(["replay", "scenario.lua", "--device", "phone"]).is_err());
