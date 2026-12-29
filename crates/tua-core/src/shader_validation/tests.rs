@@ -296,3 +296,54 @@ fn validation_expands_includes_and_maps_errors_back_to_the_included_file() {
     assert_eq!(diagnostics[0].line, 1);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn mobile_only_failures_need_a_matching_desktop_success_to_warn_in_the_editor() {
+    let mut desktop = ShaderValidationRequest {
+        source_origin: Some(SourcePosition { line: 4, column: 3 }),
+        source_map: None,
+        mode: crate::config::ShaderValidationMode::Auto,
+        asset: crate::ProjectAsset {
+            path: "main.lua".into(),
+            relative_path: "<inline shader>".into(),
+            category: crate::AssetCategory::Shader,
+            extension: "glsl".into(),
+            references: vec![],
+            dimensions: None,
+        },
+        target: ShaderTarget::Desktop,
+        source: "extern float amount;".into(),
+    };
+    let mobile = ShaderValidationRequest {
+        target: ShaderTarget::Gles,
+        ..desktop.clone()
+    };
+    let failure = ShaderValidationOutcome::Rejected("invalid".into());
+    let outcomes = [failure.clone(), ShaderValidationOutcome::Valid];
+    let requests = [mobile.clone(), desktop.clone()];
+    let severity = |requests: &[ShaderValidationRequest], results: &[ShaderValidationOutcome]| {
+        editor_validation_reports(requests, results)
+            .next()
+            .unwrap()
+            .0
+            .severity
+    };
+    assert_eq!(severity(&requests, &outcomes), DiagnosticSeverity::Warning);
+    assert_eq!(
+        validation_diagnostics(&requests, &outcomes)[0].severity,
+        DiagnosticSeverity::Error
+    );
+    assert_eq!(
+        severity(&requests[..1], &outcomes),
+        DiagnosticSeverity::Error
+    );
+    assert_eq!(
+        severity(&requests, &[failure.clone(), failure]),
+        DiagnosticSeverity::Error
+    );
+    desktop.source_origin = None;
+    assert_eq!(
+        severity(&[mobile, desktop], &outcomes),
+        DiagnosticSeverity::Error
+    );
+}

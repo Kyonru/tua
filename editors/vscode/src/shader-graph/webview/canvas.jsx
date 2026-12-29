@@ -101,11 +101,12 @@ const ShaderNode = memo(function ShaderNode({ data, selected, isConnectable }) {
   const type = cardType(data);
   const outputLabel = data.outputLabel || data.uniform?.type || data.output || data.builtin?.output || node.socket?.type || node.wire?.scalar || "Out";
   const line = node.range.start.line + 1;
-  return <div className={"node" + (node.diagnostics ? " diagnostic" : "")} role="button"
+  const warning = node.diagnostics?.every(d => d.warning);
+  return <div className={"node" + (warning ? " diagnostic warning" : node.diagnostics ? " diagnostic" : "")} role="button"
     style={{ "--accent": palette[category] }} data-glsl={type} data-node={node.id} data-kind={node.kind}
     data-stage={data.stage} data-family={data.family} data-boundary={data.boundary} data-uniform={data.uniform?.name} data-builtin={data.builtin?.title}
     data-vertical={data.vertical || undefined} data-off={data.off ? "" : undefined} data-label={node.label} aria-pressed={selected} tabIndex={selected ? 0 : -1}
-    aria-label={(node.annotation?.label ? node.annotation.label + ", " : "") + (data.resultLabel ? data.resultLabel + ", " : "") + actions.labelFor(node) + " " + node.label + (data.stage ? ", " + data.stage + " stage" : "") + (collapsed ? ", collapsed" : "") + (data.off ? ", not in this preview" : "") + (node.diagnostics ? ", has diagnostics" : "")}
+    aria-label={(node.annotation?.label ? node.annotation.label + ", " : "") + (data.resultLabel ? data.resultLabel + ", " : "") + actions.labelFor(node) + " " + node.label + (data.stage ? ", " + data.stage + " stage" : "") + (collapsed ? ", collapsed" : "") + (data.off ? ", not in this preview" : "") + (warning ? ", " + node.diagnostics[0].label : node.diagnostics ? ", has diagnostics" : "")}
     title={node.diagnostics?.map(d => [d.label, d.text].filter(Boolean).join("\n")).join("\n") || [node.label, data.off].filter(Boolean).join("\n")}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;

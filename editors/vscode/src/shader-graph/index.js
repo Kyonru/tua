@@ -2,7 +2,7 @@
 
 const vscode = require("vscode");
 const { draftDetails, extractedDetails, mappedDetails, connectedDetails } = require("./draft-details");
-const { attachDiagnostics, rawErrors } = require("./diagnostics");
+const { attachDiagnostics, rawErrors, validatorMessage } = require("./diagnostics");
 const { updateDetails } = require("./node-details");
 const { assignKeys, migrateKeys } = require("./layout-keys");
 const path = require("node:path");
@@ -299,10 +299,8 @@ class ShaderGraphDocument {
     }
     const diagnostics = (snapshot.diagnostics || []).slice(0, 100).map(diagnostic => {
       const range = vscodeRange(diagnostic.range);
-      const { validator, target, stage, raw, message } = diagnostic.data?.shader || {};
-      const label = [validator, stage].filter(Boolean).join(" · ");
       return { start: this.document.offsetAt(range.start), end: this.document.offsetAt(range.end),
-        line: range.start.line, text: message || diagnostic.message, label, target, raw };
+        line: range.start.line, ...validatorMessage(diagnostic) };
     });
     attachDiagnostics(nodes, diagnostics);
     if (this.restoreDraftInputs) {

@@ -322,6 +322,27 @@ In trusted workspaces, shader validation uses LÖVE with a headless
 `glslangValidator` fallback in `auto` mode. Set `[shaders].validate` to `love`
 or `glslang` to choose explicitly.
 
+To catch mobile compatibility issues while editing, enable both targets in
+`tua.toml` and install [glslangValidator](../cli.md#shader-tools).
+
+```toml
+[shaders]
+validate = "auto"
+targets = ["desktop", "gles"]
+```
+
+For combined shaders, the editor also links the two GLES stages with glslang.
+If linking is unavailable, the language server logs a message and keeps the
+stage diagnostics. If desktop validation succeeds and GLES fails on the same
+source, the editor shows a warning on the shader and its loader calls. Shader
+Graph highlights the affected node and shows the compiler message in the
+inspector. A failure on the only configured target or on desktop is an error.
+Explicit CLI checks treat failures on any requested target as errors.
+
+These checks cover compilation and linking. They cannot predict frame rate.
+Use [Android shader checks](../cli.md#android-shaders) to exercise runtime-generated
+shaders on a device.
+
 Validation starts after 500 ms of idle time and does not block completion or
 hover. Unchanged inputs and validator identities are cached; replacing a
 validator invalidates its results on the next run. Stale results are discarded.

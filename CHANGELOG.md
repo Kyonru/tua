@@ -7,6 +7,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Mobile compatibility warnings](docs/tooling/lsp/shaders.md#shader-compilation-diagnostics)
+  in the editor and Shader Graph when desktop validation passes and GLES fails.
+  With glslang installed, the editor also checks combined GLES program links.
+
 - [Android shader checks](docs/tooling/cli.md#android-shaders) with
   `tua check --android`. Link combined GLES shaders, check startup on a
   selected device and detect caught shader failures with `tua replay --check-shaders`.

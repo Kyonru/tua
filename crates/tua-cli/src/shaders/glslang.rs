@@ -19,45 +19,6 @@ pub(crate) struct ProjectShaderValidator {
 }
 
 impl ProjectShaderValidator {
-    // LÖVE validates stages independently, so shared GLES declarations can
-    // still disagree when the driver links a program.
-    pub(crate) fn link_gles(
-        &self,
-        requests: &[ShaderValidationRequest],
-        outcomes: &mut [ShaderValidationOutcome],
-    ) -> Result<usize, String> {
-        let mut directory = None;
-        let mut linked = 0;
-        for (request, outcome) in requests.iter().zip(outcomes) {
-            if request.target != ShaderTarget::Gles || *outcome != ShaderValidationOutcome::Valid {
-                continue;
-            }
-            let units = shader_compile_units(&request.source, request.target)?;
-            if units.len() != 2 {
-                continue;
-            }
-            if directory.is_none() {
-                directory = Some(ValidatorDirectory::new().map_err(|e| e.to_string())?);
-            }
-            let directory = directory.as_ref().unwrap();
-            for unit in units {
-                let file = match unit.stage {
-                    ShaderStage::Vertex => "shader.vert",
-                    ShaderStage::Pixel => "shader.frag",
-                };
-                fs::write(directory.0.join(file), unit.source).map_err(|e| e.to_string())?;
-            }
-            let (success, output) = self
-                .glslang
-                .run(directory, &["-l", "shader.vert", "shader.frag"])?;
-            if !success {
-                *outcome = parse_glslang_link_output(&output, &request.source)?;
-            }
-            linked += 1;
-        }
-        Ok(linked)
-    }
-
     pub(crate) fn new(love: Option<&Path>) -> Self {
         Self {
             love: LoveShaderValidator::new(love),
@@ -116,6 +77,45 @@ pub(crate) fn probe_tools() -> serde_json::Value {
 }
 
 impl ShaderValidator for ProjectShaderValidator {
+    // LÖVE validates stages independently, so shared GLES declarations can
+    // still disagree when the driver links a program.
+    fn link_gles(
+        &self,
+        requests: &[ShaderValidationRequest],
+        outcomes: &mut [ShaderValidationOutcome],
+    ) -> Result<usize, String> {
+        let mut directory = None;
+        let mut linked = 0;
+        for (request, outcome) in requests.iter().zip(outcomes) {
+            if request.target != ShaderTarget::Gles || *outcome != ShaderValidationOutcome::Valid {
+                continue;
+            }
+            let units = shader_compile_units(&request.source, request.target)?;
+            if units.len() != 2 {
+                continue;
+            }
+            if directory.is_none() {
+                directory = Some(ValidatorDirectory::new().map_err(|e| e.to_string())?);
+            }
+            let directory = directory.as_ref().unwrap();
+            for unit in units {
+                let file = match unit.stage {
+                    ShaderStage::Vertex => "shader.vert",
+                    ShaderStage::Pixel => "shader.frag",
+                };
+                fs::write(directory.0.join(file), unit.source).map_err(|e| e.to_string())?;
+            }
+            let (success, output) = self
+                .glslang
+                .run(directory, &["-l", "shader.vert", "shader.frag"])?;
+            if !success {
+                *outcome = parse_glslang_link_output(&output, &request.source)?;
+            }
+            linked += 1;
+        }
+        Ok(linked)
+    }
+
     fn cache_key(&self) -> String {
         self.love
             .commands

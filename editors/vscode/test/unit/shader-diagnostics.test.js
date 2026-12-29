@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { attachDiagnostics, draftIssues, rawErrors, diagnosticRows } = require("../../src/shader-graph/diagnostics");
+const { validatorMessage, attachDiagnostics, draftIssues, rawErrors, diagnosticRows } = require("../../src/shader-graph/diagnostics");
 
 test("compiler lines follow the reported call and clear after repair", () => {
   const node = (kind, label, start, parent) => ({
@@ -35,4 +35,17 @@ test("draft repair hints distinguish missing and stale inputs from valid default
   delete node.links.A;
   assert.deepEqual(draftIssues(node, 3), []);
   assert.equal(node.diagnostics, undefined);
+});
+
+test("mobile warnings keep compiler detail and stay distinct from errors", () => {
+  const shader = { validator: "glslang", target: "gles", message: "Precision qualifiers must match", raw: "link log" };
+  const warning = validatorMessage({ severity: 2, data: { shader } });
+  const error = validatorMessage({ severity: 1, data: { shader } });
+  assert.equal(warning.label, "Mobile warning · glslang");
+  assert.equal(warning.text, shader.message);
+  assert.equal(warning.raw, shader.raw);
+  assert.equal(warning.warning, true);
+  assert.equal(error.warning, false);
+  assert.equal(error.label, "glslang");
+  assert.equal(diagnosticRows([warning, error]).length, 2);
 });

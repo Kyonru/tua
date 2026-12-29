@@ -13,6 +13,29 @@ fn shader_project_config() -> &'static str {
 
 struct FakeValidator(Arc<AtomicUsize>);
 impl ShaderValidator for FakeValidator {
+    fn link_gles(
+        &self,
+        requests: &[ShaderValidationRequest],
+        outcomes: &mut [ShaderValidationOutcome],
+    ) -> Result<usize, String> {
+        let mut linked = 0;
+        for (request, outcome) in requests.iter().zip(outcomes) {
+            if request.target == tua_core::shader_validation::ShaderTarget::Gles
+                && request.source.contains("linkMismatch")
+            {
+                *outcome = ShaderValidationOutcome::Invalid(vec![ShaderError {
+                    validator: "glslang",
+                    raw: "ERROR: Linking fragment stage".into(),
+                    stage: None,
+                    line: Some(1),
+                    message: "Precision qualifiers must match".into(),
+                }]);
+                linked += 1;
+            }
+        }
+        Ok(linked)
+    }
+
     fn validate(
         &mut self,
         requests: &[ShaderValidationRequest],
@@ -1254,4 +1277,52 @@ fn shader_graph_sends_list_literal_values_from_game_modules() {
         std::fs::read_to_string(temp.path.join("wave.glsl")).unwrap(),
         source
     );
+}
+
+#[test]
+fn mobile_link_warnings_reach_the_shader_and_its_loader() {
+    let temp = TempProject::new("shader-mobile-warning");
+    temp.write(
+        "tua.toml",
+        "language = 'luau'\nsource = '.'\n[shaders]\ntargets = ['desktop', 'gles']\n",
+    );
+    let game = "return love.graphics.newShader(\"effect.glsl\")\n";
+    let shader = "extern float linkMismatch;\nvec4 effect() { return vec4(linkMismatch); }";
+    temp.write("main.lua", game);
+    temp.write("effect.glsl", shader);
+    let mut initialize = initialize_with_root(1, temp.uri());
+    initialize["params"]["initializationOptions"] = json!({"workspaceTrusted": true});
+    let output = run_shader_chunks(
+        vec![
+            (
+                Duration::ZERO,
+                vec![
+                    initialize,
+                    did_open(&temp.uri_for("main.lua"), game),
+                    did_open(&temp.uri_for("effect.glsl"), shader),
+                ],
+            ),
+            (
+                Duration::from_millis(1500),
+                vec![json!({"jsonrpc":"2.0","method":"exit"})],
+            ),
+        ],
+        Arc::new(AtomicUsize::new(0)),
+    );
+    for path in ["effect.glsl", "main.lua"] {
+        let warning = output
+            .iter()
+            .filter(|m| {
+                m["method"] == "textDocument/publishDiagnostics"
+                    && m["params"]["uri"] == temp.uri_for(path)
+            })
+            .flat_map(|m| m["params"]["diagnostics"].as_array().unwrap())
+            .find(|d| d["code"] == "TL2016")
+            .unwrap_or_else(|| panic!("missing warning for {path}: {output:?}"));
+        assert_eq!(warning["severity"], 2);
+        if path == "effect.glsl" {
+            assert_eq!(warning["data"]["shader"]["target"], "gles");
+            assert_eq!(warning["data"]["shader"]["validator"], "glslang");
+        }
+    }
 }

@@ -1,5 +1,13 @@
 "use strict";
 
+function validatorMessage(diagnostic) {
+  const { validator, target, stage, raw, message } = diagnostic.data?.shader || {};
+  const warning = diagnostic.severity === 2;
+  const prefix = warning ? (target === "gles" ? "Mobile warning" : "Warning") : "";
+  const label = [prefix, validator, stage].filter(Boolean).join(" · ");
+  return { text: message || diagnostic.message, label, target, raw, warning };
+}
+
 // Validators often report column one. Prefer a unique quoted identifier on
 // that line, then the enclosing statement. Never search other source lines.
 function attachDiagnostics(nodes, diagnostics) {
@@ -47,4 +55,4 @@ function draftIssues(node, version) {
   return problems;
 }
 
-module.exports = { attachDiagnostics, rawErrors, draftIssues, diagnosticRows };
+module.exports = { validatorMessage, attachDiagnostics, rawErrors, draftIssues, diagnosticRows };

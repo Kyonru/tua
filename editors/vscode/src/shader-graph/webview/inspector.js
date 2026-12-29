@@ -614,7 +614,7 @@ function drawInspector(entry, controls, draft, pending, actions) {
     }
     const problems = make("section");
     problems.append(make("h3", "Diagnostics"), list);
-    problems.className = "inspect-diagnostics";
+    problems.className = node.diagnostics.every(d => d.warning) ? "inspect-diagnostics warning" : "inspect-diagnostics";
     problems.firstChild.prepend(icon("warning"));
     if (node.diagnostics.some(d => d.raw)) {
       problems.append(button("Copy raw errors", () => actions.send("copyErrors")));

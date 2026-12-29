@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, SyncSender};
 use std::time::{Duration, Instant};
-use tua_core::shader_validation::{validation_reports, ShaderValidator};
+use tua_core::shader_validation::{editor_validation_reports, ShaderValidator};
 
 const DEBOUNCE: Duration = Duration::from_millis(500);
 
@@ -59,6 +59,7 @@ impl ShaderWorker {
             let mut previous_inputs = Vec::new();
             let mut previous_validator = String::new();
             let mut previous_outcomes = Vec::new();
+            let mut link_note = None;
             while let Ok(job) = receiver.recv() {
                 let result = (|| {
                     if let Some(error) = &job.error {
@@ -91,17 +92,23 @@ impl ShaderWorker {
                         if inputs == previous_inputs && validator_key == previous_validator {
                             previous_outcomes.clone()
                         } else {
-                            let outcomes = validator.validate(requests)?;
+                            let mut outcomes = validator.validate(requests)?;
                             if outcomes.len() != requests.len() {
                                 return Err("incomplete shader validator results".to_owned());
                             }
+                            link_note = validator
+                                .link_gles(requests, &mut outcomes)
+                                .err()
+                                .map(|error| format!("GLES link check incomplete: {error}"));
                             previous_inputs = inputs;
                             previous_validator = validator_key;
                             previous_outcomes = outcomes.clone();
                             outcomes
                         };
                     let mut diagnostics = BTreeMap::<String, Vec<Value>>::new();
-                    for (diagnostic, target, error) in validation_reports(requests, &outcomes) {
+                    for (diagnostic, target, error) in
+                        editor_validation_reports(requests, &outcomes)
+                    {
                         if let Some(adopted) = adopted
                             .as_ref()
                             .filter(|batch| batch.owns(&diagnostic.file))
@@ -128,7 +135,7 @@ impl ShaderWorker {
                 // for the next edit. Cached outcomes still avoid revalidation.
                 validator.stop();
                 let (diagnostics, note) = match result {
-                    Ok(diagnostics) => (diagnostics, None),
+                    Ok(diagnostics) => (diagnostics, link_note.clone()),
                     Err(note) => (BTreeMap::new(), Some(note)),
                 };
                 let mut event = ServerEvent::ShadersFinished(ShaderResult {
@@ -268,7 +275,7 @@ impl LspServer {
             if self.shaders.last_note.as_ref() != Some(note) {
                 messages.push(
                     json!({"jsonrpc":"2.0", "method":"window/logMessage", "params":{
-                        "type": 2, "message": format!("Shader validation unavailable: {note}")
+                        "type": 2, "message": format!("Shader validation: {note}")
                     }}),
                 );
             }

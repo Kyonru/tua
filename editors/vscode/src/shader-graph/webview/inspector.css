@@ -190,6 +190,7 @@
 .inspect-stepper [data-direction=down] svg { transform: rotate(90deg); }
 .inspect-diagnostics, .inspect-draft { padding: 12px; }
 .inspect-diagnostics h3 { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--vscode-errorForeground); }
+.inspect-diagnostics.warning h3 { color: var(--vscode-editorWarning-foreground); }
 #inspector-body .inspect-diagnostics ul { padding-left: 16px; margin-top: 8px; }
 .inspect-diagnostics li { overflow-wrap: anywhere; }
 .inspect-diagnostics strong { display: block; margin-bottom: 3px; }

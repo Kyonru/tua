@@ -393,6 +393,16 @@ pub trait ShaderValidator: Send {
         String::new()
     }
 
+    /// Optionally link combined GLES programs after validating individual stages.
+    /// Preserve successful stage diagnostics if the linker itself is unavailable.
+    fn link_gles(
+        &self,
+        _requests: &[ShaderValidationRequest],
+        _outcomes: &mut [ShaderValidationOutcome],
+    ) -> Result<usize, String> {
+        Ok(0)
+    }
+
     /// Release external resources when no referenced shaders need validation.
     fn stop(&mut self) {}
 
@@ -515,6 +525,44 @@ pub fn validation_diagnostics(
     validation_reports(requests, outcomes)
         .map(|(diagnostic, _, _)| diagnostic)
         .collect()
+}
+
+/// In the editor, distinguish a portability problem from a broken shader.
+/// A GLES-only project still gets errors. Explicit CLI checks stay strict.
+pub fn editor_validation_reports<'a>(
+    requests: &'a [ShaderValidationRequest],
+    outcomes: &'a [ShaderValidationOutcome],
+) -> impl Iterator<Item = (Diagnostic, ShaderTarget, Option<&'a ShaderError>)> + 'a {
+    fn key(request: &ShaderValidationRequest) -> (&Path, Option<(usize, usize)>, &str) {
+        (
+            &request.asset.path,
+            request.source_origin.map(|p| (p.line, p.column)),
+            &request.source,
+        )
+    }
+    let desktop: std::collections::HashSet<_> = requests
+        .iter()
+        .zip(outcomes)
+        .filter(|(r, result)| {
+            r.target == ShaderTarget::Desktop && **result == ShaderValidationOutcome::Valid
+        })
+        .map(|(r, _)| key(r))
+        .collect();
+    requests
+        .iter()
+        .zip(outcomes)
+        .flat_map(move |(request, result)| {
+            let mobile_only =
+                request.target == ShaderTarget::Gles && desktop.contains(&key(request));
+            validation_reports(std::slice::from_ref(request), std::slice::from_ref(result)).map(
+                move |(mut diagnostic, target, error)| {
+                    if mobile_only {
+                        diagnostic.severity = crate::DiagnosticSeverity::Warning;
+                    }
+                    (diagnostic, target, error)
+                },
+            )
+        })
 }
 
 /// Preserve provenance across include remapping. Only diagnostics on shader

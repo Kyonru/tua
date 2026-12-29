@@ -222,6 +222,8 @@ input.scrubbing::selection { background: transparent; color: inherit; }
 .node[data-off] > * { opacity: .55; }
 .node.diagnostic { border-color: var(--vscode-editorError-foreground); }
 .node.diagnostic .caption { color: var(--vscode-errorForeground); }
+.node.diagnostic.warning { border-color: var(--vscode-editorWarning-foreground); }
+.node.diagnostic.warning .caption { color: var(--vscode-editorWarning-foreground); }
 form > * { margin: 0 0 10px; }
 h2 { font-size: 1.1em; }
 label { display: grid; gap: 4px; }
