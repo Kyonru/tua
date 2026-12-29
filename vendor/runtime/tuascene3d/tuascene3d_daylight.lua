@@ -668,7 +668,7 @@ vec3 worldWind(vec3 point, vec3 originWS, vec3 scale, out float light) {
 local depth = sway .. [[
 extern highp vec3 origin, scale;
 extern highp vec4 rotation;
-extern float resolution, cardMode, cardSize, cardOffset, cutoff;
+extern highp float resolution, cardMode, cardSize, cardOffset, cutoff;
 extern bool flipV, masked;
 extern Image mask;
 varying highp float distanceToSun;
@@ -781,10 +781,11 @@ extern highp vec3 origin, scale;
 extern highp vec4 rotation;
 extern highp vec2 center, pixelScale;
 extern highp float perspective, orthoFar, nearPlane, time;
-extern vec2 wind;
+// GLES gives the two stages different default precision. Match shared declarations.
+extern highp vec2 wind;
 extern bool grass;
 varying highp vec3 normalWS, pointWS;
-varying vec3 instanceTint;
+varying highp vec3 instanceTint;
 #ifdef SCENE_ROOT_BLEND
 varying highp vec4 rootPaint;
 #endif

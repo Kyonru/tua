@@ -343,6 +343,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Fixed
 
+- Scene3D daylight shaders now match shared precision across shader stages
+  on OpenGL ES.
+
 - `tua level new` checks for overlapping output directories, preserves comments
   on empty pipeline lists and rolls back after a failed ignore-file update.
   The printed example also works for names like `end`. PNG height maps with
