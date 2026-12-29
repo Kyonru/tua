@@ -6,7 +6,7 @@ tua replay - run a scripted input scenario in native LÖVE
 
 Usage:
   tua replay SCENARIO [--frames N] [--fps N] [--seed N] [--timeout SECONDS]
-             [--android [--device SERIAL]] [--love PATH] [--output DIR] [--capture] [--video] [--ffmpeg PATH]
+             [--android [--device SERIAL]] [--check-shaders] [--love PATH] [--output DIR] [--capture] [--video] [--ffmpeg PATH]
 
 Run from the project root. SCENARIO is a Lua file or a .tua/.luau file in the
 project source or [test].source. Return a table with a verify(context) hook.
@@ -20,6 +20,7 @@ Use context.key, context.pointer and context.game to exercise the game.
   --device ID   ADB serial when using --android
   --love PATH   LÖVE executable on desktop or official LÖVE 11.5 APK on Android
   --output DIR  New evidence directory (default .tua/replays/<run>)
+  --check-shaders  Count shader builds and fail even on caught newShader errors
   --capture     Save a PNG per frame
   --video       Capture frames and encode a silent replay.mp4
   --ffmpeg PATH Encoder for --video (default ffmpeg)
@@ -39,6 +40,7 @@ pub struct ReplayOptions {
     pub device: Option<String>,
     pub love: Option<PathBuf>,
     pub output: Option<PathBuf>,
+    pub check_shaders: bool,
     pub capture: bool,
     pub video: bool,
     pub ffmpeg: PathBuf,
@@ -56,6 +58,7 @@ impl Default for ReplayOptions {
             device: None,
             love: None,
             output: None,
+            check_shaders: false,
             capture: false,
             video: false,
             ffmpeg: "ffmpeg".into(),
@@ -92,6 +95,7 @@ impl ReplayOptions {
                 "--love" => options.love = Some(value()?.into()),
                 "--output" => options.output = Some(value()?.into()),
                 "--ffmpeg" => options.ffmpeg = value()?.into(),
+                "--check-shaders" => options.check_shaders = true,
                 "--capture" => options.capture = true,
                 "--video" => options.video = true,
                 flag if flag.starts_with('-') => {

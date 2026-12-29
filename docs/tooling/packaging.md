@@ -149,6 +149,9 @@ tua run --android --name Demo --logs --screenshot launch.png
 tua logs --android --name Demo
 ```
 
+Use [`tua check --android`](cli.md#android-shaders) to validate GLES shaders
+before packaging. Add `--device SERIAL` to check startup on the device.
+
 Packaging writes `dist/Demo.love` and `dist/Demo-debug.apk`. Tua generates
 a reusable local key at `~/.tua/android/debug.keystore`, signs the APK and
 [verifies the signature](https://developer.android.com/tools/apksigner).

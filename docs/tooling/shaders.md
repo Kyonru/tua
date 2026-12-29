@@ -11,6 +11,7 @@ Tua analyzes LÖVE shaders, validates GLSL with a configured compiler and helps 
 | Load an existing shader | `shader "path.glsl"` or `love.graphics.newShader("path.glsl")` |
 | Check uniform names and values | `tua check` and [uniform editing](lsp/shaders.md#shader-uniform-editing) |
 | Compile and diagnose GLSL | [Shader compilation diagnostics](lsp/shaders.md#shader-compilation-diagnostics) |
+| Check GLES linking and runtime shader builds | [Android shader checks](cli.md#android-shaders) |
 | Create and preview effects visually | [Shader Graph](../features/shader-graph/index.md) |
 | Expand includes and reload edited files in the game | [ShaderScan](#split-shader-source-across-files) |
 | Load shaders across several frames | [Preload shaders](#preload-shaders-for-a-loading-screen) |

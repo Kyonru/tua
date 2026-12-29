@@ -501,6 +501,29 @@ seconds per backend after startup (LÖVE startup also has a ten-second timeout).
 LÖVE validation reflects the installed engine; glslang follows the bundled 11.5
 wrapper. Neither proves support on every device.
 
+### Android shader checks {#android-shaders}
+
+```sh
+tua check --android
+tua check --android --device emulator-5554
+```
+
+The first command works without the Android SDK. It adds GLES to the project's
+shader targets for this invocation and enables automatic validation if you set
+`validate = "off"`. Missing validators fail this check when required. For sources
+containing both `position` and `effect`, install `glslangValidator` or set
+`TUA_GLSLANG`. Tua links both GLES stages to catch problems such as a shared
+`extern float amount;` getting different default precision in each stage.
+Give the uniform matching explicit precision, for example `extern highp float amount;`.
+
+The counts cover statically discovered sources and linked pairs. To check
+shaders assembled at runtime, add `--device SERIAL`. After a successful static
+check Tua runs the game for three frames in a disposable [Android replay](replay.md#android)
+and reports successful `love.graphics.newShader` calls. This runs project code.
+Use the [Android setup](packaging.md#android) with the cached player APK or
+`TUA_ANDROID_LOVE`. For `check`, `--love` still selects the host validator.
+Only the exercised paths and the selected device's driver are covered.
+
 <span id="check-shader-validator-installation"></span>
 
 ## `shader-tools`

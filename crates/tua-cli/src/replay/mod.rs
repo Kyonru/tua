@@ -97,6 +97,27 @@ fn install(game: &Path, scenario: &Path) -> Result<(), CliError> {
     fs::write(game.join("main.lua"), "require('__tua_replay_runtime')\n").map_err(io)
 }
 
+pub(crate) fn check_android_shaders(cwd: &Path, device: &str) -> Result<String, CliError> {
+    let temp = tempfile::tempdir().map_err(io)?;
+    let scenario = temp.path().join("startup.lua");
+    fs::write(
+        &scenario,
+        "return { verify = function(ctx) assert(ctx.frame == 3) end }\n",
+    )
+    .map_err(io)?;
+    run(
+        cwd,
+        &ReplayOptions {
+            scenario,
+            frames: 3,
+            android: true,
+            device: Some(device.into()),
+            check_shaders: true,
+            ..Default::default()
+        },
+    )
+}
+
 pub(crate) fn run(cwd: &Path, options: &ReplayOptions) -> Result<String, CliError> {
     let cwd = cwd.canonicalize().map_err(io)?;
     let loaded = tua_core::load_config_from_dir(&cwd).map_err(CliError::from_config_error)?;
@@ -190,8 +211,12 @@ pub(crate) fn run(cwd: &Path, options: &ReplayOptions) -> Result<String, CliErro
             error.message = crate::traceback::remap_traceback_text(&message, &maps);
             error
         })?;
+        let shaders = metadata["shader_builds"]
+            .as_u64()
+            .map(|count| format!("Runtime shader builds checked: {count}\n"))
+            .unwrap_or_default();
         Ok(format!(
-            "{warnings}replay passed ({} frames at {} fps, seed {})\n{}",
+            "{warnings}{shaders}replay passed ({} frames at {} fps, seed {})\n{}",
             options.frames,
             options.fps,
             options.seed,

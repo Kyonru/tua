@@ -164,6 +164,16 @@ failed assertion, early exit, timeout, missing verification or incomplete
 capture returns a nonzero exit code. In Linux CI with a virtual display, use
 `xvfb-run -a tua replay tests/jump.lua --frames 120 --fps 60`.
 
+## Runtime shader checks
+
+Add `--check-shaders` to a desktop or Android replay to check effects that
+only appear during gameplay. The temporary runner watches `love.graphics.newShader`
+from game module loading through verification. A failed call fails the replay
+even if the game catches it to use a fallback. A successful replay reports the
+number of shader builds and stores it in `provenance.json` as `shader_builds`.
+Repeated builds count separately. A count of zero means no shader builds were
+observed. For a short startup check, see [Android shader checks](cli.md#android-shaders).
+
 ## Android {#android}
 
 Follow [Android debug setup](packaging.md#android), then run the same scenario

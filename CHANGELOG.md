@@ -7,6 +7,10 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ### Added
 
+- [Android shader checks](docs/tooling/cli.md#android-shaders) with
+  `tua check --android`. Link combined GLES shaders, check startup on a
+  selected device and detect caught shader failures with `tua replay --check-shaders`.
+
 - [Android debug builds](docs/tooling/packaging.md#android) in the CLI and
   VS Code package picker. Launch with `tua run --android`, inspect mapped
   errors with `tua logs --android` and test with `tua replay --android`.

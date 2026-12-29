@@ -133,6 +133,10 @@ fn desktop(
             .env("TUA_REPLAY_FRAMES", options.frames.to_string())
             .env("TUA_REPLAY_FPS", options.fps.to_string())
             .env("TUA_REPLAY_SEED", options.seed.to_string())
+            .env(
+                "TUA_REPLAY_CHECK_SHADERS",
+                if options.check_shaders { "1" } else { "0" },
+            )
             .env("TUA_REPLAY_CAPTURE", if capture { "1" } else { "0" })
             .stdin(Stdio::null())
             .stdout(log.try_clone().map_err(io)?)
@@ -203,6 +207,14 @@ pub(super) fn run(
         return Err(failure(
             "LÖVE exited without completing replay verification",
         ));
+    }
+    if options.check_shaders {
+        let count = records
+            .lines()
+            .find_map(|line| line.strip_prefix("TUA_REPLAY_SHADERS\t"))
+            .and_then(|value| value.parse::<u32>().ok())
+            .ok_or_else(|| failure("missing replay shader count"))?;
+        metadata["shader_builds"] = json!(count);
     }
     if capture {
         for frame in 1..=options.frames {

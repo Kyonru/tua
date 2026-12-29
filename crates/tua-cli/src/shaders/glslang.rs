@@ -2,7 +2,10 @@
 use super::*;
 use tua_core::{
     config::ShaderValidationMode,
-    shader_validation::{parse_glslang_output, shader_compile_units, ShaderStage},
+    shader_validation::{
+        parse_glslang_link_output, parse_glslang_output, shader_compile_units, ShaderStage,
+        ShaderTarget,
+    },
 };
 
 pub(crate) const NO_GLSLANG: &str = "glslangValidator was not found; install it or set TUA_GLSLANG";
@@ -16,6 +19,45 @@ pub(crate) struct ProjectShaderValidator {
 }
 
 impl ProjectShaderValidator {
+    // LÖVE validates stages independently, so shared GLES declarations can
+    // still disagree when the driver links a program.
+    pub(crate) fn link_gles(
+        &self,
+        requests: &[ShaderValidationRequest],
+        outcomes: &mut [ShaderValidationOutcome],
+    ) -> Result<usize, String> {
+        let mut directory = None;
+        let mut linked = 0;
+        for (request, outcome) in requests.iter().zip(outcomes) {
+            if request.target != ShaderTarget::Gles || *outcome != ShaderValidationOutcome::Valid {
+                continue;
+            }
+            let units = shader_compile_units(&request.source, request.target)?;
+            if units.len() != 2 {
+                continue;
+            }
+            if directory.is_none() {
+                directory = Some(ValidatorDirectory::new().map_err(|e| e.to_string())?);
+            }
+            let directory = directory.as_ref().unwrap();
+            for unit in units {
+                let file = match unit.stage {
+                    ShaderStage::Vertex => "shader.vert",
+                    ShaderStage::Pixel => "shader.frag",
+                };
+                fs::write(directory.0.join(file), unit.source).map_err(|e| e.to_string())?;
+            }
+            let (success, output) = self
+                .glslang
+                .run(directory, &["-l", "shader.vert", "shader.frag"])?;
+            if !success {
+                *outcome = parse_glslang_link_output(&output, &request.source)?;
+            }
+            linked += 1;
+        }
+        Ok(linked)
+    }
+
     pub(crate) fn new(love: Option<&Path>) -> Self {
         Self {
             love: LoveShaderValidator::new(love),
@@ -185,6 +227,79 @@ struct GlslangValidator {
     timeout: Duration,
 }
 impl GlslangValidator {
+    fn run(&self, directory: &ValidatorDirectory, args: &[&str]) -> Result<(bool, String), String> {
+        let command = if self.command.is_relative() && self.command.components().count() > 1 {
+            std::env::current_dir()
+                .map_err(|e| e.to_string())?
+                .join(&self.command)
+        } else {
+            self.command.clone()
+        };
+        let mut process = Command::new(&command);
+        process
+            .args(args)
+            .current_dir(&directory.0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        // Each process gets the full timeout: it bounds a hung tool, not
+        // the size of a project's shader batch.
+        let deadline = Instant::now() + self.timeout;
+        let mut child = process.spawn().map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                NO_GLSLANG.to_owned()
+            } else {
+                format!("cannot start {}: {e}", command.display())
+            }
+        })?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child.stderr.take().expect("piped stderr");
+        let (tx, rx) = mpsc::channel();
+        for pipe in [Box::new(stdout) as Box<dyn Read + Send>, Box::new(stderr)] {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let result = pipe
+                    .take(MAX_RESPONSE + 1)
+                    .read_to_end(&mut bytes)
+                    .map(|_| bytes);
+                let _ = tx.send(result);
+            });
+        }
+        drop(tx);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                result => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "glslang timed out or failed while waiting: {result:?}"
+                    ));
+                }
+            }
+        };
+        let mut output = Vec::new();
+        for _ in 0..2 {
+            let bytes = rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .map_err(|_| "glslang output timed out")?
+                .map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > MAX_RESPONSE {
+                return Err("glslang output exceeds 256 KiB".into());
+            }
+            output.extend(bytes);
+            output.push(b'\n');
+        }
+        Ok((
+            status.success(),
+            String::from_utf8_lossy(&output).into_owned(),
+        ))
+    }
+
     fn validate(
         &mut self,
         requests: &[ShaderValidationRequest],
@@ -193,13 +308,6 @@ impl GlslangValidator {
             return Ok(Vec::new());
         }
         let directory = ValidatorDirectory::new().map_err(|e| e.to_string())?;
-        let command = if self.command.is_relative() && self.command.components().count() > 1 {
-            std::env::current_dir()
-                .map_err(|e| e.to_string())?
-                .join(&self.command)
-        } else {
-            self.command.clone()
-        };
         let mut outcomes = Vec::new();
         for request in requests {
             let units = match shader_compile_units(&request.source, request.target) {
@@ -217,72 +325,13 @@ impl GlslangValidator {
                 };
                 let source = directory.0.join(format!("shader.{extension}"));
                 fs::write(&source, unit.source).map_err(|e| e.to_string())?;
-                let mut process = Command::new(&command);
-                process
-                    .arg("-S")
-                    .arg(extension)
-                    .arg(&source)
-                    .current_dir(&directory.0)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
-                // Each process gets the full timeout: it bounds a hung tool, not
-                // the size of a project's shader batch.
-                let deadline = Instant::now() + self.timeout;
-                let mut child = process.spawn().map_err(|e| {
-                    if e.kind() == io::ErrorKind::NotFound {
-                        NO_GLSLANG.to_owned()
-                    } else {
-                        format!("cannot start {}: {e}", command.display())
-                    }
-                })?;
-                let stdout = child.stdout.take().expect("piped stdout");
-                let stderr = child.stderr.take().expect("piped stderr");
-                let (tx, rx) = mpsc::channel();
-                for pipe in [Box::new(stdout) as Box<dyn Read + Send>, Box::new(stderr)] {
-                    let tx = tx.clone();
-                    std::thread::spawn(move || {
-                        let mut bytes = Vec::new();
-                        let result = pipe
-                            .take(MAX_RESPONSE + 1)
-                            .read_to_end(&mut bytes)
-                            .map(|_| bytes);
-                        let _ = tx.send(result);
-                    });
-                }
-                drop(tx);
-                let status = loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => break status,
-                        Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(Duration::from_millis(10))
-                        }
-                        result => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            return Err(format!(
-                                "glslang timed out or failed while waiting: {result:?}"
-                            ));
-                        }
-                    }
-                };
-                let mut output = Vec::new();
-                for _ in 0..2 {
-                    let bytes = rx
-                        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                        .map_err(|_| "glslang output timed out")?
-                        .map_err(|e| e.to_string())?;
-                    if bytes.len() as u64 > MAX_RESPONSE {
-                        return Err("glslang output exceeds 256 KiB".into());
-                    }
-                    output.extend(bytes);
-                    output.push(b'\n');
-                }
-                if let ShaderValidationOutcome::Invalid(mut stage_errors) = parse_glslang_output(
-                    &String::from_utf8_lossy(&output),
-                    unit.stage,
-                    status.success(),
-                )? {
+                let (success, output) = self.run(
+                    &directory,
+                    &["-S", extension, &format!("shader.{extension}")],
+                )?;
+                if let ShaderValidationOutcome::Invalid(mut stage_errors) =
+                    parse_glslang_output(&output, unit.stage, success)?
+                {
                     errors.append(&mut stage_errors);
                 }
             }

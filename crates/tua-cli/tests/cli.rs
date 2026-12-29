@@ -12510,3 +12510,82 @@ fn shader_graph_layout_does_not_change_built_shader_or_love_archive() {
             .any(|name| name.contains("shader-graphs")));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn android_check_links_only_combined_gles_and_requires_the_tool() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new("android-shader-link");
+    let root = temp.path();
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    let config =
+        "language = 'luau'\nsource = 'src'\nmain = 'main.lua'\n[shaders]\nvalidate = 'glslang'\n";
+    fs::write(root.join(CONFIG_FILE), config).unwrap();
+    let game = src.join("main.lua");
+    let source = r#"return love.graphics.newShader([[
+extern float amount;
+vec4 position(mat4 m, vec4 p) { return m * p * amount; }
+vec4 effect(vec4 c, Image t, vec2 u, vec2 p) { return c * amount; }
+]])"#;
+    fs::write(&game, source).unwrap();
+    let fake = root.join("glslang");
+    fs::write(
+        &fake,
+        r#"#!/bin/sh
+if [ "$1" = "-S" ]; then exit 0; fi
+[ "$1" = "-l" ] && grep -q '^#version 100' "$2" && grep -q '^#version 100' "$3" || exit 1
+if grep -q 'extern float amount' "$2"; then
+    echo 'ERROR: Linking fragment stage: Precision qualifiers must match:'
+    echo '    vertex stage: amount ""'
+    echo '    fragment stage: amount ""'
+    exit 3
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o700)).unwrap();
+    let check = |args: &[&str]| {
+        tua()
+            .args(args)
+            .current_dir(root)
+            .env("TUA_GLSLANG", &fake)
+            .output()
+            .unwrap()
+    };
+    assert!(check(&["check"]).status.success());
+    let mobile = || check(&["check", "--android"]);
+    let bad = mobile();
+    let err = String::from_utf8_lossy(&bad.stderr);
+    assert!(
+        !bad.status.success()
+            && err.contains("TL2016")
+            && err.contains("main.lua:2:1")
+            && err.contains("amount"),
+        "{bad:?}"
+    );
+    fs::write(&game, source.replace("extern float", "extern highp float")).unwrap();
+    let good = mobile();
+    assert!(
+        good.status.success() && String::from_utf8_lossy(&good.stdout).contains("pairs linked: 1"),
+        "{good:?}"
+    );
+    fs::write(
+        &game,
+        source
+            .lines()
+            .filter(|line| !line.contains("position"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    let pixel = mobile();
+    assert!(
+        pixel.status.success()
+            && String::from_utf8_lossy(&pixel.stdout).contains("pairs linked: 0"),
+        "{pixel:?}"
+    );
+    fs::remove_file(&fake).unwrap();
+    assert!(!mobile().status.success());
+    assert_eq!(fs::read_to_string(root.join(CONFIG_FILE)).unwrap(), config);
+}

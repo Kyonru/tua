@@ -149,9 +149,77 @@ pub fn parse_glslang_output(
     Ok(ShaderValidationOutcome::Invalid(errors))
 }
 
+/// Link errors refer to a stage interface by name, usually without a line number.
+pub fn parse_glslang_link_output(
+    output: &str,
+    source: &str,
+) -> Result<ShaderValidationOutcome, String> {
+    let mut errors = Vec::new();
+    let mut lines = output.lines().peekable();
+    while let Some(raw) = lines.next() {
+        let Some(reason) = raw.strip_prefix("ERROR: Linking ") else {
+            continue;
+        };
+        let mut block = raw.to_string();
+        let mut name = None;
+        while let Some(detail) = lines.next_if(|line| line.starts_with(char::is_whitespace)) {
+            block.push('\n');
+            block.push_str(detail);
+            if let Some(field) = detail.trim().strip_prefix("vertex stage: ") {
+                name = field.split_whitespace().next();
+            }
+        }
+        let line = name.and_then(|field| {
+            let uniforms = crate::asset::shader_uniforms(source)?;
+            Some(
+                uniforms
+                    .uniforms
+                    .get(field)?
+                    .declarations
+                    .first()?
+                    .start
+                    .line,
+            )
+        });
+        let mut message = block
+            .trim_start_matches("ERROR: ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if reason.contains("Precision qualifiers must match") {
+            message.push_str(". Specify the same precision in both stages (for example, highp).");
+        }
+        errors.push(ShaderError {
+            validator: "glslang",
+            raw: block,
+            stage: None,
+            line,
+            message,
+        });
+    }
+    if errors.is_empty() {
+        return Err(format!("glslang link failed: {}", output.trim()));
+    }
+    Ok(ShaderValidationOutcome::Invalid(errors))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn links_shared_uniforms_and_keeps_tool_failures_separate() {
+        let output = "shader.vert\nshader.frag\nERROR: Linking fragment stage: Precision qualifiers must match:\n    vertex stage: amount \"\"\n    fragment stage: amount \"\"\n";
+        let source = "// extern float amount;\nextern float amount2;\nextern float amount;";
+        let ShaderValidationOutcome::Invalid(errors) =
+            parse_glslang_link_output(output, source).unwrap()
+        else {
+            panic!("expected link error")
+        };
+        assert_eq!(errors[0].line, Some(3));
+        assert!(errors[0].message.contains("amount"));
+        assert!(errors[0].message.contains("highp"));
+        assert!(parse_glslang_link_output("unknown option -l", source).is_err());
+    }
     #[test]
     fn wraps_stages_targets_and_original_user_lines() {
         let code = "#pragma language glsl3\r\nvec4 position(mat4 m, vec4 p) { return p; }\r\nvoid effect() { love_Canvases[0] = vec4(1.0); }";

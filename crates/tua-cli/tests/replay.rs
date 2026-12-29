@@ -343,3 +343,44 @@ return game
         .unwrap();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn shader_replay_counts_early_builds_and_detects_caught_failures() {
+    let Some(love) = support::love_executable() else {
+        return;
+    };
+    let project = project();
+    let root = project.path();
+    fs::write(
+        root.join("startup.lua"),
+        "return { verify = function(ctx) assert(ctx.frame == 3) end }\n",
+    )
+    .unwrap();
+    let run = |out, expr| {
+        fs::write(root.join("src/main.tua"), format!(r#"local code = "vec4 effect(vec4 c, Image t, vec2 u, vec2 p) {{" .. " return {expr}; }}"
+local ok = pcall(function()
+  return love.graphics.newShader(code)
+end)
+print(ok)
+"#)).unwrap();
+        tua()
+            .current_dir(root)
+            .args([
+                "replay",
+                "startup.lua",
+                "--frames",
+                "3",
+                "--check-shaders",
+                "--output",
+                out,
+                "--love",
+            ])
+            .arg(&love)
+            .output()
+            .unwrap()
+    };
+    let success = run("out", "c");
+    assert!(success.status.success(), "{success:?}");
+    assert_eq!(metadata(root)["shader_builds"], 1);
+    failed(run("broken", "missingShaderValue"), "missingShaderValue");
+}

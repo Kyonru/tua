@@ -46,7 +46,7 @@ Options:
   --adb <serial> --port <folder>  Update an installed KNULLI .love over ADB
   --list-targets    With package, print configured custom targets as JSON without building
   --follow          With Android logs or run, stream new messages until Ctrl+C
-  --android         Run, replay or read logs on Android, optionally with --device SERIAL
+  --android         Check GLES shaders, run, replay or read logs on Android
   --love <path>     With Android, the official LÖVE 11.5 APK. With desktop packaging, the Windows directory or love.app
                     With desktop dev, replay or check, the LÖVE executable
   --web-player <path> With package --target web, the LÖVE 11.5 standalone player directory
@@ -84,6 +84,7 @@ pub struct CommandOptions {
     pub lint_strict: bool,
     pub deny_warnings: bool,
     pub check_path: Option<PathBuf>,
+    pub android_check: bool,
     pub traceback_maps: Option<PathBuf>,
     pub traceback_input: Option<PathBuf>,
     pub workspace: Option<PathBuf>,
@@ -159,7 +160,7 @@ pub fn command_help(command: CommandName) -> &'static str {
         CommandName::Init => "tua init - create a Tua project\n\nUsage:\n  tua init\n\nCreates tua.toml and adds generated folders to .gitignore. Reuses an existing src/main.tua, src/main.luau, or src/main.lua. Creates src/main.tua for a fresh project.\n",
         CommandName::Actions => "tua actions - add GitHub Actions to a Tua project\n\nUsage:\n  tua actions init\n\nAdds .github/workflows/tua-game.yml without overwriting an existing workflow.\nThe workflow builds a .love archive, uploads an Actions artifact, and creates a draft release for v* tags.\n",
         CommandName::Level => "tua level - start a level for the level importer\n\nUsage:\n  tua level new NAME [--terrain]\n\nWrites maps/NAME.json and maps/NAME.ldtk, an LDtk project whose Objects layer holds\nStart, Tree and Rock, and adds a level pipeline to tua.toml.\n--terrain adds maps/NAME-height.png, ground colors, water and a preview that LDtk\nshows behind the level. Never replaces a file.\n",
-        CommandName::Check => "tua check - parse and type-check the project\n\nUsage:\n  tua check [--deny-warnings] [--love PATH]\n  tua check [--deny-warnings] [--language luau] PATH\n\nAn explicit .tua or .luau path checks a standalone Luau file.\n",
+        CommandName::Check => "tua check - parse and type-check the project\n\nUsage:\n  tua check [--deny-warnings] [--love PATH] [--android [--device SERIAL]]\n  tua check [--deny-warnings] [--language luau] PATH\n\n--android adds GLES validation and links combined shaders with glslangValidator.\n--device also runs three frames in a disposable Android APK.\nAn explicit .tua or .luau path checks a standalone Luau file.\n",
         CommandName::Fmt => "tua fmt - format project source files\n\nUsage:\n  tua fmt [--check] [--language luau] [PATH ...]\n  tua fmt [--check] [--language luau] --stdin-filepath PATH\n\nExplicit paths accept Tua and Lua files within the current project.\nA standalone .tua or .luau path uses Luau formatting.\nStdin mode prints only formatted source and never writes files.\n",
         CommandName::Lint => "tua lint - run lint rules\n\nUsage:\n  tua lint [--strict]\n",
         CommandName::Build => "tua build - check and emit Lua output\n\nUsage:\n  tua build [--emit-on-error] [--no-cache] [--build-report]\n\n--no-cache bypasses the persistent successful-build cache.\n--build-report explains cache decisions and reports phase durations on stderr.\n",
@@ -260,6 +261,7 @@ where
         let arg = &args[index];
 
         match arg.as_str() {
+            "--android" if command == CommandName::Check => options.android_check = true,
             "--android" if matches!(command, CommandName::Run | CommandName::Logs) => {
                 options.package.target = PackageTarget::Android
             }
@@ -269,7 +271,8 @@ where
             "--logs" if command == CommandName::Run => options.package.logs = true,
             "--device" | "--screenshot"
                 if command == CommandName::Run
-                    || (command == CommandName::Logs && arg == "--device") =>
+                    || (matches!(command, CommandName::Check | CommandName::Logs)
+                        && arg == "--device") =>
             {
                 index += 1;
                 let value = args
@@ -483,6 +486,12 @@ where
             return Err(CliError::usage(command_help(command)));
         }
         options.package.launch = command == CommandName::Run;
+    }
+    if command == CommandName::Check && options.package.device.is_some() && !options.android_check {
+        return Err(CliError::usage("--device requires --android"));
+    }
+    if options.android_check && options.check_path.is_some() {
+        return Err(CliError::usage("--android requires a project check"));
     }
     if options.fmt_stdin_filepath.is_some() && !options.fmt_paths.is_empty() {
         return Err(CliError::usage(

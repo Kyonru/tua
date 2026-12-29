@@ -518,3 +518,18 @@ fn android_commands_separate_launch_from_packaging_and_log_access() {
     assert!(parse_args(["replay", "scenario.lua", "--device", "phone"]).is_err());
     assert!(parse_args(["package", "--android"]).is_err());
 }
+
+#[test]
+fn android_shader_check_requires_a_project_and_explicit_device_opt_in() {
+    let CliAction::Command { options, .. } =
+        parse_args(["check", "--android", "--device", "phone"]).unwrap()
+    else {
+        panic!()
+    };
+    assert!(options.android_check);
+    assert_eq!(options.package.device.as_deref(), Some("phone"));
+    assert!(parse_args(["check", "--device", "phone"]).is_err());
+    assert!(parse_args(["check", "--android", "game.tua"]).is_err());
+    assert!(parse_args(["check", "--android", "--screenshot", "image.png"]).is_err());
+    assert!(parse_args(["lint", "--android"]).is_err());
+}

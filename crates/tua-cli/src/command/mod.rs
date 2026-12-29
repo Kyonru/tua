@@ -79,12 +79,20 @@ pub fn run_command(
             let loaded =
                 tua_core::load_config_from_dir(&cwd).map_err(CliError::from_config_error)?;
 
-            run_check(
-                cwd,
+            let mut result = run_check(
+                cwd.as_ref(),
                 loaded,
                 options.deny_warnings,
                 options.love_executable.as_deref(),
-            )
+                options.android_check,
+            )?;
+            if let Some(device) = options.package.device.as_deref() {
+                result.push('\n');
+                result.push_str(&crate::replay::check_android_shaders(cwd.as_ref(), device)?);
+            } else if options.android_check {
+                result.push_str("\nFor runtime-generated shaders, add --device SERIAL to run three frames in a disposable APK.");
+            }
+            Ok(result)
         }
         CommandName::Fmt => {
             let loaded =

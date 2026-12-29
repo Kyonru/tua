@@ -139,6 +139,21 @@ end
 love.event.quit = function()
   error("game requested exit before replay verification", 2)
 end
+-- Install before loading game modules so top-level shader creation counts too.
+local shaderBuilds, shaderFailure
+if os.getenv("TUA_REPLAY_CHECK_SHADERS") == "1" then
+  shaderBuilds = 0
+  local create = love.graphics.newShader
+  love.graphics.newShader = function(...)
+    local ok, shader = pcall(create, ...)
+    if not ok then
+      shaderFailure = shaderFailure or debug.traceback(tostring(shader), 2)
+      error(shader, 2)
+    end
+    shaderBuilds = shaderBuilds + 1
+    return shader
+  end
+end
 local entry = assert(love.filesystem.load("__tua_replay_game.lua"))
 context.game = entry("main")
 package.loaded.main = context.game or true
@@ -175,6 +190,12 @@ local function replayUpdate()
 end
 local function finish()
   scenario.verify(context)
+  if shaderFailure then
+    error(shaderFailure, 0)
+  end
+  if shaderBuilds then
+    report("TUA_REPLAY_SHADERS\t" .. shaderBuilds)
+  end
   done = true
   report("TUA_REPLAY_OK\t" .. context.frame)
   assert(status:close())

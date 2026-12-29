@@ -30,6 +30,7 @@ fn configure(
   TUA_REPLAY_FRAMES = "{}",
   TUA_REPLAY_FPS = "{}",
   TUA_REPLAY_SEED = "{}",
+  TUA_REPLAY_CHECK_SHADERS = "{}",
   TUA_REPLAY_CAPTURE = "{}",
 }}
 local os = {{ getenv = function(key) return settings[key] end }}
@@ -37,6 +38,7 @@ local os = {{ getenv = function(key) return settings[key] end }}
         options.frames,
         options.fps,
         options.seed,
+        u8::from(options.check_shaders),
         u8::from(options.capture || options.video)
     );
     fs::write(game.join("conf.lua"), format!("{prefix}{CONF}")).map_err(io)?;

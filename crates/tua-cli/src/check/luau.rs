@@ -385,15 +385,35 @@ pub(super) fn run_luau_check(
         };
         let requests = shader_requests.into_values().collect::<Vec<_>>();
         check_request_limits(&requests).map_err(CliError::usage)?;
-        match crate::shaders::ProjectShaderValidator::new(love).validate(&requests) {
-            Ok(outcomes) => diagnostics.extend(validation_diagnostics(&requests, &outcomes)),
+        let android = mode == ProjectDiagnosticMode::Android;
+        let mut validator = crate::shaders::ProjectShaderValidator::new(love);
+        match validator.validate(&requests) {
+            Ok(mut outcomes) => {
+                if android {
+                    let count = requests
+                        .iter()
+                        .filter(|r| r.target == tua_core::shader_validation::ShaderTarget::Gles)
+                        .count();
+                    let linked =
+                        validator
+                            .link_gles(&requests, &mut outcomes)
+                            .map_err(|error| {
+                                CliError::usage(format!(
+                                    "Android shader link check failed: {error}"
+                                ))
+                            })?;
+                    note = format!("Android GLES shaders checked: {count}, vertex/pixel pairs linked: {linked}\n");
+                }
+                diagnostics.extend(validation_diagnostics(&requests, &outcomes));
+            }
             Err(error)
-                if [
-                    crate::love::LOVE_NOT_FOUND,
-                    crate::shaders::NO_GLSLANG,
-                    crate::shaders::NO_VALIDATOR,
-                ]
-                .contains(&error.as_str()) =>
+                if !android
+                    && [
+                        crate::love::LOVE_NOT_FOUND,
+                        crate::shaders::NO_GLSLANG,
+                        crate::shaders::NO_VALIDATOR,
+                    ]
+                    .contains(&error.as_str()) =>
             {
                 note = format!("note: shader compilation skipped: {error}\n");
             }
