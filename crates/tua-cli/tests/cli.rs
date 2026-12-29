@@ -1171,6 +1171,78 @@ return { world = world, populate = populate, material = material, stone = stone 
 }
 
 #[test]
+fn scene3d_spot_lights_are_typed_and_dithered() {
+    let temp = TempDir::new("scene3d-spot");
+    fs::create_dir_all(temp.path().join("src")).unwrap();
+    let config = format!("language = \"luau\"\n{DEFAULT_CONFIG_TEXT}\n[scene3d]\nenabled = true\n");
+    fs::write(temp.path().join(CONFIG_FILE), config).unwrap();
+    let main = temp.path().join("src/main.tua");
+    let build = || {
+        tua()
+            .arg("build")
+            .current_dir(temp.path())
+            .output()
+            .unwrap()
+    };
+
+    // A spot is a point light with a direction; dither steps its edge.
+    fs::write(
+        &main,
+        r#"local world = Scene3D.world({ lighting = "daylight" })
+local spot: ScenePointLight = {
+  position = { x = 0, y = 2, z = 0 },
+  direction = { x = 0, y = -1, z = 0 },
+  angle = 0.4,
+  softness = 0.5,
+  dither = 3,
+  color = { 1, 0.9, 0.7 },
+  intensity = 2,
+  range = 4,
+}
+world:setPointLights({ spot })
+"#,
+    )
+    .unwrap();
+    let typed = build();
+    assert!(
+        typed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&typed.stderr)
+    );
+
+    if let Some(love) = support::love_executable() {
+        let runtime = TempDir::new("scene3d-spot-runtime");
+        support::copy_dir_all(&temp.path().join("build"), runtime.path()).unwrap();
+        fs::write(
+            runtime.path().join("main.lua"),
+            include_str!("fixtures/scene3d_spot_light.lua"),
+        )
+        .unwrap();
+        let child = Command::new(love)
+            .arg(runtime.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let result = support::wait_for_child_output(child, Duration::from_secs(20));
+        assert!(result.status.success(), "{result:?}");
+    }
+
+    fs::write(
+        &main,
+        "local world = Scene3D.world({ lighting = \"daylight\" })\nworld:setPointLights({ { position = { x = 0, y = 0, z = 0 }, color = { 1, 1, 1 }, range = 2, dither = \"bayer\" } })\n",
+    )
+    .unwrap();
+    let invalid = build();
+    assert!(!invalid.status.success());
+    let stderr = String::from_utf8_lossy(&invalid.stderr);
+    assert!(
+        stderr.contains("main.tua:2:") && stderr.contains("could not be converted"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn scene3d_extruded_sprite_is_typed_and_only_bundled_on_use() {
     let temp = TempDir::new("scene3d-extrude");
     fs::create_dir_all(temp.path().join("src")).unwrap();

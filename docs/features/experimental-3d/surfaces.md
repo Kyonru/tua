@@ -233,6 +233,33 @@ world:setPointLights({
 })
 ```
 
+Give a light a `direction` to make it a spot. Only points inside its cone
+receive light. `angle` is the cone's half-angle in radians, and `softness`
+is the share of that angle over which the edge fades. Set `dither` to step
+the falloff through that many levels with an ordered 4 × 4 screen pattern,
+for a pixel-art pool of light with checkered rings. A spot dithers its cone
+edge, and a point light dithers its fade toward the range. Spots count
+toward the four lights.
+
+```tua
+world:setPointLights({
+  {
+    position = { x = 0, y = 3, z = 2 },
+    direction = { x = 0, y = -1, z = -0.6 },
+    angle = 0.2,
+    softness = 0.6,
+    dither = 3,
+    color = { 1, 0.93, 0.78 },
+    intensity = 6,
+    range = 5,
+  },
+})
+```
+
+To make a follow-spot, dim the sun with `world.sun:setColor`, then aim the
+spot at the chosen object each frame. A spot that reaches `distance` units
+lights a pool of radius `r` when `angle = math.atan(r / distance)`.
+
 ### Share wind across a landscape
 
 To follow a gust from nearby grass onto a distant hill, give both materials

@@ -46,6 +46,10 @@ Look up projections, lights, fog, lens effects, materials, particle fields and e
 | `color` | `{ number }` | Linear RGB intensity multipliers |
 | `range` | `number` | Positive world-space radius |
 | `intensity?` | `number` | Defaults to 1 |
+| `direction?` | `ScenePoint` | Aim a spot this way. Omit it to light every direction |
+| `angle?` | `number` | Spot cone half-angle in radians, above 0 and below pi. Defaults to pi/6 |
+| `softness?` | `number` | Share of the angle over which the spot's edge fades, from 0 to 1. Defaults to 0.25 |
+| `dither?` | `number` | Step the falloff through this many levels, an integer from 2 to 64, with an ordered 4 × 4 screen pattern |
 
 ## SceneCloudShadows {#scenecloudshadows}
 

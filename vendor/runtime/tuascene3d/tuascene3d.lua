@@ -710,6 +710,10 @@
 ---@field color number[] Linear RGB intensity multipliers
 ---@field range number Positive world-space radius
 ---@field intensity? number Defaults to 1
+---@field direction? ScenePoint Aim a spot light this way; omit to light every direction
+---@field angle? number Spot cone half-angle in radians, less than pi. Defaults to pi/6.
+---@field softness? number Share of the angle over which the spot's edge fades, 0 to 1. Defaults to 0.25.
+---@field dither? number Step the falloff through this many levels with an ordered 4x4 screen pattern, 2 to 64
 
 ---@class SceneShadowSettings
 ---@field enabled? boolean Draw and sample the shadow map. Defaults to true.

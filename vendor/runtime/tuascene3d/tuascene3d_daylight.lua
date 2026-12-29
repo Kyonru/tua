@@ -146,10 +146,28 @@ function Sun:setColor(color, intensity)
   self.color = result
 end
 
+-- A spot keeps its unit direction and the cosine of its cone's outer edge;
+-- a plain point light gets an edge no direction falls outside. The shape
+-- holds the cosine where the edge fade starts and the dither levels.
+local function spotOf(light)
+  if light.direction == nil then
+    assert(light.angle == nil and light.softness == nil, "angle and softness need a spot direction")
+    return { 0, 0, 0, -2 }, { -1 }
+  end
+  local d = xyz(light.direction)
+  local direction = unit(d[1], d[2], d[3])
+  local angle = light.angle or math.pi / 6
+  local softness = light.softness or 0.25
+  assert(scalar(angle) and angle > 0 and angle < math.pi, "spot angle must lie between 0 and pi")
+  assert(scalar(softness) and softness >= 0 and softness <= 1, "spot softness must lie in [0, 1]")
+  direction[4] = math.cos(angle)
+  return direction, { math.cos(angle * (1 - softness)) }
+end
+
 function Sun:setPointLights(lights)
   assert(self.world.solids and not self.world.drawing, "world is unavailable")
   assert(type(lights) == "table" and #lights <= 4, "expected up to four point lights")
-  local positions, colors = {}, {}
+  local positions, colors, spots, shapes = {}, {}, {}, {}
   for i, light in ipairs(lights) do
     local p = xyz(light.position)
     local intensity = light.intensity or 1
@@ -160,10 +178,18 @@ function Sun:setPointLights(lights)
       assert(scalar(light.color[k]) and light.color[k] >= 0, "invalid point light color")
       color[k] = light.color[k] * intensity
     end
+    local dither = light.dither or 0
+    assert(
+      dither == 0 or (scalar(dither) and dither == math.floor(dither) and dither >= 2 and dither <= 64),
+      "point light dither must be an integer from 2 to 64"
+    )
     p[4] = light.range
-    positions[i], colors[i] = p, color
+    local spot, shape = spotOf(light)
+    shape[2] = dither
+    positions[i], colors[i], spots[i], shapes[i] = p, color, spot, shape
   end
   self.pointPositions, self.pointColors = positions, colors
+  self.pointSpots, self.pointShapes = spots, shapes
 end
 
 local presets = {
@@ -873,13 +899,38 @@ extern float resolution;
 #ifdef POINT_COUNT
 extern highp vec4 pointPositions[POINT_COUNT];
 extern vec3 pointColors[POINT_COUNT];
+// A spot's direction and outer edge cosine, then where its edge fade starts
+// and how many dither levels its falloff steps through.
+extern vec4 pointSpots[POINT_COUNT];
+extern vec2 pointShapes[POINT_COUNT];
+// An ordered 4x4 threshold for a pixel, each centered in its sixteenth of
+// the range, so a full light stays full and an absent one stays dark.
+float bayer2(vec2 a) {
+    a = floor(a);
+    return fract(dot(a, vec2(.5, a.y * .75)));
+}
+float bayer4(vec2 a) {
+    return bayer2(.5 * a) * .25 + bayer2(a) + .03125;
+}
 vec3 localLight(vec3 n) {
     vec3 result = vec3(0.);
     for (int i = 0; i < POINT_COUNT; i++) {
         highp vec3 d = pointPositions[i].xyz - pointWS;
         highp float d2 = max(dot(d, d), .0001);
+        vec3 l = d * inversesqrt(d2);
         float fade = max(0., 1. - d2 / (pointPositions[i].w * pointPositions[i].w));
-        result += pointColors[i] * max(dot(n, d * inversesqrt(d2)), 0.) * fade * fade / max(1., d2);
+        vec4 spot = pointSpots[i];
+        float cone = clamp((dot(-l, spot.xyz) - spot.w) / max(pointShapes[i].x - spot.w, .0001), 0., 1.);
+        // Dither steps a spot's cone edge, so its pool stays solid, or a
+        // point light's fade toward its range.
+        float isSpot = step(-1.5, spot.w);
+        float shape = mix(fade * fade, cone * cone * (3. - 2. * cone), isSpot);
+        float levels = pointShapes[i].y;
+        if (levels > 0.) {
+            shape = min(1., floor(shape * levels + bayer4(love_PixelCoord.xy)) / levels);
+        }
+        float reach = shape * mix(1., fade * fade, isSpot) / max(1., d2);
+        result += pointColors[i] * max(dot(n, l), 0.) * reach;
     }
     return result;
 }
@@ -1273,6 +1324,8 @@ local function litShader(self, camera, target, far, count, detail, wind, bend, t
     if count > 0 then
       shader:send("pointPositions", unpack(self.pointPositions))
       shader:send("pointColors", unpack(self.pointColors))
+      shader:send("pointSpots", unpack(self.pointSpots))
+      shader:send("pointShapes", unpack(self.pointShapes))
     end
     if self.clouds then bindClouds(self, shader) end
     if camera.fog then self.bindFog(shader, camera.fog) end

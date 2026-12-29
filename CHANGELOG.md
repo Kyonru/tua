@@ -10,6 +10,9 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 - [Extrude a sprite into a solid](docs/features/experimental-3d/sprites.md#extrude-a-sprite-into-a-solid)
   daylight model with `Scene3D.extrudedSprite`, with an optional outline ring
   and an inside-out border line around its edges.
+- Daylight [point lights](docs/features/experimental-3d/surfaces.md#point-lights)
+  can be spots with `direction`, `angle` and `softness`, and `dither` steps
+  their falloff with an ordered pixel pattern.
 
 - [Press daylight meshes down around actors](docs/features/experimental-3d/surfaces.md#press-grass-down-around-an-actor) with an optional world-space contact texture.
 

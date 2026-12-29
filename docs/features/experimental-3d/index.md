@@ -91,6 +91,7 @@ See the [build and run instructions](../../getting-started/examples.md#examplesf
 | Textured triangles or an imported actor that triggers an event during a clip | [Meshes and animated models](models.md) |
 | A landing burst, drifting dust or looping GPU embers | [Particle effects](particles.md) |
 | A lamp that lights nearby props | [Point lights and daylight materials](surfaces.md#point-lights) |
+| A dithered spotlight on a chosen object | [Point lights](surfaces.md#point-lights) |
 | A level laid out in LDtk or painted with PNG maps | [Level authoring](../levels/authoring.md) |
 | A fogged skyline or an effect that samples depth | [Fog, backgrounds and scene depth](rendering.md) |
 

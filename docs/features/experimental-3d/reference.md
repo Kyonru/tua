@@ -74,7 +74,7 @@ Retain the placement handle to move or remove it. Releasing a world invalidates 
 | `startEmitter(effect: { SceneParticleLayer }, options: SceneEmitterOptions)` | [`SceneParticleEmitter`](#sceneparticleemitter) | Emit CPU particles at a rate in a daylight world. |
 | `updateParticles(dt: number)` | — | Advance CPU particles and GPU field clocks once per tick. |
 | `sun` | [`SceneDirectionalLight`](#scenedirectionallight) | Available in a daylight world. |
-| `setPointLights(lights: { ScenePointLight })` | — | Replace up to four unshadowed lights in a daylight world. An empty array disables them. |
+| `setPointLights(lights: { ScenePointLight })` | — | Replace up to four unshadowed point or spot lights in a daylight world, optionally dithered. An empty array disables them. |
 | `supportsTerrainOffsets()` | `boolean` | Whether this daylight world supports [anchored patches](surfaces.md#anchor-a-patch-to-a-terrain-cell). Requires instancing and GLSL 3. |
 | `addModel(asset: SceneModelAsset\|SceneStaticModel, pose: SceneMeshPose, overrides?: { SceneDaylightMaterial })` | [`SceneModelInstance`](#scenemodelinstance) | Place a shared asset in a daylight world. |
 | `remove(instance: SceneInstance\|SceneModelInstance)` | — | Remove one placement from drawing and queries. |
