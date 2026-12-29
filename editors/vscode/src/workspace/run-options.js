@@ -21,7 +21,7 @@ function normalizeConfigurations(value) {
       names.add(name);
       return { name, mode: "task", task };
     }
-    if (item.packageTarget && !["love", "windows", "macos", "web"].includes(item.packageTarget) && !/^custom:[A-Za-z0-9_-]+$/u.test(item.packageTarget)) throw new Error(`Unknown package target for ${name}.`);
+    if (item.packageTarget && !["love", "windows", "macos", "web", "android"].includes(item.packageTarget) && !/^custom:[A-Za-z0-9_-]+$/u.test(item.packageTarget)) throw new Error(`Unknown package target for ${name}.`);
     if (item.instances !== undefined && item.mode === "package") throw new Error(`Instances are not supported in Package mode (${name}).`);
     const instances = item.instances === undefined ? undefined : normalizeInstances(item.instances);
     names.add(name);

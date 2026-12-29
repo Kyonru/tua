@@ -49,6 +49,13 @@ const PACKAGE_TARGETS = [
     setting: "love.webPlayer",
     pick: { canSelectFolders: true, canSelectFiles: false, title: "Select the LÖVE 11.5 standalone web player folder" },
   },
+  {
+    target: "android",
+    label: "Android debug app (.apk)",
+    description: "Local testing on an ARM device or emulator",
+    setting: "love.androidRuntime",
+    pick: { canSelectFolders: false, canSelectFiles: true, filters: { APK: ["apk"] }, title: "Select the official LÖVE 11.5 Android APK" },
+  },
 ];
 
 // Run one `tua` command in a task terminal, with LOVE traceback remapping
@@ -288,8 +295,9 @@ async function runTuaTask({ appendOutputLine, getClient, getServerCommand, activ
 async function loveRuntime(choice) {
   const configuration = vscode.workspace.getConfiguration("tua");
   const configured = configuration.get(choice.setting, "");
-  const fallback =
-    choice.target === "macos" && process.platform === "darwin" ? "/Applications/love.app" : "";
+  const fallback = choice.target === "android"
+    ? process.env.TUA_ANDROID_LOVE || path.join(os.homedir(), ".tua", "android", "love-11.5-android.apk")
+    : choice.target === "macos" && process.platform === "darwin" ? "/Applications/love.app" : "";
   const candidate = (typeof configured === "string" && configured.trim()) || fallback;
   if (candidate && validLoveRuntime(choice, candidate)) {
     return candidate;
@@ -343,6 +351,7 @@ async function packageProjectLayout(getClient) {
 function packageTargetDetail(choice) {
   if (choice.target === "windows") return "Creates an app folder in dist/windows/ · requires an extracted Windows LÖVE runtime";
   if (choice.target === "macos") return "Creates an app bundle in dist/macos/ · requires love.app";
+  if (choice.target === "android") return "Creates a debug APK in dist/ · requires the Android SDK, JDK and LÖVE 11.5 APK";
   if (choice.target === "web") return "Creates a static site in dist/web/ · requires a standalone LÖVE 11.5 web player";
   if (choice.target.startsWith("custom:")) return `Runs the configured command · output in dist/custom/${choice.target.slice(7)}/`;
   return "Creates a .love archive in dist/ · no extra runtime needed to build";
@@ -373,12 +382,14 @@ function listCustomPackageTargets(layout, command, run = execFile) {
 
 function validLoveRuntime(choice, candidate) {
   if (!candidate || !fs.existsSync(candidate)) return false;
+  if (choice.target === "android") return candidate.toLowerCase().endsWith(".apk") && fs.statSync(candidate).isFile();
   if (choice.target === "windows") return fs.existsSync(path.join(candidate, "love.exe"));
   if (choice.target === "web") return ["player.js", "style.css", "license.txt", "11.5/love.js", "11.5/love.wasm", "11.5/license.txt", "lua/normalize1.lua", "lua/normalize2.lua"].every(file => fs.existsSync(path.join(candidate, file)));
   return choice.target === "macos" && candidate.endsWith(".app") && fs.existsSync(path.join(candidate, "Contents/Info.plist"));
 }
 
 function runtimeRequirement(choice) {
+  if (choice.target === "android") return "Choose the official love-11.5-android.apk file.";
   return choice.target === "windows"
     ? "Choose the extracted 64-bit LÖVE for Windows folder containing love.exe."
     : choice.target === "web"

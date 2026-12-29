@@ -6,7 +6,7 @@ icon: lucide/package
 
 `tua package` builds the project and packages the output for players. It
 always writes a `.love` archive. It can also build a standalone Windows or
-macOS app, a static web site, or a configured custom package.
+macOS app, an Android debug APK, a static web site, or a configured custom package.
 
 ```bash
 tua package
@@ -32,6 +32,8 @@ it asks which one to package. Then choose a target:
 - **macOS app (.app):** a fused app bundle. Select `love.app` when prompted.
 - **Web (HTML5):** a static site. Select the root of the LÖVE 11.5 standalone
   web player when prompted. You must serve the site with the headers below.
+- **Android debug app (.apk)** uses the official LÖVE 11.5 Android player.
+  The picker remembers the file in `tua.love.androidRuntime`.
 - **Custom targets:** named commands from `[[package_pipelines]]` in `tua.toml`.
   The picker reads their names from the project after you select it.
 
@@ -125,10 +127,53 @@ the result ad hoc so it runs on that machine. Before distributing it, sign it
 with your Developer ID and notarize it, or players will see a warning that the
 app is damaged or from an unidentified developer.
 
+## Android debug builds {#android}
+
+Use this workflow to test a game on an ARM device or emulator with USB
+debugging enabled. Tua embeds the same game archive it writes to `dist/`.
+The APK opens the game directly and uses app-private storage.
+
+1. Set `ANDROID_HOME` to an absolute SDK directory with a stable SDK platform,
+   [Build Tools](https://developer.android.com/tools/aapt2) and Platform Tools.
+   Set `JAVA_HOME` to a JDK with `jar` and `keytool`. The tested setup uses
+   JDK 17, Build Tools 36 and an API 35 ARM64 emulator.
+2. Download the official [love-11.5-android.apk](https://github.com/love2d/love/releases/tag/11.5).
+   Put it in `~/.tua/android/`, set `TUA_ANDROID_LOVE` to the file, or pass
+   `--love PATH` to override both. Tua checks the APK's SHA-256 digest because
+   embedding depends on that player's resource IDs.
+3. From the directory containing `tua.toml`, build locally or run on a device.
+
+```sh
+tua package --target android --name Demo
+tua run --android --name Demo --logs --screenshot launch.png
+tua logs --android --name Demo
+```
+
+Packaging writes `dist/Demo.love` and `dist/Demo-debug.apk`. Tua generates
+a reusable local key at `~/.tua/android/debug.keystore`, signs the APK and
+[verifies the signature](https://developer.android.com/tools/apksigner).
+Keep the key to install updates over previous builds. These debuggable
+APKs use a development key and a minimal manifest with vibration access.
+Use a separate release build and private signing key for distribution.
+
+Run, logs and [replay](replay.md#android) select the single authorized
+device. Pass `--device SERIAL` from `adb devices` to select a specific one.
+Running installs an update and restarts the game. The default Android
+identifier derives from the game name. Use `--identifier org.example.demo`
+for a stable ID across renames. Use the same name or identifier for logs.
+
+Tua checks the first two seconds for LÖVE startup errors. `--logs` includes
+the process log and `--screenshot` writes the device screen to a new PNG.
+For later errors, `tua logs` reads retained LÖVE and crash messages for
+the installed application's UID across launches without rebuilding or
+restarting. Android can rotate old logs out. With `emit_maps = true`, Tua
+uses the local build's maps and retains generated Lua locations. Check the
+timestamp and use maps from the corresponding build when comparing versions.
+
 ## Other Platforms
 
 Players on Linux, or anyone with LOVE installed, can run the `.love` file
-directly with `love my-game.love`. Android and iOS toolchains can use the
+directly with `love my-game.love`. Other mobile toolchains can use the
 `.love` archive as input.
 
 ## Web

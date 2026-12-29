@@ -1567,6 +1567,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "symphonia",
+ "tempfile",
  "tua-core",
  "tua-lsp",
 ]

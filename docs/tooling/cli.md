@@ -28,6 +28,7 @@ the VS Code extension's bundled server is not added to your `PATH`.
 | Build Lua and copy assets | [`tua build`](#build) | Writes the configured output directory. |
 | Rebuild after saves | [`tua watch`](#watch) | Writes build output; does not launch LOVE. |
 | Play with hot reload | [`tua dev`](#dev) | Builds and starts LOVE. |
+| Launch on Android or inspect a failure | [`tua run` and `tua logs`](#android) | Install a debug APK or read retained logs. |
 | Produce a distributable game | [`tua package`](#package) | Builds and writes `dist/`. |
 
 ## Editor, debugging and automation commands
@@ -293,6 +294,17 @@ emitted runtime files.
     tua build --emit-on-error
     ```
 
+## Android commands {#android}
+
+```bash
+tua run --android --device emulator-5554 --logs --screenshot launch.png
+tua logs --android --device emulator-5554
+```
+
+`run` builds, installs and launches the debug APK. `logs` reads app logs
+across launches and maps tracebacks to local source where maps exist.
+See [Android setup and options](packaging.md#android).
+
 ## `package`
 
 ```bash
@@ -300,6 +312,7 @@ tua package
 tua package --target windows --love path/to/love-11.5-win64
 tua package --target macos --love /Applications/love.app
 tua package --target web --web-player path/to/love.js
+tua package --target android --love path/to/love-11.5-android.apk
 tua package --target custom:portable-port
 tua package --list-targets
 tua package --adb SERIAL --port moon-run --name Moon-Run
@@ -310,7 +323,7 @@ Builds the project, then writes `dist/<name>.love`. `--target windows` or
 `--love`; `--target web` pairs the archive with a supplied LÖVE 11.5 web
 player. Packaging never downloads anything. `--name` sets the game name
 (default: the project directory's name) and `--identifier` the macOS bundle
-identifier. See [Packaging Games](packaging.md).
+identifier or Android app ID. See [Packaging Games](packaging.md).
 Custom targets come from `[[package_pipelines]]` in `tua.toml`; listing them
 does not build or execute a pipeline.
 

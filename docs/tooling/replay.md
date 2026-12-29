@@ -164,6 +164,27 @@ failed assertion, early exit, timeout, missing verification or incomplete
 capture returns a nonzero exit code. In Linux CI with a virtual display, use
 `xvfb-run -a tua replay tests/jump.lua --frames 120 --fps 60`.
 
+## Android {#android}
+
+Follow [Android debug setup](packaging.md#android), then run the same scenario
+on an authorized device. Use `--love` for the official Android player APK.
+
+```sh
+tua replay tests/jump.lua --android --device emulator-5554 --frames 120 --fps 60
+```
+
+Tua installs a disposable app with its own saves, collects verification
+records and logs, then uninstalls it even after a failed assertion. The
+installed game keeps its data. The device serial and temporary app ID appear
+in `provenance.json`. If the device disconnects, check `cleanup_error` there.
+The timeout covers the running scenario. Packaging, installation and file
+transfer take additional time.
+
+Use `love.graphics.getDimensions()` when scripting pointer coordinates
+for different screens. `--capture` saves full-resolution frames on the device
+before transferring them. Start with a short run to check storage use.
+`--video` encodes the collected frames on the host.
+
 ## Scope and isolation
 
 Tua compiles a temporary copy with a `main.lua` entry point and leaves the

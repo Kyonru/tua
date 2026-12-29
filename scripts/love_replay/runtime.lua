@@ -1,7 +1,22 @@
 -- Development runner only; never injected into ordinary game builds.
 io.stdout:setvbuf("no")
+local status
 local function replayError(message)
-  print("TUA_REPLAY_ERROR\n" .. debug.traceback(tostring(message), 2))
+  local trace = "TUA_REPLAY_ERROR\n" .. debug.traceback(tostring(message), 2)
+  print(trace)
+  -- Android can exit before the host observes the process in logcat.
+  local directory = os.getenv("TUA_REPLAY_OUTPUT")
+  if directory then
+    local file = io.open(directory .. "/replay-error.log", "wb")
+    if file then
+      file:write(trace)
+      file:close()
+    end
+  end
+  if io.type(status) == "file" then
+    status:write("TUA_REPLAY_ERROR\n")
+    status:flush()
+  end
   return function()
     return 1
   end
@@ -10,7 +25,7 @@ love.errorhandler = replayError
 local output = assert(os.getenv("TUA_REPLAY_OUTPUT"))
 -- Game output can be noisy, unterminated or redirected. Keep runner records
 -- separate and mirror them to stdout for existing development logs.
-local status = assert(io.open(output .. "/runtime.tsv", "ab"))
+status = assert(io.open(output .. "/runtime.tsv", "ab"))
 local log = print
 local function report(line)
   assert(status:write(line, "\n"))

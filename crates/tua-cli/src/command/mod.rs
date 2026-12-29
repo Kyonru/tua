@@ -51,7 +51,13 @@ pub fn run_command(
                 options.build_report,
             )
         }
-        CommandName::Package => {
+        CommandName::Logs => {
+            let loaded =
+                tua_core::load_config_from_dir(&cwd).map_err(CliError::from_config_error)?;
+            let workspace = tua_core::ProjectWorkspace::from_loaded(cwd.as_ref(), loaded);
+            crate::package::android_logs(&workspace, &options.package)
+        }
+        CommandName::Package | CommandName::Run => {
             let loaded =
                 tua_core::load_config_from_dir(&cwd).map_err(CliError::from_config_error)?;
 

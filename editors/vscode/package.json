@@ -30,6 +30,7 @@
         "tua.love.windowsRuntime",
         "tua.love.macosApp",
         "tua.love.webPlayer",
+        "tua.love.androidRuntime",
         "tua.shaders.glslangPath"
       ]
     }
@@ -190,6 +191,12 @@
           "default": "",
           "scope": "machine",
           "description": "Path to love.app used by Tua: Package Game to build a fused macOS game. When empty, /Applications/love.app is used if present, otherwise the command asks for it."
+        },
+        "tua.love.androidRuntime": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Official love-11.5-android.apk used to package Android debug builds. Defaults to TUA_ANDROID_LOVE or ~/.tua/android/love-11.5-android.apk."
         },
         "tua.love.webPlayer": {
           "type": "string",
@@ -806,7 +813,7 @@
               },
               "packageTarget": {
                 "type": "string",
-                "pattern": "^(love|windows|macos|web|custom:[A-Za-z0-9_-]+)$",
+                "pattern": "^(love|windows|macos|web|android|custom:[A-Za-z0-9_-]+)$",
                 "description": "Built-in platform, or custom:<name> from tua.toml package_pipelines."
               },
               "instances": {

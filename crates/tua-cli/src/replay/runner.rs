@@ -104,7 +104,7 @@ fn encode(options: &ReplayOptions, output: &Path) -> Result<(), CliError> {
     Ok(())
 }
 
-pub(super) fn run(
+fn desktop(
     options: &ReplayOptions,
     game: &Path,
     output: &Path,
@@ -112,10 +112,6 @@ pub(super) fn run(
     metadata: &mut Value,
 ) -> Result<(), CliError> {
     let capture = options.capture || options.video;
-    let frames = output.join("frames");
-    if capture {
-        fs::create_dir(&frames).map_err(io)?;
-    }
     let save = save_directory(identity);
     if let Some(path) = &save {
         if path.try_exists().map_err(io)? || path.is_symlink() {
@@ -165,6 +161,27 @@ pub(super) fn run(
             }
         }
     }
+    status
+}
+
+pub(super) fn run(
+    options: &ReplayOptions,
+    game: &Path,
+    output: &Path,
+    identity: &str,
+    metadata: &mut Value,
+) -> Result<(), CliError> {
+    let capture = options.capture || options.video;
+    let frames = output.join("frames");
+    if capture {
+        fs::create_dir(&frames).map_err(io)?;
+    }
+    let log_path = output.join("runtime.log");
+    let status = if options.android {
+        super::android::run(options, game, output, identity, metadata)
+    } else {
+        desktop(options, game, output, identity, metadata)
+    };
     // The game's stdout can contain arbitrary bytes, including copies of a
     // previous run's markers. Only the wrapper's records count as verification.
     let records = tail(&output.join("runtime.tsv")).unwrap_or_default();

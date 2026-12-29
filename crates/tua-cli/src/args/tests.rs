@@ -468,3 +468,49 @@ fn fmt_accepts_paths_or_stdin_but_not_both() {
         matches!(parse_args(["fmt", "--", "-named.lua"]), Ok(CliAction::Command { options, .. }) if options.fmt_paths == vec![std::path::PathBuf::from("-named.lua")])
     );
 }
+
+#[test]
+fn android_commands_separate_launch_from_packaging_and_log_access() {
+    let CliAction::Command { options, .. } =
+        parse_args(["package", "--target", "android"]).unwrap()
+    else {
+        panic!("expected package")
+    };
+    assert_eq!(options.package.target, PackageTarget::Android);
+    assert!(!options.package.launch);
+    let CliAction::Command { options, .. } = parse_args([
+        "run",
+        "--android",
+        "--device",
+        "emulator-5554",
+        "--logs",
+        "--screenshot",
+        "game.png",
+    ])
+    .unwrap() else {
+        panic!("expected run")
+    };
+    assert!(options.package.launch && options.package.logs);
+    assert_eq!(options.package.device.as_deref(), Some("emulator-5554"));
+    assert_eq!(options.package.screenshot, Some("game.png".into()));
+    let CliAction::Command { options, .. } =
+        parse_args(["logs", "--android", "--name", "Moon-Run"]).unwrap()
+    else {
+        panic!("expected logs")
+    };
+    assert!(!options.package.launch);
+    assert_eq!(options.package.name.as_deref(), Some("Moon-Run"));
+    let CliAction::Command { options, .. } =
+        parse_args(["replay", "scenario.lua", "--android", "--device", "phone"]).unwrap()
+    else {
+        panic!("expected replay")
+    };
+    let replay = options.test.replay.unwrap();
+    assert!(replay.android);
+    assert_eq!(replay.device.as_deref(), Some("phone"));
+    assert!(parse_args(["run"]).is_err());
+    assert!(parse_args(["run", "--android", "--love", "--logs"]).is_err());
+    assert!(parse_args(["logs", "--android", "--screenshot", "capture.png"]).is_err());
+    assert!(parse_args(["replay", "scenario.lua", "--device", "phone"]).is_err());
+    assert!(parse_args(["package", "--android"]).is_err());
+}

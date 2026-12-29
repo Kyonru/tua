@@ -20,7 +20,9 @@ Commands:
   test      Build and run unit tests with Busted
   replay    Run a scripted input scenario in native LÖVE
   build     Check and emit Lua output
-  package   Build, then package the game as a .love, desktop app, or web site
+  logs      Read Android game logs and remap Lua errors to Tua source
+  run       Install and launch an Android debug build
+  package   Build a .love, desktop app, Android debug APK, or web site
   traceback Remap generated Lua traceback lines to Tua source
   watch     Rebuild when source files change
   dev       Rebuild on change and hot reload the running LOVE game
@@ -40,15 +42,16 @@ Options:
   --strict          With lint, enable all lint diagnostics
   --deny-warnings   With check, fail when warning diagnostics are present
   --maps <path>     With traceback, source-map directory or .lua.map.json file
-  --target <kind>   With package, love (default), windows, macos, web, or custom:<name>
+  --target <kind>   With package, love (default), windows, macos, web, android, or custom:<name>
   --adb <serial> --port <folder>  Update an installed KNULLI .love over ADB
   --list-targets    With package, print configured custom targets as JSON without building
-  --love <path>     With package, the LOVE for Windows directory or love.app to fuse with;
-                    with dev, replay or check, the LOVE executable to run
+  --android         Run, replay or read logs on Android, optionally with --device SERIAL
+  --love <path>     With Android, the official LÖVE 11.5 APK. With desktop packaging, the Windows directory or love.app
+                    With desktop dev, replay or check, the LÖVE executable
   --web-player <path> With package --target web, the LÖVE 11.5 standalone player directory
   --no-launch       With dev, watch and prepare hot reload output without starting LOVE
   --name <name>     With package, the game name (default: project directory name)
-  --identifier <id> With package --target macos, the app bundle identifier
+  --identifier <id> With macOS or Android, the application identifier
   -h, --help        Print command help
   -V, --version     Print version
 ";
@@ -104,6 +107,8 @@ pub enum CommandName {
     Lint,
     Build,
     Package,
+    Run,
+    Logs,
     Traceback,
     Watch,
     Dev,
@@ -129,6 +134,8 @@ impl CommandName {
             "lint" => Self::Lint,
             "build" => Self::Build,
             "package" => Self::Package,
+            "run" => Self::Run,
+            "logs" => Self::Logs,
             "traceback" => Self::Traceback,
             "watch" => Self::Watch,
             "dev" => Self::Dev,
@@ -155,7 +162,9 @@ pub fn command_help(command: CommandName) -> &'static str {
         CommandName::Fmt => "tua fmt - format project source files\n\nUsage:\n  tua fmt [--check] [--language luau] [PATH ...]\n  tua fmt [--check] [--language luau] --stdin-filepath PATH\n\nExplicit paths accept Tua and Lua files within the current project.\nA standalone .tua or .luau path uses Luau formatting.\nStdin mode prints only formatted source and never writes files.\n",
         CommandName::Lint => "tua lint - run lint rules\n\nUsage:\n  tua lint [--strict]\n",
         CommandName::Build => "tua build - check and emit Lua output\n\nUsage:\n  tua build [--emit-on-error] [--no-cache] [--build-report]\n\n--no-cache bypasses the persistent successful-build cache.\n--build-report explains cache decisions and reports phase durations on stderr.\n",
-        CommandName::Package => "tua package - build and package a LOVE game\n\nUsage:\n  tua package [--target love|windows|macos|web|custom:<name>] [--love PATH] [--web-player PATH] [--name NAME] [--identifier ID]\n  tua package --name NAME --adb SERIAL --port FOLDER\n  tua package --list-targets\n",
+        CommandName::Logs => "tua logs - read retained app logs without launching or rebuilding\n\nUsage:\n  tua logs --android [--device SERIAL] [--name NAME] [--identifier ID]\n",
+        CommandName::Run => "tua run - install and launch a debug APK on an authorized device\n\nUsage:\n  tua run --android [--device SERIAL] [--love APK] [--name NAME] [--identifier ID] [--logs] [--screenshot FILE]\n",
+        CommandName::Package => "tua package - build and package a LOVE game\n\nUsage:\n  tua package [--target love|windows|macos|web|android|custom:<name>] [--love PATH] [--web-player PATH] [--name NAME] [--identifier ID]\n  tua package --name NAME --adb SERIAL --port FOLDER\n  tua package --list-targets\n",
         CommandName::Traceback => "tua traceback - remap generated Lua traceback lines\n\nUsage:\n  tua traceback [--maps PATH] [FILE]\n",
         CommandName::Watch => "tua watch - rebuild when source files change\n\nUsage:\n  tua watch\n",
         CommandName::Dev => "tua dev - rebuild and hot reload a LOVE game\n\nUsage:\n  tua dev [--love PATH] [--no-launch]\n",
@@ -250,6 +259,25 @@ where
         let arg = &args[index];
 
         match arg.as_str() {
+            "--android" if matches!(command, CommandName::Run | CommandName::Logs) => {
+                options.package.target = PackageTarget::Android
+            }
+            "--logs" if command == CommandName::Run => options.package.logs = true,
+            "--device" | "--screenshot"
+                if command == CommandName::Run
+                    || (command == CommandName::Logs && arg == "--device") =>
+            {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .filter(|s| !s.is_empty() && !s.starts_with('-'))
+                    .ok_or_else(|| CliError::usage(format!("{arg} expects a value")))?;
+                if arg == "--device" {
+                    options.package.device = Some(value.clone());
+                } else {
+                    options.package.screenshot = Some(value.into());
+                }
+            }
             "--list" if command == CommandName::Test => options.test.list = true,
             flag @ ("--busted" | "--filter" | "--tags" | "--lua" | "--report" | "--coverage")
                 if command == CommandName::Test =>
@@ -291,17 +319,23 @@ where
             }
             flag @ ("--target" | "--love" | "--web-player" | "--name" | "--identifier"
             | "--adb" | "--port")
-                if command == CommandName::Package =>
+                if command == CommandName::Package
+                    || (command == CommandName::Run && flag == "--love")
+                    || (matches!(command, CommandName::Run | CommandName::Logs)
+                        && matches!(flag, "--name" | "--identifier")) =>
             {
                 index += 1;
-                let Some(value) = args.get(index) else {
+                let Some(value) = args
+                    .get(index)
+                    .filter(|v| !v.is_empty() && !v.starts_with("--"))
+                else {
                     return Err(CliError::usage(format!("`{flag}` expects a value")));
                 };
                 match flag {
                     "--target" => {
                         options.package.target = PackageTarget::parse(value).ok_or_else(|| {
                             CliError::usage(format!(
-                                "unknown package target `{value}`; use love, windows, macos, web, or custom:<name>"
+                                "unknown package target `{value}`; use love, windows, macos, web, android, or custom:<name>"
                             ))
                         })?;
                     }
@@ -440,6 +474,12 @@ where
         index += 1;
     }
 
+    if matches!(command, CommandName::Run | CommandName::Logs) {
+        if options.package.target != PackageTarget::Android {
+            return Err(CliError::usage(command_help(command)));
+        }
+        options.package.launch = command == CommandName::Run;
+    }
     if options.fmt_stdin_filepath.is_some() && !options.fmt_paths.is_empty() {
         return Err(CliError::usage(
             "stdin formatting cannot be combined with file paths",

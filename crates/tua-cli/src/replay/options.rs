@@ -6,7 +6,7 @@ tua replay - run a scripted input scenario in native LÖVE
 
 Usage:
   tua replay SCENARIO [--frames N] [--fps N] [--seed N] [--timeout SECONDS]
-             [--love PATH] [--output DIR] [--capture] [--video] [--ffmpeg PATH]
+             [--android [--device SERIAL]] [--love PATH] [--output DIR] [--capture] [--video] [--ffmpeg PATH]
 
 Run from the project root. SCENARIO is a Lua file or a .tua/.luau file in the
 project source or [test].source. Return a table with a verify(context) hook.
@@ -16,7 +16,9 @@ Use context.key, context.pointer and context.game to exercise the game.
   --fps N       Fixed simulation rate (1–240, default 30)
   --seed N      Random seed (0–2147483647, default 1)
   --timeout N   Seconds per process (default 60)
-  --love PATH   LÖVE executable (defaults to TUA_LOVE or love)
+  --android     Run in a disposable debug APK on Android
+  --device ID   ADB serial when using --android
+  --love PATH   LÖVE executable on desktop or official LÖVE 11.5 APK on Android
   --output DIR  New evidence directory (default .tua/replays/<run>)
   --capture     Save a PNG per frame
   --video       Capture frames and encode a silent replay.mp4
@@ -33,6 +35,8 @@ pub struct ReplayOptions {
     pub fps: u32,
     pub seed: u32,
     pub timeout: u32,
+    pub android: bool,
+    pub device: Option<String>,
     pub love: Option<PathBuf>,
     pub output: Option<PathBuf>,
     pub capture: bool,
@@ -48,6 +52,8 @@ impl Default for ReplayOptions {
             fps: 30,
             seed: 1,
             timeout: 60,
+            android: false,
+            device: None,
             love: None,
             output: None,
             capture: false,
@@ -81,6 +87,8 @@ impl ReplayOptions {
                 "--fps" => options.fps = number(1, 240)?,
                 "--seed" => options.seed = number(0, i32::MAX as u32)?,
                 "--timeout" => options.timeout = number(1, u32::MAX)?,
+                "--android" => options.android = true,
+                "--device" => options.device = Some(value()?.clone()),
                 "--love" => options.love = Some(value()?.into()),
                 "--output" => options.output = Some(value()?.into()),
                 "--ffmpeg" => options.ffmpeg = value()?.into(),
@@ -95,6 +103,9 @@ impl ReplayOptions {
         }
         if options.scenario.as_os_str().is_empty() {
             return Err(CliError::usage("usage: tua replay SCENARIO [options]"));
+        }
+        if options.device.is_some() && !options.android {
+            return Err(CliError::usage("--device requires --android"));
         }
         Ok(options)
     }

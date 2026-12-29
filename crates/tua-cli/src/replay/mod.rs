@@ -1,5 +1,6 @@
 //! Native LÖVE scenarios use the compiler's isolated test build. Only this
 //! temporary build gets an input driver and a replacement entry point.
+mod android;
 mod options;
 mod runner;
 

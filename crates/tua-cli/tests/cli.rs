@@ -1547,6 +1547,35 @@ fn package_writes_a_reproducible_love_archive_without_source_maps() {
 }
 
 #[test]
+fn android_rejects_unknown_players_without_overwriting_an_apk() {
+    let temp = TempDir::new("package-android");
+    write_packaging_project(&temp);
+    fs::create_dir_all(temp.path().join("dist")).unwrap();
+    let apk = temp.path().join("dist/Demo-debug.apk");
+    fs::write(&apk, b"existing package").unwrap();
+    fs::write(temp.path().join("player.apk"), b"unknown player").unwrap();
+    let package = tua()
+        .args([
+            "package",
+            "--target",
+            "android",
+            "--name",
+            "Demo",
+            "--love",
+            "player.apk",
+        ])
+        .current_dir(temp.path())
+        .output()
+        .unwrap();
+    assert!(!package.status.success());
+    assert!(
+        String::from_utf8_lossy(&package.stderr).contains("official love-11.5-android.apk"),
+        "{package:?}"
+    );
+    assert_eq!(fs::read(apk).unwrap(), b"existing package");
+}
+
+#[test]
 fn package_fuses_a_windows_build_with_the_supplied_runtime() {
     let temp = TempDir::new("package-windows");
     write_packaging_project(&temp);

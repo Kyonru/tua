@@ -112,16 +112,18 @@ test("fused package targets name the setting that holds their LOVE runtime", () 
       ["windows", "love.windowsRuntime"],
       ["macos", "love.macosApp"],
       ["web", "love.webPlayer"],
+      ["android", "love.androidRuntime"],
     ],
   );
 });
 
 test("package picker explains the selectable platforms and their outputs", () => {
-  assert.deepEqual(PACKAGE_TARGETS.map(item => item.target), ["love", "windows", "macos", "web"]);
+  assert.deepEqual(PACKAGE_TARGETS.map(item => item.target), ["love", "windows", "macos", "web", "android"]);
   assert.match(PACKAGE_TARGETS[0].description, /Linux, Windows, or macOS/u);
   assert.match(packageTargetDetail(PACKAGE_TARGETS[0]), /\.love archive in dist/u);
   assert.match(packageTargetDetail(PACKAGE_TARGETS[1]), /dist\/windows/u);
   assert.match(packageTargetDetail(PACKAGE_TARGETS[2]), /dist\/macos/u);
+  assert.match(packageTargetDetail(PACKAGE_TARGETS[4]), /debug APK/u);
   assert.match(packageTargetDetail(PACKAGE_TARGETS[3]), /dist\/web/u);
 });
 
@@ -158,6 +160,10 @@ test("runtime selection accepts the expected LÖVE bundle for each fused target"
     assert(!validLoveRuntime(PACKAGE_TARGETS[1], macos));
     assert(validLoveRuntime(PACKAGE_TARGETS[2], macos));
     assert(!validLoveRuntime(PACKAGE_TARGETS[2], windows));
+    const android = path.join(root, "player.apk");
+    fs.writeFileSync(android, "");
+    assert(validLoveRuntime(PACKAGE_TARGETS[4], android));
+    assert(!validLoveRuntime(PACKAGE_TARGETS[4], web));
     assert(validLoveRuntime(PACKAGE_TARGETS[3], web));
     fs.rmSync(path.join(web, "11.5/love.wasm"));
     assert(!validLoveRuntime(PACKAGE_TARGETS[3], web));
@@ -269,7 +275,7 @@ test("package command resolves the project before offering target platforms", as
     vscodeMock.window.showQuickPick = async (items, picker) => {
       assert(requestedLayout, "project resolution comes before target selection");
       assert.match(picker.title, /target platform/u);
-      assert.deepEqual(items.map(item => item.target), ["love", "windows", "macos", "web", "custom:switch"]);
+      assert.deepEqual(items.map(item => item.target), ["love", "windows", "macos", "web", "android", "custom:switch"]);
       offeredPlatforms = true;
       return items[0];
     };

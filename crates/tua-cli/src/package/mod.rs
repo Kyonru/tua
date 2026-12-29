@@ -30,6 +30,7 @@ const DIST_DIRECTORY: &str = "dist";
 pub enum PackageTarget {
     #[default]
     Love,
+    Android,
     Windows,
     Macos,
     Web,
@@ -40,6 +41,7 @@ impl PackageTarget {
     pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "love" => Some(Self::Love),
+            "android" => Some(Self::Android),
             "windows" => Some(Self::Windows),
             "macos" => Some(Self::Macos),
             "web" => Some(Self::Web),
@@ -55,12 +57,37 @@ impl PackageTarget {
 pub struct PackageOptions {
     pub target: PackageTarget,
     pub list_targets: bool,
+    pub launch: bool,
+    pub logs: bool,
+    pub device: Option<String>,
+    pub screenshot: Option<PathBuf>,
     pub adb: Option<String>,
     pub port: Option<String>,
     pub love: Option<PathBuf>,
     pub web_player: Option<PathBuf>,
     pub name: Option<String>,
     pub identifier: Option<String>,
+}
+
+fn android_id(options: &PackageOptions, name: &str) -> String {
+    options
+        .identifier
+        .clone()
+        .unwrap_or_else(|| format!("io.tua.game.g{}", slug(name)))
+}
+
+pub(crate) fn android_logs(
+    workspace: &ProjectWorkspace,
+    options: &PackageOptions,
+) -> Result<String, CliError> {
+    let name = package_name(options.name.as_deref(), workspace.root());
+    let id = android_id(options, &name);
+    let device = crate::android::Device::select(options.device.as_deref())?;
+    let logs = device.history(&id)?;
+    Ok(crate::android::remap(
+        &logs,
+        workspace.primary_output_root(),
+    ))
 }
 
 pub(crate) fn run_package(
@@ -95,7 +122,7 @@ pub(crate) fn run_package(
         }
     }
     let target_runtime = match &options.target {
-        PackageTarget::Love => None,
+        PackageTarget::Love | PackageTarget::Android => None,
         PackageTarget::Windows | PackageTarget::Macos => Some(
             options
                 .love
@@ -160,6 +187,21 @@ pub(crate) fn run_package(
     }
 
     match (&options.target, target_runtime) {
+        (PackageTarget::Android, _) => {
+            let apk = dist.join(format!("{name}-debug.apk"));
+            check_package_path(workspace.root(), &apk)?;
+            let id = android_id(options, &name);
+            let device = if options.launch {
+                Some(crate::android::Device::select(options.device.as_deref())?)
+            } else {
+                None
+            };
+            crate::android::build_apk(&archive, &name, &id, options.love.as_deref(), &apk)?;
+            lines.push(format!("packaged {}", display(cwd, &apk)));
+            if let Some(device) = device {
+                lines.push(device.run(&apk, &id, options, &out_dir)?);
+            }
+        }
         (PackageTarget::Windows, Some(runtime)) => {
             let directory = fuse_windows(&runtime, &archive, workspace.root(), &dist, &name)?;
             lines.push(format!("packaged {}", display(cwd, &directory)));
@@ -220,7 +262,7 @@ fn missing_runtime(target: &PackageTarget) -> CliError {
         PackageTarget::Web => {
             return CliError::usage("`--target web` needs `--web-player PATH`: download the LÖVE 11.5 standalone player from https://github.com/2dengine/love.js and pass its root directory");
         }
-        PackageTarget::Love | PackageTarget::Custom(_) => unreachable!("this target needs no supplied runtime"),
+        PackageTarget::Love | PackageTarget::Android | PackageTarget::Custom(_) => unreachable!("this target needs no supplied runtime"),
     };
     CliError::usage(format!("`--target` needs `--love PATH`: {hint}"))
 }
@@ -463,6 +505,27 @@ fn love_archive(
         entries.retain(|(name, path)| path.is_none() || owned.contains_key(name));
     }
 
+    write_archive(out_dir, entries)
+}
+
+// Replay builds have their own temporary inventory, including the wrapper
+// and scenario installed after compilation.
+pub(crate) fn replay_archive(game: &Path) -> Result<Vec<u8>, CliError> {
+    let mut entries = Vec::new();
+    collect_entries(
+        game,
+        game,
+        "tua",
+        tua_core::ProjectLanguage::Luau,
+        &game.join("dist"),
+        &mut entries,
+    )
+    .map_err(|error| io_error(game, error))?;
+    entries.sort();
+    write_archive(game, entries)
+}
+
+fn write_archive(out_dir: &Path, entries: Vec<Entry>) -> Result<Vec<u8>, CliError> {
     let mut archive = zip::ZipWriter::new(Vec::new());
     for (name, path) in entries {
         match path {
@@ -767,7 +830,7 @@ fn slug(name: &str) -> String {
     }
 }
 
-fn xml_escape(value: &str) -> String {
+pub(crate) fn xml_escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")
