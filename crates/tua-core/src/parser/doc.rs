@@ -779,7 +779,7 @@ fn type_atom_end(line: &str, cursor: usize) -> Option<usize> {
 
     if line[cursor..].starts_with('(') {
         let mut end = balanced_delimiter_end(line, cursor, '(', ')')?;
-        if line[end..].starts_with("[]") {
+        while line[end..].starts_with("[]") {
             end += 2;
         }
         return Some(end + usize::from(line[end..].starts_with('?')));
@@ -812,7 +812,8 @@ fn type_atom_end(line: &str, cursor: usize) -> Option<usize> {
         end += ch.len_utf8();
     }
 
-    if line[end..].starts_with("[]") {
+    // Nested arrays such as `number[][]` repeat the suffix.
+    while line[end..].starts_with("[]") {
         end += 2;
     }
 

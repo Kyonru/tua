@@ -396,6 +396,53 @@ fn parses_lua_doc_luacats_type_forms() {
 }
 
 #[test]
+fn parses_lua_doc_nested_array_suffixes_before_descriptions() {
+    let parsed = parse_lua_source(
+        "src/lua_doc.lua",
+        r#"---@class Curve
+---@field keys? number[][] Normalized age and value keys
+---@field rows (string|number)[][] Mixed rows
+---@param links number[][] Links between points
+local function route(links)
+  return links
+end
+"#,
+    )
+    .expect("Lua doc annotations should parse with Lua source");
+
+    let grid = |inner: TuaType| TuaType::Array(Box::new(TuaType::Array(Box::new(inner))));
+
+    let LuaDocAnnotationKind::Field(field) = &parsed.lua_doc_annotations[1].kind else {
+        panic!("second annotation should be a field");
+    };
+    assert_eq!(field.ty, grid(TuaType::Named("number".to_owned())));
+    assert_eq!(
+        parsed.lua_doc_annotations[1].documentation.as_deref(),
+        Some("Normalized age and value keys")
+    );
+
+    let LuaDocAnnotationKind::Field(field) = &parsed.lua_doc_annotations[2].kind else {
+        panic!("third annotation should be a field");
+    };
+    assert_eq!(
+        field.ty,
+        grid(TuaType::Union(vec![
+            TuaType::Named("string".to_owned()),
+            TuaType::Named("number".to_owned()),
+        ]))
+    );
+    assert_eq!(
+        parsed.lua_doc_annotations[2].documentation.as_deref(),
+        Some("Mixed rows")
+    );
+
+    let LuaDocAnnotationKind::Param(param) = &parsed.lua_doc_annotations[3].kind else {
+        panic!("fourth annotation should be a parameter");
+    };
+    assert_eq!(param.ty, grid(TuaType::Named("number".to_owned())));
+}
+
+#[test]
 fn parses_lua_doc_overload_vararg_and_identifier_type() {
     let parsed = parse_lua_source(
         "src/lua_doc.lua",
