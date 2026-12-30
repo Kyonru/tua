@@ -47,6 +47,7 @@ local function emit(self, c, kind, t, dx, dy, scale, x, y)
     id = c.id,
     owner = c.owner,
     primary = c.primary,
+    paired = c.multi == true,
     mouse = c.mouse,
     x = x or c.x,
     y = y or c.y,
@@ -75,6 +76,7 @@ local function record(self, c, kind, t)
   self.recording[#self.recording + 1] = {
     kind = kind,
     id = c.id,
+    mouse = c.mouse,
     x = c.x / w,
     y = c.y / h,
     time = t - self.origin,
@@ -85,25 +87,43 @@ local function geometry(a, b)
   return (a.x + b.x) / 2, (a.y + b.y) / 2, length(a.x - b.x, a.y - b.y)
 end
 
-local function pairMove(self, c, t)
+-- Compare the final positions in a frame. The intermediate distance
+-- after only one finger has moved would turn a translation into a pinch.
+local function flushPair(self)
   local pair = self.pair
-  if not pair or (c ~= pair.a and c ~= pair.b) then return end
+  if not pair or not pair.time then return end
+  local t = pair.time
+  pair.time = nil
   local x, y, dist = geometry(pair.a, pair.b)
   local a = pair.a
-  if a.held.pan or length(x - pair.x, y - pair.y) >= a.slop then
-    emit(self, a, "pan", t, x - pair.x, y - pair.y, 1, x, y)
+  local dx, dy = x - pair.x, y - pair.y
+  if (dx ~= 0 or dy ~= 0) and (a.held.pan or length(dx, dy) >= a.slop) then
+    emit(self, a, "pan", t, dx, dy, 1, x, y)
     pair.x, pair.y = x, y
   end
-  if a.held.pinch or math.abs(dist - pair.dist) >= a.slop then
+  if dist ~= pair.dist and (a.held.pinch or math.abs(dist - pair.dist) >= a.slop) then
     local ratio = math.max(1, dist) / math.max(1, pair.dist)
     emit(self, a, "pinch", t, 0, 0, ratio, x, y)
     pair.dist = dist
   end
 end
 
+-- A hold can become due between two samples in the same update.
+local function hold(self, c, t)
+  local deadline = c.points[1].time + self.holdTime
+  if not c.multi and not c.held.drag and not c.held.hold and t >= deadline then
+    emit(self, c, "hold", deadline)
+  end
+end
+
 function Touch:press(id, x, y, t)
   if self.active[id] then return end
-  if self.controls and self.controls._screenOwner and not self.controls._attached then return end
+  local controls = self.controls
+  if controls then
+    if controls._screenInactive or (controls._screenOwner and not controls._attached) then return end
+    -- Manually forwarded contacts also belong to the current screen.
+    controls._touch = self
+  end
   t = t or now()
   local size = math.min(love.graphics.getDimensions())
   self.serial = self.serial + 1
@@ -128,6 +148,7 @@ function Touch:press(id, x, y, t)
     local a = self.primary
     c.multi = true
     if not a.multi then
+      hold(self, a, t)
       a.multi = true
       for _, name in ipairs({ "hold", "drag" }) do
         if a.held[name] then action(self, a, name, false) end
@@ -141,13 +162,8 @@ function Touch:press(id, x, y, t)
   emit(self, c, "press", t)
 end
 
-local function hold(self, c, t)
-  if not c.multi and not c.held.drag and not c.held.hold and t - c.points[1].time >= self.holdTime then
-    emit(self, c, "hold", t)
-  end
-end
-
 local function sample(self, c, x, y, t)
+  hold(self, c, t)
   local points = c.points
   local dx, dy = x - c.x, y - c.y
   c.x, c.y = x, y
@@ -168,12 +184,11 @@ local function sample(self, c, x, y, t)
   end
   points[#points + 1] = { x = x, y = y, time = t }
   if c.multi then
-    pairMove(self, c, t)
+    local pair = self.pair
+    if pair and (c == pair.a or c == pair.b) then pair.time = t end
   elseif c.held.drag or length(x - points[1].x, y - points[1].y) > c.slop then
     if c.held.hold then action(self, c, "hold", false) end
     emit(self, c, "drag", t, dx, dy)
-  else
-    hold(self, c, t)
   end
   return dx, dy
 end
@@ -209,6 +224,7 @@ function Touch:release(id, x, y, t)
   if not c then return end
   t = t or now()
   sample(self, c, x, y, t)
+  if c.multi then flushPair(self) end
   if not c.multi then
     if c.held.drag and length(c.vx, c.vy) >= c.speed then
       emit(self, c, "flick", t)
@@ -224,6 +240,11 @@ function Touch:cancel()
   for id, c in pairs(self.active) do
     finish(self, id, c, now(), "cancel")
   end
+end
+
+function Touch:_leaveScreen()
+  self:cancel()
+  self.frame, self.pending = {}, {}
 end
 
 function Touch:record()
@@ -251,17 +272,22 @@ function Touch:update(dt)
     t = playback.time
     local s = playback.data[playback.index]
     while s and s.time <= t do
+      local id = s.mouse and mouse or s.id
       if s.kind == "cancel" then
-        local c = self.active[s.id]
-        if c then finish(self, s.id, c, s.time, "cancel") end
+        local c = self.active[id]
+        if c then
+          hold(self, c, s.time)
+          finish(self, id, c, s.time, "cancel")
+        end
       elseif s.kind == "press" or s.kind == "move" or s.kind == "release" then
-        self[s.kind](self, s.id, s.x * w, s.y * h, s.time)
+        self[s.kind](self, id, s.x * w, s.y * h, s.time)
       end
       playback.index = playback.index + 1
       s = playback.data[playback.index]
     end
     if not s then self:cancel() end
   end
+  flushPair(self)
   for _, c in pairs(self.active) do
     hold(self, c, t)
   end

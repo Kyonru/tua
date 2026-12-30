@@ -352,6 +352,8 @@ end
 
 Update gestures before the player each frame. With [Screens](screens.md),
 update gestures before the stack and let the stack update its player.
+Covering a screen that no longer receives input or leaving it cancels
+contacts and pauses touch input until the player becomes active again.
 `controls:attach()` alone does not recognize gestures. The optional
 `mouse = true` routes a real left mouse button through the same recognizer.
 Attached players ignore synthetic mouse clicks from touch while the recognizer
@@ -372,8 +374,12 @@ The optional `capture(x, y)` runs on press. Its string becomes the contact's
 `owner` until lift, even if the finger crosses another target. Named actions
 combine contacts across owners. Check events to route an action to a specific
 owner. A second finger with the primary contact's owner forms a pair, suppressing
-single-finger taps and flicks. A pair can pan and pinch together. Lifting either
-finger ends both actions. `gestures:pointer()` returns primary x, y and down.
+single-finger taps and flicks. The second press and subsequent events from
+the two contacts have `paired = true`. Cancel any single-finger interaction
+on that press and ignore paired releases for that interaction. A pair can
+pan and pinch together. The recognizer compares positions once per update
+and on lift so moving both fingers together preserves their separation.
+Lifting either finger ends both actions. `gestures:pointer()` returns primary x, y and down.
 Another finger never inherits the primary contact.
 
 `gestures:events()` returns the latest frame's ordered raw events
@@ -390,7 +396,9 @@ Call `cancel()` on interruption. Automatic attachment handles focus loss and
 resize. Use `gestures:draw()` in `love.draw` to inspect active paths and owners.
 Start `gestures:record()` before a stroke, keep the normalized samples from
 `gestures:stopRecording()` and pass them to `gestures:play(samples)`.
-Playback advances with `update(dt)`. For scripted tests use
+Playback advances with `update(dt)`. Samples preserve the mouse flag. A hold
+fires at its deadline even when one update also consumes the following drag.
+For scripted tests use
 [`ctx.touch`](../tooling/replay.md).
 
 ## Mouse wheel

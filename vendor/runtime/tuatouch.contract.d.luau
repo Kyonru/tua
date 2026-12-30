@@ -1,5 +1,6 @@
 export type TouchPoint = { x: number, y: number, time: number }
 export type TouchSample = {
+  mouse: boolean?,
   id: number,
   kind: "press" | "move" | "release" | "cancel",
   x: number,
@@ -9,6 +10,7 @@ export type TouchSample = {
 export type TouchEvent = {
   id: number,
   primary: boolean,
+  paired: boolean,
   mouse: boolean,
   owner: string,
   kind: "press" | "move" | "release" | "cancel" | "tap" | "hold" | "drag" | "flick" | "pan" | "pinch",

@@ -432,7 +432,8 @@ local function wrap(players, name, previous)
   return function(...)
     for player in pairs(players) do
       if mouse then
-        player._syntheticMouse = player._touch and select(4, ...) == true
+        local synthetic = player._touch and player._touch.wrappers and select(4, ...) == true
+        player._syntheticMouse = synthetic and name
         if not player._syntheticMouse then
           player[name](player, select(3, ...))
         end
@@ -458,6 +459,7 @@ function Player:attach()
     end
   end
   self._tracksEvents = true
+  self._screenInactive = nil
   self._attached = true
   attached.players[self] = true
 end
@@ -467,6 +469,7 @@ function Player:detach()
     return
   end
   self._attached, self._tracksEvents = nil, nil
+  self._syntheticMouse = nil
   attached.players[self] = nil
   if not next(attached.players) then
     for _, name in ipairs(callbacks) do
@@ -479,6 +482,8 @@ function Player:detach()
 end
 
 function Player:_updatePairs()
+  -- Ignore the last synthetic pointer delta, then resume mouse polling.
+  if self._syntheticMouse == 'mousereleased' then self._syntheticMouse = nil end
   for _, pair in pairs(self._pairs) do
     local l = self._controls[pair.controls[1]].rawValue
     local r = self._controls[pair.controls[2]].rawValue
@@ -510,7 +515,7 @@ end
 
 function Player:_updateWithPointer()
   self:_updatePointer()
-  if self._pointerDX ~= 0 or self._pointerDY ~= 0 then
+  if not self._syntheticMouse and (self._pointerDX ~= 0 or self._pointerDY ~= 0) then
     self._activeDevice = 'kbm'
   else
     self:_setActiveDevice()
@@ -540,6 +545,9 @@ end
 
 -- Baseline held values on entry without publishing any transition edges.
 function Player:_screenInput(active, sample)
+  -- A pop releases _screenOwner. Keep touch forwarding paused until
+  -- the next visit or an explicit standalone attachment.
+  self._screenInactive = not active
   if sample then
     self._controls, self._pairs = sample._controls, sample._pairs
     self._activeDevice, self._buttons = sample._activeDevice, sample._buttons
@@ -548,7 +556,7 @@ function Player:_screenInput(active, sample)
     self._tracksEvents = true
     self:update()
   else
-    if self._touch then self._touch:cancel() end
+    if self._touch then self._touch:_leaveScreen() end
     self._activeDevice = 'none'
     self._buttons = nil
   end
