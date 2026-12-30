@@ -221,17 +221,17 @@ impl LuauDialogueContracts {
             && self.characters.iter().all(|(name, character)| {
                 valid_name(name)
                     && valid_type(&character.type_label)
-                    && character.origin.as_ref().is_none_or(&valid_origin)
+                    && character.origin.as_ref().is_none_or(valid_origin)
                     && valid_value(&character.name)
                     && valid_value(&character.name_key)
                     && valid_value(&character.portrait)
                     && valid_value(&character.font)
                     && valid_value(&character.color)
-                    && character.color_origin.as_ref().is_none_or(&valid_origin)
+                    && character.color_origin.as_ref().is_none_or(valid_origin)
                     && character
                         .color_table_origin
                         .as_ref()
-                        .is_none_or(&valid_origin)
+                        .is_none_or(valid_origin)
                     && character.speech_profile.as_ref().is_none_or(|profile| {
                         valid_value(&profile.sample_set) && valid_value(&profile.cadence)
                     })
@@ -239,7 +239,7 @@ impl LuauDialogueContracts {
                     && character.expressions.iter().all(|(name, expression)| {
                         valid_name(name)
                             && valid_type(&expression.type_label)
-                            && expression.origin.as_ref().is_none_or(&valid_origin)
+                            && expression.origin.as_ref().is_none_or(valid_origin)
                             && valid_value(&expression.portrait)
                             && valid_value(&expression.animation)
                     })

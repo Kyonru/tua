@@ -2823,10 +2823,9 @@ fn make_delta<'a>(
             .is_none_or(|old| old.settings.host_environment != input.settings.host_environment)
             .then_some(&input.settings.host_environment),
         runtime_output_modules: prior
-            .map_or_else(
-                || !input.settings.runtime_output_modules.is_empty(),
-                |old| old.settings.runtime_output_modules != input.settings.runtime_output_modules,
-            )
+            .map_or(!input.settings.runtime_output_modules.is_empty(), |old| {
+                old.settings.runtime_output_modules != input.settings.runtime_output_modules
+            })
             .then_some(&input.settings.runtime_output_modules),
         shader_assets: prior
             .is_none_or(|old| old.settings.shader_assets != input.settings.shader_assets)

@@ -481,8 +481,8 @@ impl Source {
         level.ldtk_pixels = Some(pixels);
         if let Some(config) = self.entities {
             let err = |msg: String| context(format!("{}: {msg}", config.layer));
-            let l = layer(&layers, &config.layer, "Entities").map_err(&err)?;
-            let g = grid(l, pixels, level).map_err(&err)?;
+            let l = layer(&layers, &config.layer, "Entities").map_err(err)?;
+            let g = grid(l, pixels, level).map_err(err)?;
             let entities: Vec<Entity> =
                 Vec::deserialize(&l["entityInstances"]).map_err(|e| err(e.to_string()))?;
             for rule in config.prefabs.values() {
@@ -505,9 +505,9 @@ impl Source {
                 let Some(rule) = config.prefabs.get(&e.name) else {
                     continue;
                 };
-                let mut marker = e.marker(rule, &g, level).map_err(&err)?;
+                let mut marker = e.marker(rule, &g, level).map_err(err)?;
                 for name in &rule.refs {
-                    let field = e.field(name).map_err(&err)?;
+                    let field = e.field(name).map_err(err)?;
                     let target = &field.value;
                     let invalid = || {
                         err(format!(
@@ -563,8 +563,8 @@ impl Source {
         }
         if let Some(config) = self.cover {
             let err = |msg: String| context(format!("{}: {msg}", config.layer));
-            let l = layer(&layers, &config.layer, "IntGrid").map_err(&err)?;
-            let g = grid(l, pixels, level).map_err(&err)?;
+            let l = layer(&layers, &config.layer, "IntGrid").map_err(err)?;
+            let g = grid(l, pixels, level).map_err(err)?;
             let cells: Vec<u32> =
                 Vec::deserialize(&l["intGridCsv"]).map_err(|e| err(e.to_string()))?;
             if cells.len() as u64 != u64::from(g.width) * u64::from(g.height) {
@@ -590,7 +590,7 @@ impl Source {
                     return Err(err(format!("intGridCsv[{i}] falls outside level")));
                 }
                 let start = level.markers.len();
-                paint::place(level, rule, "cover", x as u32, z as u32).map_err(&err)?;
+                paint::place(level, rule, "cover", x as u32, z as u32).map_err(err)?;
                 for marker in &mut level.markers[start..] {
                     let [ox, oz] = marker.offset.unwrap();
                     marker.offset = Some([ox + x.fract(), oz + z.fract()]);
@@ -599,8 +599,8 @@ impl Source {
         }
         if let Some(config) = self.terrace {
             let err = |msg: String| context(format!("{}: {msg}", config.layer));
-            let l = layer(&layers, &config.layer, "IntGrid").map_err(&err)?;
-            let g = grid(l, pixels, level).map_err(&err)?;
+            let l = layer(&layers, &config.layer, "IntGrid").map_err(err)?;
+            let g = grid(l, pixels, level).map_err(err)?;
             if g.dx != 0 || g.dy != 0 {
                 return Err(err(
                     "the terrace layer must not be offset from the level".into()
@@ -647,8 +647,8 @@ impl Source {
             // One map pixel to a cell, stretched over the grid like the
             // ground's paint.
             let err = |msg: String| context(format!("{}: {msg}", config.layer));
-            let l = layer(&layers, &config.layer, "IntGrid").map_err(&err)?;
-            let g = grid(l, pixels, level).map_err(&err)?;
+            let l = layer(&layers, &config.layer, "IntGrid").map_err(err)?;
+            let g = grid(l, pixels, level).map_err(err)?;
             if g.dx != 0 || g.dy != 0 {
                 return Err(err(
                     "the materials layer must not be offset from the level".into()

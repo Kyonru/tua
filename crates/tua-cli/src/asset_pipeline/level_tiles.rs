@@ -194,12 +194,10 @@ mod tests {
         Tile { px, src, f, a }
     }
 
-    fn pixels(image: &Image) -> Vec<[u8; 4]> {
-        image
-            .rgba
-            .chunks_exact(4)
-            .map(|p| p.try_into().unwrap())
-            .collect()
+    fn pixels(image: &Image) -> &[[u8; 4]] {
+        let (pixels, remainder) = image.rgba.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        pixels
     }
 
     #[test]
