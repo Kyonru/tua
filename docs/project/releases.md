@@ -72,12 +72,12 @@ Compare the printed value with the matching line in `SHA256SUMS`. On Windows,
 use `Get-FileHash <file> -Algorithm SHA256` and compare the result.
 
 With the GitHub CLI installed, substitute the filename you downloaded to
-verify the release. For v1.0.0, use the original repository name recorded
-in its attestation. For releases published after the rename, use `--repo Kyonru/tua`.
+verify the release. For v1.0.0 only, use `--repo Kyonru/tua-lang`, the
+original repository name recorded in that release's attestation.
 
 ```bash
 gh attestation verify tua-1.0.0-aarch64-apple-darwin.tar.gz \
-  --repo Kyonru/tua-lang
+  --repo Kyonru/tua
 ```
 
 Provenance complements the checksum manifest; it is not a substitute for
