@@ -10,6 +10,21 @@ use std::process::Output;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub fn run_allocation_fixture(lua: &std::ffi::OsStr, build: &Path, name: &str, fixture: &str) {
+    fs::write(
+        build.join("assert_no_allocations.lua"),
+        include_str!("../fixtures/assert_no_allocations.lua"),
+    )
+    .unwrap();
+    fs::write(build.join(name), fixture).unwrap();
+    let result = Command::new(lua)
+        .arg(name)
+        .current_dir(build)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}
+
 /// Replay the same integration assertions against an explicitly selected
 /// staged/release CLI. Without an override Cargo's test binary is used.
 pub fn tua_binary() -> PathBuf {

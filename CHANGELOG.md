@@ -35,7 +35,8 @@ to retain the earlier ground paint boundaries.
 - Classify canonical Windows replay paths using the same path representation
   as project output mapping so scenarios under `[test].source` get compiled.
 - Resolve Rust 1.101 Clippy errors in dialogue checks, analysis and LDtk imports.
-- Keep LuaJIT trace compilation out of the grid tests' allocation measurements.
+- Isolate LuaJIT trace compilation from allocation measurements in the grid,
+  hex and priority queue tests.
 
 See the [1.1.0 changelog](https://github.com/Kyonru/tua/blob/v1.1.0/CHANGELOG.md)
 for the complete list of features included in this release.

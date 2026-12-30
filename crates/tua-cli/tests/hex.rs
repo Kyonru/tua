@@ -103,14 +103,12 @@ fn hex_is_typed_optional_and_runs() {
             .output()
             .unwrap();
         assert!(result.status.success(), "{result:?}");
-        let fixture = build.join("hex_runtime.lua");
-        fs::write(&fixture, include_str!("fixtures/hex_runtime.lua")).unwrap();
-        let result = Command::new(&lua)
-            .arg(fixture)
-            .current_dir(&build)
-            .output()
-            .unwrap();
-        assert!(result.status.success(), "{result:?}");
+        support::run_allocation_fixture(
+            &lua,
+            &build,
+            "hex_runtime.lua",
+            include_str!("fixtures/hex_runtime.lua"),
+        );
     }
     for invalid in [
         SOURCE.replace("orientation = \"flat\"", "orientation = \"diagonal\""),

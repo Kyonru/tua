@@ -84,14 +84,12 @@ fn grid_is_typed_optional_and_runs() {
             .output()
             .unwrap();
         assert!(result.status.success(), "{result:?}");
-        let fixture = build.join("grid_runtime.lua");
-        fs::write(&fixture, include_str!("fixtures/grid_runtime.lua")).unwrap();
-        let result = Command::new(&lua)
-            .arg(fixture)
-            .current_dir(&build)
-            .output()
-            .unwrap();
-        assert!(result.status.success(), "{result:?}");
+        support::run_allocation_fixture(
+            &lua,
+            &build,
+            "grid_runtime.lua",
+            include_str!("fixtures/grid_runtime.lua"),
+        );
     }
     for invalid in [
         SOURCE.replace("diagonals = true,", "diagonals = \"yes\","),

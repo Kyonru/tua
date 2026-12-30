@@ -61,18 +61,12 @@ fn priority_queue_is_typed_optional_and_runs() {
             .output()
             .unwrap();
         assert!(result.status.success(), "{result:?}");
-        let fixture = build.join("priority_queue_runtime.lua");
-        fs::write(
-            &fixture,
+        support::run_allocation_fixture(
+            &lua,
+            &build,
+            "priority_queue_runtime.lua",
             include_str!("fixtures/priority_queue_runtime.lua"),
-        )
-        .unwrap();
-        let result = Command::new(&lua)
-            .arg(fixture)
-            .current_dir(&build)
-            .output()
-            .unwrap();
-        assert!(result.status.success(), "{result:?}");
+        );
     }
     for invalid in [
         // The annotation decides what the queue holds.

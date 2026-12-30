@@ -1,3 +1,4 @@
+local assertNoAllocations = require("assert_no_allocations")
 local PriorityQueue = require("tuapriorityqueue")
 
 -- Errors name the calling line, not the runtime.
@@ -174,17 +175,7 @@ do
       queue:pop()
     end
   end
-  cycle()
-  collectgarbage()
-  collectgarbage("stop")
-  cycle()
-  local before = collectgarbage("count")
-  for _ = 1, 200 do
-    cycle()
-  end
-  local allocated = collectgarbage("count") - before
-  collectgarbage("restart")
-  assert(allocated == 0, "priority queue allocated " .. allocated .. " KiB")
+  assertNoAllocations("priority queue", 200, cycle)
 end
 
 print("priority queue runtime passed")

@@ -1,3 +1,4 @@
+local assertNoAllocations = require("assert_no_allocations")
 local Hex = require("tuahex")
 
 local function near(actual, expected)
@@ -873,17 +874,7 @@ do
     search:path(6, -3, noop)
     search:previous(6, -3)
   end
-  repeatSearches()
-  collectgarbage()
-  collectgarbage("stop")
-  repeatSearches()
-  local before = collectgarbage("count")
-  for _ = 1, 200 do
-    repeatSearches()
-  end
-  local allocated = collectgarbage("count") - before
-  collectgarbage("restart")
-  assert(allocated == 0, "repeated hex searches allocated " .. allocated .. " KiB")
+  assertNoAllocations("repeated hex searches", 200, repeatSearches)
 end
 
 -- Diagonal neighbors lie two steps away, between two directions.
@@ -1249,17 +1240,7 @@ do
     Hex.ring(0, 0, 3, count, 1)
     Hex.range(1, 1, 2, count, 1)
   end
-  frame()
-  collectgarbage()
-  collectgarbage("stop")
-  frame()
-  local before = collectgarbage("count")
-  for _ = 1, 1000 do
-    frame()
-  end
-  local allocated = collectgarbage("count") - before
-  collectgarbage("restart")
-  assert(allocated == 0, "hex helpers allocated " .. allocated .. " KiB")
+  assertNoAllocations("hex helpers", 1000, frame)
   assert(total ~= 0)
 end
 
