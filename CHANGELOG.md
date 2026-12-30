@@ -5,6 +5,41 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ## [Unreleased]
 
+### Release summary
+
+Tua 1.1.1 is the first packaged release of the 1.1 series. The v1.1.0
+source tag remains available, but its release checks stopped before any
+downloads were published. This patch fixes how the replay command locates
+typed scenarios in a dedicated test directory on Windows.
+
+#### Highlights
+
+- Use `tua run --android` to launch a debug build and
+  `tua logs --android --follow` to trace a failure back to your source.
+- Check mobile shaders in the editor and Shader Graph. Run
+  `tua check --android` to verify startup on a connected device.
+- Bind touch gestures alongside keyboard and gamepad actions. Record a
+  multi-finger interaction and replay it in a gameplay test.
+- Inspect layout decisions in a running game and compare captures across
+  viewport sizes and locales.
+
+#### Upgrade notes
+
+Update the CLI and extension together. If you are upgrading from 1.0,
+experimental Scene3D cameras now use right-handed views. Reverse the sign
+of any manually calculated camera right vector. Set `paintEdges = "facet"`
+to retain the earlier ground paint boundaries.
+
+### Fixed
+
+- Classify canonical Windows replay paths using the same path representation
+  as project output mapping so scenarios under `[test].source` get compiled.
+- Resolve Rust 1.101 Clippy errors in dialogue checks, analysis and LDtk imports.
+- Keep LuaJIT trace compilation out of the grid tests' allocation measurements.
+
+See the [1.1.0 changelog](https://github.com/Kyonru/tua/blob/v1.1.0/CHANGELOG.md)
+for the complete list of features included in this release.
+
 ## [1.1.0] - 2026-12-30
 
 ### Release summary
