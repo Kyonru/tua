@@ -10,7 +10,7 @@ Usage:
 
 Run from the project root. SCENARIO is a Lua file or a .tua/.luau file in the
 project source or [test].source. Return a table with a verify(context) hook.
-Use context.key, context.pointer and context.game to exercise the game.
+Use context.key, context.pointer, context.touch and context.game to exercise the game.
 
   --frames N    Number of updates and draws (1–18000, default 180)
   --fps N       Fixed simulation rate (1–240, default 30)

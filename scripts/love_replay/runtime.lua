@@ -121,6 +121,38 @@ function context.key(key, down)
     love.keyreleased(key, key)
   end
 end
+-- Replay native contacts independently of mouse input. State is updated
+-- before dispatch so polling in a callback sees the same contacts.
+local touches = {}
+if love.touch then
+  love.touch.getTouches = function()
+    local ids = {}
+    for id in pairs(touches) do
+      ids[#ids + 1] = id
+    end
+    table.sort(ids)
+    return ids
+  end
+  love.touch.getPosition = function(id)
+    local contact = assert(touches[id], "inactive touch")
+    return contact.x, contact.y
+  end
+  love.touch.getPressure = function(id)
+    assert(touches[id], "inactive touch")
+    return 1
+  end
+end
+
+function context.touch(id, x, y, down)
+  local prior = touches[id]
+  if not down and not prior then return end
+  local dx = prior and x - prior.x or 0
+  local dy = prior and y - prior.y or 0
+  touches[id] = down and { x = x, y = y } or nil
+  local kind = not down and "touchreleased" or prior and "touchmoved" or "touchpressed"
+  if love[kind] then love[kind](id, x, y, dx, dy, down and 1 or 0) end
+end
+
 function context.pointer(x, y, down)
   local dx, dy = x - pointerX, y - pointerY
   pointerX, pointerY = x, y

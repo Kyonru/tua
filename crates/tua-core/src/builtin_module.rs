@@ -175,6 +175,14 @@ pub(crate) const PROFILER: BuiltinModule = BuiltinModule {
     documentation: "Call `Profiler.new()`, then `beginFrame` and `endFrame` around update and draw. Use `beginSection(name)` and `endSection()` for nested timings. Each frame reuses its result.",
 };
 
+pub(crate) const TOUCH: BuiltinModule = BuiltinModule {
+    name: "Touch",
+    runtime: "tuatouch",
+    source: include_str!("../../../vendor/runtime/tuatouch.lua"),
+    summary: "touch gestures, captured paths and named input actions",
+    documentation: "Create a recognizer with `Touch.new({ controls = controls })`. Attach it or forward contacts manually. Call `touch:update(dt)` before updating controls, then read `touch:events()` for paths and multi-touch gestures.",
+};
+
 pub(crate) const FIXED_STEP: BuiltinModule = BuiltinModule {
     name: "FixedStep",
     runtime: "tuafixedstep",
@@ -281,6 +289,7 @@ pub(crate) const MODULES: &[BuiltinModule] = &[
     SCREENS,
     TIMER,
     PROFILER,
+    TOUCH,
     FIXED_STEP,
     HEX,
     GRID,

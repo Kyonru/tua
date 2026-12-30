@@ -5,7 +5,8 @@ local controls = input({
     right = { "key:right", "key:d", "axis:leftx+" },
     up = { "key:up", "key:w", "axis:lefty-" },
     down = { "key:down", "key:s", "axis:lefty+" },
-    confirm = { "key:return", "key:space", "mouse:1", "button:a" },
+    confirm = { "key:return", "key:space", "mouse:1", "button:a", "touch:tap" },
+    throw = { "touch:flick" },
     nextItem = { "wheel:down" },
     previousItem = { "wheel:up" },
   },
@@ -14,6 +15,13 @@ local controls = input({
   },
   deadzone = 0.25,
 })
+
+-- Deliver a complete stroke between frames. For live input call
+-- gestures:attach() once, then update gestures before controls.
+local gestures = Touch.new({ controls = controls })
+gestures:press(1, 100, 200, 0)
+gestures:release(1, 100, 20, 0.06)
+gestures:update(1 / 60)
 
 -- Forward a scroll event here so the tour leaves the host callbacks alone.
 controls:wheelmoved(0, -0.5)
@@ -33,6 +41,8 @@ return {
   moveY = moveY,
   activeDevice = activeDevice,
   justConfirmed = justConfirmed,
+  thrown = controls:pressed("throw"),
+  gestures = gestures:events(),
   nextItem = controls:pressed("nextItem"),
   scrollX = scrollX,
   scrollY = scrollY,

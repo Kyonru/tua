@@ -20,7 +20,7 @@ export type InputRuntimeConfig = {
   squareDeadzone: boolean,
   pointer: boolean,
 }
-export type InputDevice = "kbm" | "joy" | "none"
+export type InputDevice = "kbm" | "touch" | "joy" | "none"
 export type Input = {
   config: InputRuntimeConfig,
   update: (self: Input) -> (),

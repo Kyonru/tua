@@ -163,7 +163,7 @@ function Player:_setActiveDevice()
   for _, control in pairs(self._controls) do
     for _, source in ipairs(control.sources) do
       local sourceType, value = parseSource(source)
-      if sourceFunction.keyboardMouse[sourceType] then
+      if sourceFunction.keyboardMouse[sourceType] and not (sourceType == 'mouse' and self._syntheticMouse) then
         if sourceFunction.keyboardMouse[sourceType](value) > self.config.deadzone then
           self._activeDevice = 'kbm'
           return
@@ -188,7 +188,9 @@ function Player:_getControlRawValue(control)
     local value = 0
     -- A device change is not a release. Keep all forwarded bindings
     -- sampled, including a controller held while the mouse is moving.
-    if keyboard and (self._tracksEvents or self._activeDevice == 'kbm') then
+    if kind == 'touch' then
+      value = self._gestures and self._gestures[source] or 0
+    elseif keyboard and not (kind == 'mouse' and self._syntheticMouse) and (self._tracksEvents or self._activeDevice == 'kbm') then
       value = keyboard(name)
     elseif
       controller
@@ -336,6 +338,14 @@ local function forward(self, device, value, binding, alias)
   end
 end
 
+function Player:_gesture(kind, down, mouse)
+  local binding = 'touch:' .. kind
+  local value = down and 1 or 0
+  self._gestures = self._gestures or {}
+  self._gestures[binding] = value
+  forward(self, mouse and 'kbm' or 'touch', value, binding)
+end
+
 function Player:keypressed(key, scancode, repeated)
   if not repeated then
     forward(self, 'kbm', 1, 'key:' .. key, scancode and 'sc:' .. scancode)
@@ -422,7 +432,10 @@ local function wrap(players, name, previous)
   return function(...)
     for player in pairs(players) do
       if mouse then
-        player[name](player, select(3, ...))
+        player._syntheticMouse = player._touch and select(4, ...) == true
+        if not player._syntheticMouse then
+          player[name](player, select(3, ...))
+        end
       else
         player[name](player, ...)
       end
@@ -513,6 +526,8 @@ function Player:_prepareScreenInput()
     config = self.config,
     update = self.update,
     _activeDevice = self._activeDevice,
+    _gestures = self._gestures,
+    _syntheticMouse = self._syntheticMouse,
     _pointerX = self._pointerX,
     _pointerY = self._pointerY,
     _tracksEvents = true,
@@ -533,6 +548,7 @@ function Player:_screenInput(active, sample)
     self._tracksEvents = true
     self:update()
   else
+    if self._touch then self._touch:cancel() end
     self._activeDevice = 'none'
     self._buttons = nil
   end

@@ -29,6 +29,7 @@ for _, name in ipairs({
   "camera_test",
   "hotreload_test",
   "baton_test",
+  "touch_test",
   "audio_design_test",
   "i18n_test",
   "save_test",

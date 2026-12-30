@@ -132,6 +132,10 @@ Returning `false` from a hook has no effect.
 - `ctx.pointer(120, 80, true)` moves the mouse to that position and holds button 1.
   Call `ctx.pointer(120, 80, false)` to release it. Each call sends movement
   before any button transition and updates mouse polling.
+- `ctx.touch(1, 120, 80, true)` presses finger 1. More calls with the same ID
+  and `true` move it. Use `false` to lift. Use different numeric IDs for
+  simultaneous contacts. This sends native touch callbacks and updates
+  `love.touch` polling with full pressure, leaving the mouse alone.
 
 Call these functions with a dot. A press and release in one hook will reach
 event callbacks, while polling in the next update sees the released state.
@@ -207,7 +211,7 @@ Use the standard LÖVE update/draw loop with an active window. You can register
 `love.update` and `love.draw` in `love.load`. The runner wraps them after
 `setup`, so keep those callbacks installed for the rest of the run.
 Physical input callbacks are filtered.
-Controller polling, touch, wheel and text entry are outside the scripted input
+Controller polling, wheel and text entry are outside the scripted input
 API. Closing the window or requesting exit before verification fails the run.
 The runner overrides `love.quit`, so put any final checks in `verify`.
 

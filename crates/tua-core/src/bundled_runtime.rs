@@ -179,6 +179,13 @@ pub const RUNTIMES: &[BundledRuntime] = &[
         explicit_import: true,
     },
     BundledRuntime {
+        module: "tuatouch",
+        file_name: "tuatouch.lua",
+        source: || include_str!("../../../vendor/runtime/tuatouch.lua"),
+        dependencies: &[],
+        explicit_import: true,
+    },
+    BundledRuntime {
         module: "tuafixedstep",
         file_name: "tuafixedstep.lua",
         source: || include_str!("../../../vendor/runtime/tuafixedstep.lua"),

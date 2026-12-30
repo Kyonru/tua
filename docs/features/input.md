@@ -5,7 +5,7 @@ icon: lucide/gamepad-2
 # Input
 
 `input({...})` creates a typed input player backed by
-[Baton](https://github.com/tesselode/baton). Bind keys, mouse buttons and
+[Baton](https://github.com/tesselode/baton). Bind keys, mouse buttons, touch gestures and
 controller inputs to names like `jump` and `move`. Tua checks those names
 and infers whether a read returns one number or two.
 
@@ -25,6 +25,7 @@ For a fixed-rate game, pass edges to the [FixedStep input buffer](fixed-step.md#
 | Define actions and directional movement | [Controls and pairs](#controls-and-pairs) |
 | Catch a quick press and release between frames | [Automatic forwarding](#capture-short-taps) |
 | Route events yourself | [Manual forwarding](#forward-events-manually) |
+| Recognize taps, drags, flicks or two-finger gestures | [Touch gestures](#touch-gestures) |
 | Scroll a menu or zoom smoothly | [Mouse wheel](#mouse-wheel) |
 | Bind keyboard, mouse or controller inputs | [Source strings](#source-strings) |
 | Track pointer movement for aiming | [Pointer position and movement](#pointer-position-and-movement) |
@@ -96,7 +97,7 @@ For a fixed-rate game, pass edges to the [FixedStep input buffer](fixed-step.md#
     end
     ```
 
-**Feature tour.** The tour shows named bindings and a manually forwarded wheel event.
+**Feature tour.** The tour shows named bindings and manually forwarded touch and wheel events.
 Open
 [`input.tua`](https://github.com/Kyonru/tua/blob/main/examples/features/src/input.tua).
 See the [build and run instructions](../getting-started/examples.md#examplesfeatures).
@@ -288,6 +289,7 @@ unknown control names in pairs, and invalid deadzones report `TL5008`.
 | `key:<KeyConstant>` | Keyboard key | `"key:return"` |
 | `sc:<Scancode>` | Layout-independent keyboard scancode | `"sc:w"` |
 | `mouse:<button>` | Numeric mouse button | `"mouse:1"` |
+| `touch:<gesture>` | Gesture from an attached or manually fed [Touch](#touch-gestures) recognizer | `"touch:tap"` |
 | `wheel:<direction>` | Scroll up, down, left or right | `"wheel:up"` |
 | `axis:<axis><+|->` | Gamepad axis or numeric joystick axis direction | `"axis:leftx-"` |
 | `button:<button>` | Gamepad button or numeric joystick button | `"button:a"` |
@@ -306,6 +308,90 @@ local controls = input({
   joystick = joysticks[1],
 })
 ```
+
+## Touch gestures
+
+Use `Touch.new` alone for contact paths, or pass an `input` player to map
+gestures to named actions. Only projects that reference `Touch` need its
+runtime. Plain Lua can use `require("tuatouch")`.
+
+```tua
+local controls = input({
+  controls = {
+    select = { "key:return", "button:a", "touch:tap" },
+    inspect = { "touch:hold" },
+    throw = { "touch:flick" },
+  },
+})
+local gestures = Touch.new({
+  controls = controls,
+  mouse = true,
+  capture = function(x: number, y: number): string
+    return if y > love.graphics.getHeight() * 0.8 then "cards" else "lane"
+  end,
+})
+
+function love.load()
+  controls:attach()
+  gestures:attach()
+end
+
+function love.update(dt: number)
+  gestures:update(dt)
+  controls:update()
+  if controls:pressed("select") then
+    print("Selected")
+  end
+  for _, event in ipairs(gestures:events()) do
+    if event.owner == "lane" and event.kind == "flick" then
+      print(event.vx, event.vy, #event.points)
+    end
+  end
+end
+```
+
+Update gestures before the player each frame. With [Screens](screens.md),
+update gestures before the stack and let the stack update its player.
+`controls:attach()` alone does not recognize gestures. The optional
+`mouse = true` routes a real left mouse button through the same recognizer.
+Attached players ignore synthetic mouse clicks from touch while the recognizer
+is attached. Use one recognizer per player. Call `gestures:detach()` to stop
+listening and cancel its active contacts.
+
+| Source | When it fires |
+| --- | --- |
+| `touch:press` | Held while any contact is down. |
+| `touch:tap` | Press and release on lift within the movement and hold limits. |
+| `touch:hold` | Held after `holdTime` (default 0.45 seconds) until drag or lift. |
+| `touch:drag` | Held after moving farther than `slop` (default 0.02 of the shorter window dimension). |
+| `touch:flick` | Press and release when a drag ends at or above `flickSpeed` (default 0.8 shorter window dimensions per second). |
+| `touch:pinch` | Held once two fingers change their separation beyond the movement threshold. |
+| `touch:pan` | Held once their midpoint moves beyond the threshold. |
+
+The optional `capture(x, y)` runs on press. Its string becomes the contact's
+`owner` until lift, even if the finger crosses another target. Named actions
+combine contacts across owners. Check events to route an action to a specific
+owner. A second finger with the primary contact's owner forms a pair, suppressing
+single-finger taps and flicks. A pair can pan and pinch together. Lifting either
+finger ends both actions. `gestures:pointer()` returns primary x, y and down.
+Another finger never inherits the primary contact.
+
+`gestures:events()` returns the latest frame's ordered raw events
+(`press`, `move`, `release`, `cancel`) and recognized gestures. Each event
+includes a numeric `id`, `primary`, `mouse`, `owner`, `kind`, `time` in seconds,
+window coordinates `x` and `y`, and a shared stroke path `points` with timed
+positions. The path grows until release. Velocity `vx`, `vy` and `speed` use
+pixels per second. Pan events carry incremental midpoint changes in `dx` and
+`dy`. Multiply the current zoom by a pinch event's `scale`.
+
+For manual input, forward `press(id, x, y)`, `move(id, x, y)` and
+`release(id, x, y)` with an optional fourth timestamp in LÖVE timer seconds.
+Call `cancel()` on interruption. Automatic attachment handles focus loss and
+resize. Use `gestures:draw()` in `love.draw` to inspect active paths and owners.
+Start `gestures:record()` before a stroke, keep the normalized samples from
+`gestures:stopRecording()` and pass them to `gestures:play(samples)`.
+Playback advances with `update(dt)`. For scripted tests use
+[`ctx.touch`](../tooling/replay.md).
 
 ## Mouse wheel
 
@@ -408,7 +494,7 @@ end
 | `down(name)` | Whether the control or pair is held. |
 | `pressed(name)` | Whether the latest update observed at least one press. |
 | `released(name)` | Whether the latest update observed at least one release. |
-| `getActiveDevice()` | `"kbm"`, `"joy"`, or `"none"`. |
+| `getActiveDevice()` | `"kbm"`, `"joy"`, `"touch"`, or `"none"`. |
 | `pointer()` | Cached mouse position as window-space x and y. Requires `pointer = true`. |
 | `pointerDelta()` | Mouse movement since the previous update. Requires `pointer = true`. |
 

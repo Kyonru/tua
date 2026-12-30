@@ -6,6 +6,7 @@ export type ReplayContext<Game> = {
   read dt: number,
   read seed: number,
   read key: (name: string, down: boolean) -> (),
+  read touch: (id: number, x: number, y: number, down: boolean) -> (),
   read pointer: (x: number, y: number, down: boolean) -> (),
 }
 

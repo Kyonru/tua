@@ -318,6 +318,9 @@ struct SourceEnums
         if (kind == "sc") return contains(scancode, value);
         if (kind == "mouse") return positiveInteger(value);
         if (kind == "wheel") return value == "up" || value == "down" || value == "left" || value == "right";
+        if (kind == "touch")
+            return value == "press" || value == "tap" || value == "hold" || value == "drag" ||
+                value == "flick" || value == "pan" || value == "pinch";
         if (kind == "axis")
             return value.size() > 1 && (value.back() == '+' || value.back() == '-') &&
                 (positiveInteger(value.substr(0, value.size() - 1)) || contains(axis, value.substr(0, value.size() - 1)));

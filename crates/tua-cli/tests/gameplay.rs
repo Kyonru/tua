@@ -187,3 +187,56 @@ assert(after(0) == 0)
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn touch_gestures_are_optional_and_drive_emitted_named_actions() {
+    let temp = TempDir::new("touch-actions");
+    fs::write(
+        temp.path().join(CONFIG_FILE),
+        "language = \"luau\"\nsource = \"src\"\nout = \"build\"\ntarget = \"love11-luajit\"\n",
+    )
+    .unwrap();
+    fs::create_dir(temp.path().join("src")).unwrap();
+    let main = temp.path().join("src/main.tua");
+    let build = temp.path().join("build");
+    let compile = |source: &str| {
+        fs::write(&main, source).unwrap();
+        let output = tua()
+            .arg("build")
+            .current_dir(temp.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    compile(r#"return input({ controls = { cast = { "key:space" } } })"#);
+    assert!(build.join("baton.lua").exists());
+    assert!(!build.join("tuatouch.lua").exists());
+
+    compile(include_str!("../../../examples/features/src/input.tua"));
+    assert!(build.join("tuatouch.lua").exists());
+    if let Some(lua) = support::lua_executable() {
+        let output = Command::new(lua)
+            .arg("-e")
+            .arg(
+                r#"
+local function up()
+  return false
+end
+love = {
+  graphics = { getDimensions = function() return 1280, 720 end },
+  keyboard = { isDown = up },
+  mouse = { isDown = up },
+  timer = { getTime = function() return 0 end },
+}
+local example = require("main")
+assert(example.thrown and example.nextItem)
+assert(example.gestures[1].kind == "press")
+assert(example.gestures[#example.gestures].kind == "release")
+"#,
+            )
+            .current_dir(&build)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+}

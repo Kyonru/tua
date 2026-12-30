@@ -1144,6 +1144,7 @@ const SCREENS_DEFINITION: &str =
     include_str!("../../../../vendor/runtime/tuascreens.contract.d.luau");
 
 const TIMER_DEFINITION: &str = include_str!("../../../../vendor/runtime/tuatimer.contract.d.luau");
+const TOUCH_DEFINITION: &str = include_str!("../../../../vendor/runtime/tuatouch.contract.d.luau");
 const FIXED_STEP_DEFINITION: &str =
     include_str!("../../../../vendor/runtime/tuafixedstep.contract.d.luau");
 const HEX_DEFINITION: &str = include_str!("../../../../vendor/runtime/tuahex.contract.d.luau");
@@ -1237,7 +1238,7 @@ fn generate_input_enum_definitions() -> Result<String, String> {
     let mut source = String::new();
     let mut suggestions = BTreeSet::from(
         [
-            "key:", "sc:", "axis:", "button:", "mouse:", "wheel:", "hat:",
+            "key:", "sc:", "axis:", "button:", "mouse:", "wheel:", "hat:", "touch:",
         ]
         .map(str::to_owned),
     );
@@ -1278,6 +1279,10 @@ fn generate_input_enum_definitions() -> Result<String, String> {
     }
     suggestions
         .extend(["up", "down", "left", "right"].map(|direction| format!("wheel:{direction}")));
+    suggestions.extend(
+        ["press", "tap", "hold", "drag", "flick", "pan", "pinch"]
+            .map(|kind| format!("touch:{kind}")),
+    );
     suggestions.extend((1..=5).map(|button| format!("mouse:{button}")));
     let suggestions = suggestions
         .iter()
@@ -1575,6 +1580,11 @@ pub fn qualified_game_runtime_modules(config: &crate::ProjectConfig) -> Vec<Luau
         true,
     ));
     modules.push(game_runtime_interface(
+        crate::builtin_module::TOUCH.runtime,
+        &[crate::builtin_module::TOUCH.name],
+        true,
+    ));
+    modules.push(game_runtime_interface(
         crate::builtin_module::FIXED_STEP.runtime,
         &[crate::builtin_module::FIXED_STEP.name],
         true,
@@ -1680,6 +1690,7 @@ pub fn qualified_game_runtime(config: &crate::ProjectConfig, global: &str) -> Op
         "Scope" => Some(crate::builtin_module::SCOPE.runtime),
         "Screens" => Some(crate::builtin_module::SCREENS.runtime),
         "Timer" => Some(crate::builtin_module::TIMER.runtime),
+        "Touch" => Some(crate::builtin_module::TOUCH.runtime),
         "FixedStep" => Some(crate::builtin_module::FIXED_STEP.runtime),
         "Profiler" => Some(crate::builtin_module::PROFILER.runtime),
         "Hex" => Some(crate::builtin_module::HEX.runtime),
@@ -1735,6 +1746,8 @@ fn append_qualified_game_definitions(
     source.push_str(SCREENS_DEFINITION);
     source.push('\n');
     source.push_str(TIMER_DEFINITION);
+    source.push('\n');
+    source.push_str(TOUCH_DEFINITION);
     source.push('\n');
     source.push_str(FIXED_STEP_DEFINITION);
     source.push('\n');
@@ -2069,6 +2082,8 @@ fn luau_game_catalog_input_source_enum_and_runtime_contract() {
         "axis:leftx-",
         "button:a",
         "mouse:5",
+        "touch:tap",
+        "touch:flick",
         "wheel:up",
         "wheel:down",
         "wheel:left",
@@ -3227,6 +3242,11 @@ controls:joystickreleased(joysticks[1], 1)
 local scroll = input({ controls = { zoom = { "wheel:up", "wheel:down", "wheel:left", "wheel:right" } } })
 scroll:wheelmoved(0, 0.25)
 local dx: number, dy: number = scroll:wheelDelta()
+local actions = input({ controls = { cast = { "touch:flick", "touch:tap" } } })
+local gestures = Touch.new({ controls = actions, mouse = true })
+gestures:update(0.016)
+local points: {TouchPoint} = gestures:events()[1].points
+local cast: boolean = actions:pressed("cast")
 return first, multi, keys, scans, controls:get("confirm")
 "#,
         );
@@ -3255,6 +3275,8 @@ controls:gamepadpressed(love.joystick.getJoysticks()[1], 1)
 controls:joystickreleased(1, 2)
 controls:wheelmoved(1, false)
 input({ controls = { zoom = { "wheel:sideways" } } })
+input({ controls = { zoom = { "touch:unknown" } } })
+Touch.new():move(1, "x", 2)
 "#,
         );
         let invalid = host
@@ -3263,7 +3285,7 @@ input({ controls = { zoom = { "wheel:sideways" } } })
         assert_eq!(invalid.analysis.status, LuauStatus::Checked);
         assert_eq!(
             invalid.analysis.diagnostics.len(),
-            13,
+            15,
             "{:?}",
             invalid.analysis.diagnostics
         );
