@@ -65,7 +65,7 @@ pub enum CliAction {
     VersionJson,
     Command {
         name: CommandName,
-        options: CommandOptions,
+        options: Box<CommandOptions>,
     },
 }
 
@@ -215,7 +215,7 @@ where
         options.test.replay = Some(crate::ReplayOptions::parse(&args[1..])?);
         return Ok(CliAction::Command {
             name: command,
-            options,
+            options: Box::new(options),
         });
     }
 
@@ -223,7 +223,7 @@ where
         return if args.get(1).map(String::as_str) == Some("init") && args.len() == 2 {
             Ok(CliAction::Command {
                 name: command,
-                options: CommandOptions::default(),
+                options: Box::default(),
             })
         } else {
             Err(CliError::usage("usage: tua actions init"))
@@ -249,7 +249,7 @@ where
         options.level.name = name.ok_or_else(usage)?;
         return Ok(CliAction::Command {
             name: command,
-            options,
+            options: Box::new(options),
         });
     }
 
@@ -509,7 +509,7 @@ where
     }
     Ok(CliAction::Command {
         name: command,
-        options,
+        options: Box::new(options),
     })
 }
 

@@ -27,7 +27,7 @@ fn actions_requires_the_init_subcommand() {
         parse_args(["actions", "init"]),
         Ok(CliAction::Command {
             name: CommandName::Actions,
-            options: CommandOptions::default(),
+            options: Box::default(),
         })
     );
     assert!(parse_args(["actions"]).is_err());
@@ -90,7 +90,7 @@ fn parses_known_commands() {
             parse_args([raw]),
             Ok(CliAction::Command {
                 name: expected,
-                options: CommandOptions::default(),
+                options: Box::default(),
             })
         );
     }
@@ -107,10 +107,10 @@ fn api_and_mcp_accept_workspace_and_stdio() {
                 } else {
                     CommandName::Mcp
                 },
-                options: CommandOptions {
+                options: Box::new(CommandOptions {
                     workspace: Some("example".into()),
                     ..CommandOptions::default()
-                },
+                }),
             })
         );
     }
@@ -122,10 +122,10 @@ fn build_accepts_emit_on_error() {
         parse_args(["build", "--emit-on-error"]),
         Ok(CliAction::Command {
             name: CommandName::Build,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 emit_on_error: true,
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -136,11 +136,11 @@ fn traceback_accepts_maps_and_input_file() {
         parse_args(["traceback", "--maps", "build", "sentry.txt"]),
         Ok(CliAction::Command {
             name: CommandName::Traceback,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 traceback_maps: Some("build".into()),
                 traceback_input: Some("sentry.txt".into()),
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -151,10 +151,10 @@ fn traceback_accepts_maps_equals() {
         parse_args(["traceback", "--maps=build"]),
         Ok(CliAction::Command {
             name: CommandName::Traceback,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 traceback_maps: Some("build".into()),
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -165,10 +165,10 @@ fn fmt_accepts_check() {
         parse_args(["fmt", "--check"]),
         Ok(CliAction::Command {
             name: CommandName::Fmt,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 fmt_check: true,
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -179,10 +179,10 @@ fn lint_accepts_strict() {
         parse_args(["lint", "--strict"]),
         Ok(CliAction::Command {
             name: CommandName::Lint,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 lint_strict: true,
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -193,10 +193,10 @@ fn check_accepts_deny_warnings() {
         parse_args(["check", "--deny-warnings"]),
         Ok(CliAction::Command {
             name: CommandName::Check,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 deny_warnings: true,
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
 }
@@ -207,7 +207,7 @@ fn lsp_accepts_stdio_for_editor_client_compatibility() {
         parse_args(["lsp", "--stdio"]),
         Ok(CliAction::Command {
             name: CommandName::Lsp,
-            options: CommandOptions::default(),
+            options: Box::default(),
         })
     );
 }
@@ -293,7 +293,7 @@ fn package_accepts_a_target_runtime_name_and_identifier() {
         ]),
         Ok(CliAction::Command {
             name: CommandName::Package,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 package: Box::new(crate::package::PackageOptions {
                     target: crate::package::PackageTarget::Macos,
                     list_targets: false,
@@ -304,7 +304,7 @@ fn package_accepts_a_target_runtime_name_and_identifier() {
                     ..Default::default()
                 }),
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
     assert!(parse_args(["package", "--target", "linux"]).is_err());
@@ -408,10 +408,10 @@ fn build_accepts_no_cache_without_changing_other_commands() {
         parse_args(["build", "--no-cache"]),
         Ok(CliAction::Command {
             name: CommandName::Build,
-            options: CommandOptions {
+            options: Box::new(CommandOptions {
                 no_cache: true,
                 ..CommandOptions::default()
-            },
+            }),
         })
     );
     assert!(parse_args(["check", "--no-cache"]).is_err());

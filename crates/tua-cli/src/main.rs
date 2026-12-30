@@ -99,7 +99,7 @@ fn run_main() -> ExitCode {
             Ok(cwd) => {
                 let raw_output = name == CommandName::Traceback
                     || (name == CommandName::Fmt && options.fmt_stdin_filepath.is_some());
-                match run_command(name, options, cwd) {
+                match run_command(name, *options, cwd) {
                     Ok(message) => {
                         if raw_output {
                             print!("{message}");
