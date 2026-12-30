@@ -427,6 +427,30 @@ do
   end)
 end
 
+-- LuaJIT includes trace compilation in collectgarbage("count"). Drop existing
+-- traces and pause compilation only while measuring the Lua allocations.
+local function assertNoAllocations(label, count, run)
+  local compiling = jit and jit.status()
+  if compiling then
+    jit.off()
+    jit.flush()
+  end
+  run()
+  collectgarbage()
+  collectgarbage("stop")
+  run()
+  local before = collectgarbage("count")
+  for _ = 1, count do
+    run()
+  end
+  local allocated = collectgarbage("count") - before
+  collectgarbage("restart")
+  if compiling then
+    jit.on()
+  end
+  assert(allocated == 0, label .. " allocated " .. allocated .. " KiB")
+end
+
 -- Repeating a search reuses its tables, so it allocates nothing.
 do
   local map = makeMap(11, { 1, 1, 2, 3 })
@@ -445,17 +469,7 @@ do
     repeatSearch(fourWay)
     repeatSearch(eightWay)
   end
-  repeatSearches()
-  collectgarbage()
-  collectgarbage("stop")
-  repeatSearches()
-  local before = collectgarbage("count")
-  for _ = 1, 200 do
-    repeatSearches()
-  end
-  local allocated = collectgarbage("count") - before
-  collectgarbage("restart")
-  assert(allocated == 0, "repeated grid searches allocated " .. allocated .. " KiB")
+  assertNoAllocations("repeated grid searches", 200, repeatSearches)
 end
 
 -- Edges between orthogonal neighbors have one key from either side, and each
@@ -530,17 +544,7 @@ do
       total = total + ex + ey
     end
   end
-  frame()
-  collectgarbage()
-  collectgarbage("stop")
-  frame()
-  local before = collectgarbage("count")
-  for _ = 1, 1000 do
-    frame()
-  end
-  local allocated = collectgarbage("count") - before
-  collectgarbage("restart")
-  assert(allocated == 0, "grid helpers allocated " .. allocated .. " KiB")
+  assertNoAllocations("grid helpers", 1000, frame)
   assert(total ~= 0)
 end
 
