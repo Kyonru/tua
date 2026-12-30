@@ -5,6 +5,8 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
 ### Release summary
 
 Tua 1.1.1 is the first packaged release of the 1.1 series. The v1.1.0
@@ -4353,7 +4355,8 @@ from 0.3.0:
 - Project source and `tua.toml` files require no migration for this coordinated
   release.
 
-[Unreleased]: https://github.com/Kyonru/tua/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Kyonru/tua/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Kyonru/tua/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Kyonru/tua/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Kyonru/tua/compare/v0.12.0...v1.0.0
 [1.0.0-alpha]: https://github.com/Kyonru/tua/compare/v0.12.0...af0e3a8189e441804079afe7ff5052e25b5e7ce7

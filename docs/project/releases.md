@@ -65,7 +65,7 @@ sha256sum --check SHA256SUMS
 On macOS:
 
 ```bash
-shasum -a 256 tua-1.1.0-darwin-arm64.vsix
+shasum -a 256 tua-1.1.1-darwin-arm64.vsix
 ```
 
 Compare the printed value with the matching line in `SHA256SUMS`. On Windows,
@@ -76,7 +76,7 @@ verify the release. For v1.0.0 only, use `--repo Kyonru/tua-lang`, the
 original repository name recorded in that release's attestation.
 
 ```bash
-gh attestation verify tua-1.1.0-aarch64-apple-darwin.tar.gz \
+gh attestation verify tua-1.1.1-aarch64-apple-darwin.tar.gz \
   --repo Kyonru/tua
 ```
 
