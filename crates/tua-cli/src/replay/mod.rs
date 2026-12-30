@@ -180,7 +180,9 @@ pub(crate) fn run(cwd: &Path, options: &ReplayOptions) -> Result<String, CliErro
         if !paths_same_location(workspace.primary_source_root(), build) {
             excluded.push(build);
         }
-        let include_tests = !workspace.is_production_path(&scenario);
+        // Windows canonicalization adds a verbatim prefix. Compare using the
+        // same path form as the workspace roots and the output mapping above.
+        let include_tests = !workspace.is_production_path(&tua_core::normalize_path(&scenario));
         let compiled = build_test_output(&cwd, loaded, &workspace, &excluded, include_tests);
         let log = match &compiled {
             Ok((_, warnings)) => warnings.clone(),

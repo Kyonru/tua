@@ -103,6 +103,29 @@ fn replay_help_and_argument_limits() {
 }
 
 #[test]
+fn replay_emits_a_typed_scenario_from_the_test_root_before_launch() {
+    let project = project();
+    let root = project.path();
+    let output = tua()
+        .current_dir(root)
+        .args([
+            "replay",
+            "tests/check.luau",
+            "--output",
+            "out",
+            "--love",
+            "./missing",
+        ])
+        .output()
+        .unwrap();
+    failed(output, "cannot find LOVE");
+    assert_eq!(
+        metadata(root)["scenario_sha256"].as_str().unwrap().len(),
+        64
+    );
+}
+
+#[test]
 fn replay_rejects_bad_scenarios_and_preserves_existing_output() {
     let project = project();
     let root = project.path();
