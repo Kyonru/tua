@@ -5,7 +5,41 @@ versioning and the [compatibility policy](docs/project/releases.md#compatibility
 
 ## [Unreleased]
 
+### Release summary
+
+Tua 1.1 brings Android testing into the LÖVE development loop. You can run a
+debug build on a phone, follow a traceback back to the source file and turn
+the input that triggered it into a repeatable gameplay test.
+
+#### Highlights
+
+- Build and launch an Android debug APK with `tua run --android`. Use
+  `tua logs --android --follow` to keep watching across restarts.
+- Check mobile shader compatibility in the editor and Shader Graph. Run
+  `tua check --android` to test startup on a device.
+- Map touch gestures to named actions alongside keyboard and gamepad input.
+  Replay individual fingers with `ctx.touch` in desktop and Android tests.
+- Inspect a running layout, compare viewport and locale captures, and trace
+  a sizing decision to the code that created the element.
+- Build experimental Scene3D landscapes from height maps, paint paths in
+  LDtk and draw repeated models with GPU instancing.
+
+#### Upgrade notes
+
+Update the CLI and VS Code extension together. Experimental Scene3D cameras
+now use right-handed views. If your controller calculates the camera's right
+vector by hand, reverse its sign and check movement against your map. Use
+`paintEdges = "facet"` to keep the earlier ground paint boundaries.
+
 ### Added
+
+- Use [touch gestures](docs/features/input.md#touch-gestures) on their own
+  or with named input actions. Script multi-finger scenarios with
+  [gameplay replay](docs/tooling/replay.md).
+- Measure sections of a frame on the target device with the opt-in
+  [frame profiler](docs/features/profiler.md).
+- Update an [installed KNULLI port](docs/tooling/packaging.md#knulli) over
+  ADB with `tua package --name NAME --adb SERIAL --port FOLDER`.
 
 - [Mobile compatibility warnings](docs/tooling/lsp/shaders.md#shader-compilation-diagnostics)
   in the editor and Shader Graph when desktop validation passes and GLES fails.
